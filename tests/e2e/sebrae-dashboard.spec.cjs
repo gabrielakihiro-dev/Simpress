@@ -1594,3 +1594,228 @@ test("Enviar ao SharePoint pede confirmação: Cancelar e Esc não enviam; Confi
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toEqual({ rotina: "enviar", confirmado: true });
 });
+
+// Cartões de Finalizados (F5): o React desenha a lista; o servidor da fixture ganha aqui finalizados sintéticos por `page.route` em /api/sebrae/novos.
+const FIN = "UTIC-2026-1100";
+const FINALIZADO_BASE = {
+  numero: FIN, encerrado_em: "27/10/2026 14:05", em: "2026-10-27T14:06:00-03:00", descricao: "Teclado trocado.", pdf: null,
+  ficha: { titulo: "Teclado", solicitante: "Ana", fatos: [["Solicitante", "Ana"]], detalhes: [], manuais: { A: "CLIENTE" } },
+};
+async function abrirFinalizados(page, request, finalizados = [{}]) {
+  await page.route("**/api/sebrae/novos", async rota => {
+    const resposta = await rota.fetch();
+    const json = await resposta.json();
+    json.importado.finalizados = finalizados.map(f => ({ ...FINALIZADO_BASE, ...f })); // lido a cada pedido: o teste pode mudar `finalizados` antes de recarregar
+    await rota.fulfill({ response: resposta, json });
+  });
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#sebrae-aba-finalizados").click();
+  return painel;
+}
+const linhaFinalizada = (painel, numero = FIN) => painel.locator(`#sebrae-finalizados-lista details.sebrae-finalizado[data-numero="${numero}"]`);
+// O resumo do acordeão fica escondido pelo layout lista + detalhe; o clique real do DOM (o mesmo que o React escuta) vai direto no nó.
+const clicarResumo = linha => linha.locator("> summary").evaluate(no => no.click());
+
+test("o finalizado é só leitura, com a zona Concluída e sem pendências", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ observacao: "Observação sintética do andamento." }]);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  const cartao = linha.locator("article.sebrae-chamado--finalizado");
+  await expect(cartao.locator(".sebrae-chamado__selo")).toHaveText("Finalizado");
+  await expect(cartao.locator(".sebrae-zona--finalizacao .sebrae-zona__selo")).toHaveText("Concluída");
+  await expect(cartao.locator("li.sebrae-pend")).toHaveCount(0);
+  await expect(cartao.locator("textarea").first()).toHaveJSProperty("readOnly", true);
+  await expect(cartao.locator("textarea").first()).toHaveAttribute("placeholder", " ");
+  const campos = cartao.locator("input[data-sebrae-campo]");
+  await expect(campos).toHaveCount(6);
+  expect(await campos.evaluateAll(nos => nos.map(no => no.dataset.sebraeCampo + (no.disabled ? ":off" : ":on")))).toEqual(["A:off", "B:off", "D:off", "J:off", "R:off", "S:off"]);
+  await expect(cartao.locator('[data-sebrae-campo="D"]')).toHaveValue("FINALIZADO");
+  await expect(cartao.locator('[data-sebrae-campo="D"]')).toHaveClass(/sebrae-status--finalizado/);
+  await expect(cartao.locator('[data-sebrae-campo="R"]')).toHaveValue("27/10/2026 14:05");
+  await expect(cartao.locator('[data-sebrae-campo="A"]')).toHaveValue("CLIENTE");
+  await expect(cartao.locator("textarea[data-sebrae-descricao]")).toHaveValue("Teclado trocado.");
+  const observacao = cartao.locator("textarea[data-sebrae-observacao]");
+  await expect(observacao).toHaveValue("Observação sintética do andamento.");
+  await expect(observacao).toHaveJSProperty("readOnly", true);
+  await expect(observacao).toHaveAttribute("maxlength", "4000");
+});
+
+test("o finalizado por outro técnico leva o selo exato no resumo da lista Finalizados; o finalizado pelo SoftExpert não", async ({ page, request }) => {
+  const lista = [{ status: "ok" }];
+  const painel = await abrirFinalizados(page, request, lista);
+  await expect(painel.locator("summary.sebrae-finalizado__resumo")).toContainText(FIN);
+  await expect(painel.locator("summary.sebrae-finalizado__resumo .sebrae-selo")).toHaveCount(0);
+  lista[0].status = "finalizado_outro_tecnico";
+  await page.evaluate(() => document.dispatchEvent(new Event("simpress:chamados-atualizados")));
+  const selo = painel.locator("summary.sebrae-finalizado__resumo .sebrae-selo");
+  await expect(selo).toHaveCount(1);
+  await expect(selo).toHaveText("Finalizado por outro técnico");
+  await expect(painel.locator("summary.sebrae-finalizado__resumo")).toContainText(FIN);
+  await expect(linhaFinalizada(painel).locator(".sebrae-chamado__resultado")).toHaveText(/^Finalizado por outro técnico \(confirmado por você\): Dashboard atualizado com a DT ENCERRAMENTO informada/);
+});
+
+test("a OS do cartão finalizado é um botão que abre a janela Chamado × OS, sem pedido além de GET", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ ficha: { ...FINALIZADO_BASE.ficha, fatos: [["Série", "BRJ9"], ["OS", "999"]] } }]);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  const botao = linha.locator("dd button.sebrae-chamado__os");
+  await expect(botao).toHaveText("999");
+  await expect(botao).toHaveAttribute("aria-label", "Abrir a OS 999 na janela Chamado × OS");
+  const escritas = [];
+  page.on("request", req => { if (req.method() !== "GET") escritas.push(`${req.method()} ${req.url()}`); });
+  await botao.click();
+  const janela = page.locator("#chamado-os-janela-chamado");
+  await expect(janela).toBeVisible();
+  await expect(janela).toContainText(FIN);
+  expect(escritas).toEqual([]);
+});
+
+test("ficha legada malformada preserva as partes válidas do cartão finalizado", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ ficha: { titulo: "Teclado", solicitante: "Ana", fatos: [null, "inválido", ["incompleto"], ["Solicitante", "Ana"]], detalhes: [null, ["incompleto"], ["Descrição", "Válida"]], manuais: {} } }]);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  await expect(linha).toContainText("Teclado");
+  await expect(linha).toContainText("Ana");
+  const descricao = linha.locator("details.sebrae-chamado__texto--direto");
+  await expect(descricao).toContainText("Válida");
+  await expect(descricao).toHaveJSProperty("open", true);
+  await descricao.locator("summary").click({ force: true });
+  await expect(descricao).toHaveJSProperty("open", true); // o resumo da Descrição não a fecha
+});
+
+test("PDF pendente de chamado finalizado também tem retry acessível após reload", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ pdf_remocao_pendente: true }]);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  const botao = linha.locator(`button[data-sebrae-pdf-remocao="${FIN}"]`);
+  await expect(botao).toBeVisible();
+  await expect(botao).toHaveText("Tentar remover novamente o PDF antigo");
+  const aviso = botao.locator("xpath=following-sibling::p[1]");
+  await expect(aviso).toHaveAttribute("role", "status");
+  await expect(aviso).toHaveText("Remoção de PDF pendente.");
+  await page.route(`**/api/sebrae/chamados/${FIN}/anexo?somente_pendentes=true`, rota => rota.fulfill({ json: { numero: FIN, pdf: null, pdf_remocao_pendente: false } }));
+  const [pedido] = await Promise.all([page.waitForRequest(req => req.method() === "DELETE"), botao.click()]);
+  expect(new URL(pedido.url()).pathname + new URL(pedido.url()).search).toBe(`/api/sebrae/chamados/${FIN}/anexo?somente_pendentes=true`);
+  await expect(botao).toBeHidden();
+  await expect(aviso).toHaveText("PDF antigo removido.");
+});
+
+test("finalizado sem PDF pendente não tem o botão de retry nem o aviso", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{}]);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  await expect(linha.locator("[data-sebrae-pdf-remocao]")).toHaveCount(0);
+  await expect(linha.locator(".sebrae-final__anexo p[role=status]")).toHaveCount(0);
+});
+
+test("Desfazer finalização aparece só no finalizado por outro técnico; o clique pede confirmação e cancelar não envia nada", async ({ page, request }) => {
+  const lista = [{ status: "ok" }];
+  const painel = await abrirFinalizados(page, request, lista);
+  await expect(painel.locator("[data-sebrae-desfazer-outro-tecnico]")).toHaveCount(0);
+  lista[0].status = "finalizado_outro_tecnico";
+  await page.evaluate(() => document.dispatchEvent(new Event("simpress:chamados-atualizados")));
+  const linha = linhaFinalizada(painel);
+  const botao = linha.locator(`[data-sebrae-desfazer-outro-tecnico="${FIN}"]`);
+  await expect(botao).toHaveCount(1);
+  await expect(botao).toHaveText("Desfazer finalização");
+  await expect(botao).toHaveAttribute("type", "button");
+  await abrirItemAntigo(linha);
+  const posts = [];
+  page.on("request", req => { if (req.method() === "POST") posts.push(req.url()); });
+  await botao.click();
+  const modal = page.locator("#modal-confirmar-acao");
+  await expect(modal).toContainText("o SharePoint não é revertido");
+  await modal.locator("#btn-confirmar-acao-cancelar").click();
+  await expect(modal).toBeHidden();
+  expect(posts).toEqual([]);
+});
+
+test("campo de observação é renderizado no finalizado: só leitura, com o valor do servidor e sem feedback de salvamento", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ observacao: "Observação sintética." }]);
+  const linha = painel.locator(`#sebrae-finalizados-lista li details.sebrae-finalizado`);
+  await abrirItemAntigo(linhaFinalizada(painel));
+  const campo = linha.locator(`textarea[data-sebrae-observacao="${FIN}"]`);
+  await expect(campo).toHaveValue("Observação sintética.");
+  await expect(campo).toHaveJSProperty("readOnly", true);
+  await expect(linha.locator(".sebrae-obs__feedback")).toHaveCount(0);
+});
+
+const FIN2 = "UTIC-2026-1090";
+test("um chamado aberto por vez: abrir um finalizado fecha o outro e Recolher fecha a linha", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request, [{ numero: FIN2 }, {}]);
+  const [a, b] = [linhaFinalizada(painel, FIN2), linhaFinalizada(painel, FIN)];
+  await abrirItemAntigo(a); // desktop: o primeiro já abre sozinho; celular: escolhe na lista
+  await expect(a).toHaveJSProperty("open", true);
+  await clicarResumo(b); // o toggle real do details; o resumo é escondido pelo layout lista + detalhe, então o foco no Recolher fica fora do alcance de um usuário
+  await expect(b).toHaveJSProperty("open", true);
+  await expect(a).toHaveJSProperty("open", false);
+  await b.locator(".sebrae-chamado__recolher").evaluate(no => no.click());
+  await expect(b).toHaveJSProperty("open", false);
+});
+
+test("um chamado aberto por vez: abrir um novo fecha o finalizado aberto", async ({ page, request }) => {
+  const painel = await abrirFinalizados(page, request);
+  const fin = linhaFinalizada(painel);
+  await abrirItemAntigo(fin);
+  await expect(fin).toHaveJSProperty("open", true);
+  await painel.locator("#sebrae-aba-novos").click();
+  const novo = cartaoNovo(painel);
+  await abrirItemNovo(novo);
+  await expect(novo.locator("xpath=ancestor::details[1]")).toHaveJSProperty("open", true);
+  await expect(fin).toHaveJSProperty("open", false);
+});
+
+test("finalizado em destaque: selos e classe só no cartão marcado; o botão alterna, grava 1 PUT e não redesenha nem perde o foco", async ({ page, request }) => {
+  await simularDestaques(page, { [FIN]: { observacao: "", atualizado_em: null, destaque: true, destaque_em: "2026-11-05T09:00:00-03:00" } });
+  const painel = await abrirFinalizados(page, request, [{ numero: FIN2 }, {}]);
+  const [a, b] = [linhaFinalizada(painel, FIN2), linhaFinalizada(painel, FIN)];
+  await expect(b.locator("article")).toHaveClass(/sebrae-chamado--destaque/);
+  await expect(a.locator("article")).not.toHaveClass(/sebrae-chamado--destaque/);
+  await expect(b.locator("[data-sebrae-destaque-selo]")).toHaveCount(2);
+  expect(await b.locator("[data-sebrae-destaque-selo]").evaluateAll(nos => nos.map(no => no.hidden))).toEqual([false, false]);
+  expect(await a.locator("[data-sebrae-destaque-selo]").evaluateAll(nos => nos.map(no => no.hidden))).toEqual([true, true]);
+  await expect(a.locator(`[data-sebrae-destaque="${FIN2}"]`)).toHaveCount(1);
+  await abrirItemAntigo(a);
+  const botao = a.locator(`button[data-sebrae-destaque="${FIN2}"]`);
+  await botao.evaluate(no => { window.__botaoAntes = no; });
+  await botao.focus();
+  let puts = 0;
+  page.on("request", req => { if (req.method() === "PUT" && req.url().includes("/destaque")) puts += 1; });
+  await botao.click();
+  await expect(botao).toHaveAttribute("aria-pressed", "true");
+  await expect(a.locator("article")).toHaveClass(/sebrae-chamado--destaque/);
+  expect(await a.locator("[data-sebrae-destaque-selo]").evaluateAll(nos => nos.map(no => no.hidden))).toEqual([false, false]);
+  await expect(a.locator("header [data-sebrae-destaque-selo]")).toBeVisible();
+  await expect(botao).toBeFocused();
+  expect(await botao.evaluate(no => no === window.__botaoAntes)).toBe(true); // o cartão não foi refeito
+  await expect(a).toHaveJSProperty("open", true);
+  expect(puts).toBe(1);
+});
+
+test("recarga da lista preserva o foco no botão de destaque do finalizado; no resumo não restaura nada", async ({ page, request }) => {
+  await simularDestaques(page);
+  const painel = await abrirFinalizados(page, request);
+  const linha = linhaFinalizada(painel);
+  await abrirItemAntigo(linha);
+  const botao = linha.locator(`button[data-sebrae-destaque="${FIN}"]`);
+  await botao.focus();
+  await botao.evaluate(no => { window.__botaoAntes = no; });
+  const recarga = page.waitForResponse(r => r.url().endsWith("/api/sebrae/novos"));
+  await page.evaluate(() => document.dispatchEvent(new Event("simpress:chamados-atualizados")));
+  await recarga;
+  await expect.poll(() => botao.evaluate(no => document.activeElement === no && no !== window.__botaoAntes)).toBe(true); // cartão novo, mesmo foco
+  await expect(page.locator("#sebrae-finalizados-lista").locator(":focus")).toHaveCount(1);
+});
+
+test("Carregar mais dos finalizados: com mais de 25, os cartões React existem após a recarga e o hidden da linha sobrevive ao redesenho do destaque", async ({ page, request }) => {
+  await simularDestaques(page);
+  const muitos = Array.from({ length: 30 }, (_, i) => ({ numero: `UTIC-2026-${2000 + i}` }));
+  const painel = await abrirFinalizados(page, request, muitos);
+  const itens = painel.locator("#sebrae-finalizados-lista > li");
+  await expect(itens).toHaveCount(30);
+  const escondidos = await itens.evaluateAll(nos => nos.filter(no => no.hidden).length);
+  expect(escondidos).toBe(5); // a página mostra 25; o resto espera o Carregar mais
+  await painel.locator('[data-sebrae-destaque="UTIC-2026-2000"]').first().evaluate(no => no.click());
+  await expect(painel.locator("#sebrae-destaque-anuncio")).toHaveText("Destaque marcado.");
+  expect(await itens.evaluateAll(nos => nos.filter(no => no.hidden).length)).toBe(5); // o redesenho do destaque não devolve nem tira o hidden do li
+});
