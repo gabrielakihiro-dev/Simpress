@@ -1811,7 +1811,7 @@ test("recarga da lista preserva o foco no botão de destaque do finalizado", asy
   await expect(page.locator("#sebrae-finalizados-lista").locator(":focus")).toHaveCount(1);
 });
 
-test("Carregar mais dos finalizados: com mais de 25, os cartões React existem após a recarga e o hidden da linha sobrevive ao redesenho do destaque", async ({ page, request }) => {
+test("finalizados com mais de 25: 5 linhas começam hidden e o hidden sobrevive ao redesenho do destaque", async ({ page, request }) => {
   await simularDestaques(page);
   const muitos = Array.from({ length: 30 }, (_, i) => ({ numero: `UTIC-2026-${2000 + i}` }));
   const painel = await abrirFinalizados(page, request, muitos);
@@ -1822,4 +1822,29 @@ test("Carregar mais dos finalizados: com mais de 25, os cartões React existem a
   await painel.locator('[data-sebrae-destaque="UTIC-2026-2000"]').first().evaluate(no => no.click());
   await expect(painel.locator("#sebrae-destaque-anuncio")).toHaveText("Destaque marcado.");
   expect(await itens.evaluateAll(nos => nos.filter(no => no.hidden).length)).toBe(5); // o redesenho do destaque não devolve nem tira o hidden do li
+});
+
+test("filtro da F5: a Série de um finalizado acha só ele (contagem exata) e esconde o outro", async ({ page, request }) => {
+  const serie = valor => ({ ficha: { ...FINALIZADO_BASE.ficha, fatos: [["Série", valor]] } });
+  const painel = await abrirFinalizados(page, request, [{ numero: "UTIC-2026-4001", ...serie("ZQSERIE1") }, { numero: "UTIC-2026-4002", ...serie("ZQSERIE2") }]);
+  await painel.locator("#btn-sebrae-filtro").click();
+  await painel.locator("#sebrae-filtro-termo").fill("ZQSERIE1");
+  await expect(painel.locator("#sebrae-filtro-resultado")).toHaveText("1 chamado(s) encontrado(s)");
+  await expect(painel.locator("#sebrae-aba-finalizados")).toHaveAttribute("aria-label", "Finalizados: 1 chamado encontrado");
+  const item = n => painel.locator(`#sebrae-finalizados-lista > li[data-numero="UTIC-2026-${n}"]`);
+  await expect(item(4001)).not.toHaveAttribute("hidden", ""); // a lista de cartões fica atrás da lista mestre: confere o atributo, não a visibilidade
+  await expect(item(4002)).toHaveAttribute("hidden", "");
+});
+
+test("Carregar mais dos finalizados: o clique mostra o li 25 e põe o foco no 26º item da lista mestre", async ({ page, request }) => {
+  const muitos = Array.from({ length: 30 }, (_, i) => ({ numero: `UTIC-2026-${2000 + i}` }));
+  const painel = await abrirFinalizados(page, request, muitos);
+  const itens = painel.locator("#sebrae-finalizados-lista > li");
+  await expect(itens.nth(25)).toBeHidden();
+  const botoes = painel.locator("#sebrae-finalizados-mestre [data-sebrae-mestre]");
+  await mostrarMestre(page, painel, botoes.first());
+  await painel.locator("#sebrae-finalizados .sebrae-mais__botao").click();
+  await expect(painel.locator("#sebrae-finalizados [data-sebrae-mais]")).toBeHidden();
+  await expect(itens.nth(25)).not.toHaveAttribute("hidden", "");
+  await expect(botoes.nth(25)).toBeFocused();
 });
