@@ -1663,10 +1663,16 @@ test("a OS do cartão finalizado é um botão que abre a janela Chamado × OS, s
   await expect(botao).toHaveAttribute("aria-label", "Abrir a OS 999 na janela Chamado × OS");
   const escritas = [];
   page.on("request", req => { if (req.method() !== "GET") escritas.push(`${req.method()} ${req.url()}`); });
+  await page.evaluate(() => { // espia a ponte: guarda os argumentos e chama a original
+    const original = window.abrirJanelaChamadoOs;
+    window.abrirJanelaChamadoOs = (...args) => { window.__chamadaOs = args; return original(...args); };
+  });
   await botao.click();
   const janela = page.locator("#chamado-os-janela-chamado");
   await expect(janela).toBeVisible();
   await expect(janela).toContainText(FIN);
+  expect(await page.evaluate(() => window.__chamadaOs[0])).toEqual({ chamado: FIN, serie: "BRJ9", os: "999" });
+  expect(await botao.evaluate(no => window.__chamadaOs[1] === no)).toBe(true);
   expect(escritas).toEqual([]);
 });
 
