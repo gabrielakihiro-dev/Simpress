@@ -1353,6 +1353,25 @@ test("destaque: recarga da seção por autosave refaz o cartão da aba Destaques
   await expect(painel.locator('#sebrae-destaques-lista [data-sebrae-destaque="UTIC-2026-1100"]')).toBeFocused();
 });
 
+test("destaque: o foco fica no botão do cartão finalizado ao marcar e ao tirar o destaque, nunca na aba Destaques", async ({ page, request }) => {
+  await simularDestaques(page);
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#sebrae-aba-finalizados").click();
+  const cartao = painel.locator('#sebrae-finalizados-lista details.sebrae-finalizado[data-numero="UTIC-2026-1100"]');
+  await abrirItemAntigo(cartao);
+  const botao = cartao.locator('button[data-sebrae-destaque="UTIC-2026-1100"]');
+  const foco = () => page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-sebrae-destaque"));
+  for (const pressionado of ["true", "false"]) {
+    await botao.focus();
+    const put = page.waitForResponse(r => r.url().includes("/destaque") && r.request().method() === "PUT");
+    await botao.click();
+    await put;
+    await expect(botao).toHaveAttribute("aria-pressed", pressionado);
+    await expect(painel.locator("#sebrae-aba-destaques")).not.toBeFocused();
+    await expect.poll(foco).toBe("UTIC-2026-1100");
+  }
+});
+
 // Sub-abas e filtro do F5 (07/11/2026): só apresentação e navegação.
 test("F5 abre em Novos, lembra a aba ao voltar do F4, volta a Novos ao recarregar e a lupa filtra", async ({ page, request }) => {
   const { painel } = await abrirPainel(page, request);
