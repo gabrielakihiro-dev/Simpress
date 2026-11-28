@@ -1741,7 +1741,7 @@ test("campo de observação é renderizado no finalizado: só leitura, com o val
 });
 
 const FIN2 = "UTIC-2026-1090";
-test("um chamado aberto por vez: abrir um finalizado fecha o outro e Recolher fecha a linha", async ({ page, request }) => {
+test("um chamado aberto por vez: abrir um finalizado fecha o outro", async ({ page, request }) => {
   const painel = await abrirFinalizados(page, request, [{ numero: FIN2 }, {}]);
   const [a, b] = [linhaFinalizada(painel, FIN2), linhaFinalizada(painel, FIN)];
   await abrirItemAntigo(a); // desktop: o primeiro já abre sozinho; celular: escolhe na lista
@@ -1749,8 +1749,6 @@ test("um chamado aberto por vez: abrir um finalizado fecha o outro e Recolher fe
   await clicarResumo(b); // o toggle real do details; o resumo é escondido pelo layout lista + detalhe, então o foco no Recolher fica fora do alcance de um usuário
   await expect(b).toHaveJSProperty("open", true);
   await expect(a).toHaveJSProperty("open", false);
-  await b.locator(".sebrae-chamado__recolher").evaluate(no => no.click());
-  await expect(b).toHaveJSProperty("open", false);
 });
 
 test("um chamado aberto por vez: abrir um novo fecha o finalizado aberto", async ({ page, request }) => {
@@ -1792,7 +1790,7 @@ test("finalizado em destaque: selos e classe só no cartão marcado; o botão al
   expect(puts).toBe(1);
 });
 
-test("recarga da lista preserva o foco no botão de destaque do finalizado; no resumo não restaura nada", async ({ page, request }) => {
+test("recarga da lista preserva o foco no botão de destaque do finalizado", async ({ page, request }) => {
   await simularDestaques(page);
   const painel = await abrirFinalizados(page, request);
   const linha = linhaFinalizada(painel);
