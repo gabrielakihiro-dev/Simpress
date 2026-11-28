@@ -7,11 +7,11 @@ import type { IlhasDestaque, LojaCartoesDestaque } from "./lojas";
 // O cartão da aba nunca recebe `hidden`, `open` nem `data-sebrae-aberto`: aplicarVisao e definirAberta mexem neles.
 type Definir = (texto: string, situacao: string) => void;
 
-function Estrela() {
+export function Estrela() {
   return <><span className="sebrae-selo-destaque__estrela" aria-hidden="true">★</span>Destaque</>;
 }
 
-function Bloco({ numero, ligado, ilhas }: { numero: string; ligado: boolean; ilhas: IlhasDestaque }) {
+export function Bloco({ numero, ligado, ilhas }: { numero: string; ligado: boolean; ilhas: IlhasDestaque }) {
   const [feedback, setFeedback] = useState({ texto: "", situacao: "" });
   const definir: Definir = (texto, situacao) => setFeedback({ texto, situacao });
   return (

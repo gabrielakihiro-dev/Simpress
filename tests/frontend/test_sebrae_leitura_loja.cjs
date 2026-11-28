@@ -9,7 +9,7 @@ const { createFakeDocument } = require("./support/fake-dom.cjs");
 const sebraeDashboardModel = require("../../frontend/src/comum/sebrae-dashboard-model.ts");
 const { criarDashboardSebrae } = require("../../frontend/src/paineis/sebrae-dashboard/estado.ts");
 const { criarLojaLeitura, chipsLeitura } = require("../../frontend/src/paineis/sebrae-dashboard/leitura-loja.ts");
-const { criarIlhasDestaque, criarLojaAvisos, criarLojaFechar, criarLojaMestre, criarLojaRascunho } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
+const { criarFinalizados, criarIlhasDestaque, criarLojaAvisos, criarLojaFechar, criarLojaMestre, criarLojaRascunho } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
 
 const COM_FALHAS = { em: "2026-10-28T10:40:00-03:00", concluido: true, lidos: ["UTIC-2026-1"], falhas: { "UTIC-2026-2": "Página não abriu.", "UTIC-2026-3": "Sem acesso." }, sem_utic: 1 };
 const SEM_FALHAS = { em: "2026-10-28T11:00:00-03:00", concluido: true, lidos: ["UTIC-2026-2", "UTIC-2026-3"], falhas: {}, sem_utic: 0 };
@@ -60,10 +60,11 @@ function montar({ respostas = [{ em_andamento: false, resultado: null }], post =
   const lojaRascunho = criarLojaRascunho();
   const lojaFechar = criarLojaFechar();
   const lojaMestre = criarLojaMestre();
+  const finalizados = criarFinalizados();
   const app = { apiFetch, showToast: (texto, tipo) => toasts.push({ texto, tipo }), confirmarAcao: async () => true };
   const dom = { createTextElement: (tag, classe, texto) => { const no = doc.createElement(tag); no.className = classe || ""; no.textContent = texto; return no; } };
-  const feature = criarDashboardSebrae({ app, dom, sebraeDashboardModel: { ...sebraeDashboardModel, INTERVALO_FECHAR_MS: 0 }, lojaLeitura: loja, lojaAvisos, lojaRascunho, lojaFechar, lojaMestre });
-  return { feature, loja, lojaAvisos, lojaRascunho, lojaFechar, lojaMestre, ouvintesJanela, toasts, doc, restaurar() { global.document = antigoDoc; global.window = antigaJanela; } };
+  const feature = criarDashboardSebrae({ app, dom, sebraeDashboardModel: { ...sebraeDashboardModel, INTERVALO_FECHAR_MS: 0 }, lojaLeitura: loja, lojaAvisos, lojaRascunho, lojaFechar, lojaMestre, finalizados });
+  return { feature, finalizados, loja, lojaAvisos, lojaRascunho, lojaFechar, lojaMestre, ouvintesJanela, toasts, doc, restaurar() { global.document = antigoDoc; global.window = antigaJanela; } };
 }
 
 test("carregar a lista põe o último resultado na loja; o chip de falhas abre e fecha o popover", async () => {
@@ -259,4 +260,40 @@ test("ilhas de destaque: host solto é entregue uma vez (cópia da janela Chamad
   assert.deepEqual(ilhas.loja.ler().hosts.map(h => h.host), [solto, preso]);
   ilhas.desenhar();
   assert.deepEqual(ilhas.loja.ler().hosts.map(h => h.host), [preso]);
+});
+
+test("finalizados: a loja leva o cartão pronto (resumo, selo de outro técnico, manuais, PDF, resultado, destaque) e uma versão nova a cada carga", async () => {
+  const ficha = { titulo: "Teclado", solicitante: "Ana", fatos: [["Solicitante", "Ana"], ["Série", "BRJ9"], ["OS", "999"], ["incompleto"], null], detalhes: [["Descrição", "Trocado."], "inválido"], manuais: { A: "CLIENTE", J: "INCIDENTE" } };
+  const finalizados = [
+    { numero: "UTIC-2026-1100", encerrado_em: "27/10/2026 14:05", em: "2026-10-27T14:06:00-03:00", descricao: "Teclado trocado.", pdf: "ok.pdf", observacao: "Peça nova.", ficha },
+    { numero: "UTIC-2026-1080", ficha: { titulo: { x: 1 } } },
+    { numero: "UTIC-2026-1090", status: "finalizado_outro_tecnico", encerrado_em: "", descricao: "", pdf: null, pdf_remocao_pendente: true, destaque: true, ficha: { solicitante: "Bia" } },
+  ];
+  const carga = { importado: { abertos: [], finalizados, listas: {} }, novos: { formulario: [], pendentes: [], erros: {} } };
+  const { feature, finalizados: ponte, restaurar } = montar({ carga });
+  try {
+    assert.deepEqual(ponte.loja.ler(), { cartoes: [], versao: 0 });
+    await feature.carregarNovosSebrae();
+    await tick();
+    const { cartoes, versao } = ponte.loja.ler();
+    assert.equal(versao, 1);
+    assert.deepEqual(cartoes.map(c => c.numero), ["UTIC-2026-1100", "UTIC-2026-1080", "UTIC-2026-1090"], "a ordem é a do servidor");
+    const [ok, malformado, outro] = cartoes;
+    assert.equal(typeof malformado.titulo, "string", "título legado que não é texto vira string (senão derruba a raiz React)");
+    assert.equal(ok.resumo, "UTIC-2026-1100 · Teclado · Ana · encerrado em 27/10/2026 14:05");
+    assert.equal(ok.titulo, "Teclado");
+    assert.deepEqual(ok.fatos, [["Solicitante", "Ana"], ["Série", "BRJ9"], ["OS", "999"]], "só pares de texto");
+    assert.equal(ok.serie, "BRJ9");
+    assert.deepEqual(ok.detalhes, [["Descrição", "Trocado."]]);
+    assert.deepEqual(ok.manuais, [["A", "Responsável (A) *", "CLIENTE"], ["B", "Categoria (B)", ""], ["D", "Status (D) *", "FINALIZADO"], ["J", "Tipo do chamado (J) *", "INCIDENTE"], ["R", "Encerramento (R)", "27/10/2026 14:05"], ["S", "Tipo SLA (S)", ""]]);
+    assert.deepEqual([ok.observacao, ok.descricao, ok.pdf, ok.pdfRemocaoPendente, ok.outroTecnico, ok.destaque], ["Peça nova.", "Teclado trocado.", "ok.pdf", false, false, false]);
+    assert.match(ok.resultado, / · \d\d\/\d\d\/\d{4}, \d\d:\d\d$/, "o resultado já vem com a data");
+    assert.equal(outro.titulo, "Sem título");
+    assert.equal(outro.resumo, "UTIC-2026-1090 · Bia");
+    assert.deepEqual([outro.outroTecnico, outro.pdfRemocaoPendente, outro.destaque, outro.pdf, outro.fatos, outro.detalhes], [true, true, true, "", [], []]);
+    assert.match(outro.resultado, /^Finalizado por outro técnico \(confirmado por você\)/);
+    await feature.carregarNovosSebrae();
+    await tick();
+    assert.equal(ponte.loja.ler().versao, 2, "cada carga soma 1 (a key nova recria os nós, como o replaceChildren)");
+  } finally { restaurar(); }
 });
