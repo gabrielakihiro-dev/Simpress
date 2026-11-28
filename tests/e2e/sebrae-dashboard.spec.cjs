@@ -1241,6 +1241,105 @@ test("destaque: último destaque só no servidor (sem cartão original) leva o f
   await expect(painel.locator("#sebrae-aba-destaques")).toBeFocused();
 });
 
+// Asserções que o teste de Node não vê (o botão, o selo e os cartões são React, L2): botão, selo e cartão da aba, feedback de falha, clique duplo e foco.
+const NOVO_1378 = "UTIC-2026-1378";
+const cartaoNovo = (painel, numero = NOVO_1378) => painel.locator(`#sebrae-novos-lista .sebrae-chamado[data-numero="${numero}"]`);
+
+test("destaque: botão e selo do cartão original alternam (texto e aria-pressed), o cartão da aba espelha e o dele desfaz", async ({ page, request }) => {
+  await simularDestaques(page);
+  const { painel } = await abrirPainel(page, request);
+  const original = cartaoNovo(painel);
+  await abrirItemNovo(original);
+  const botao = original.locator("[data-sebrae-destaque]");
+  const selo = original.locator("[data-sebrae-destaque-selo]");
+  await expect(botao).toHaveText("Marcar destaque");
+  await expect(botao).toHaveAttribute("aria-pressed", "false");
+  await expect(selo).toBeHidden();
+  await botao.click();
+  await expect(botao).toHaveText("Tirar destaque");
+  await expect(botao).toHaveAttribute("aria-pressed", "true");
+  await expect(selo).toBeVisible();
+  await expect(selo).toHaveText("★Destaque");
+  await painel.locator("#sebrae-aba-destaques").click();
+  const lista = painel.locator("#sebrae-destaques-lista");
+  const daAba = await abrirDestaque(painel, NOVO_1378);
+  const cartao = lista.locator(`[data-sebrae-destaque-cartao="${NOVO_1378}"]`);
+  await expect(cartao.locator(".sebrae-chamado__titulo")).toContainText(NOVO_1378);
+  await expect(cartao.locator("[data-sebrae-destaque-selo]")).toHaveText("★Destaque");
+  await expect(daAba).toHaveAttribute("aria-pressed", "true");
+  await expect(lista.locator("article, [id]")).toHaveCount(0); // a seção não repete ids nem o article original
+  await daAba.click();
+  await expect(painel.locator("#sebrae-aba-destaques")).toHaveAttribute("data-zero", "");
+  await painel.locator("#sebrae-aba-novos").click();
+  await abrirItemNovo(original);
+  await expect(botao).toHaveText("Marcar destaque");
+  await expect(botao).toHaveAttribute("aria-pressed", "false");
+  await expect(selo).toBeHidden();
+});
+
+test("destaque: falha do PUT mostra o erro no feedback do cartão, mantém o botão e uma nova tentativa limpa o feedback; clique duplo manda 1 PUT só", async ({ page, request }) => {
+  await simularDestaques(page);
+  let falhar = true;
+  let puts = 0;
+  await page.route("**/api/sebrae/chamados/*/destaque", async rota => {
+    puts += 1;
+    if (falhar) await rota.fulfill({ status: 500, json: { detail: "Servidor fora do ar" } });
+    else { await new Promise(resolver => setTimeout(resolver, 300)); await rota.fallback(); }
+  });
+  const { painel } = await abrirPainel(page, request);
+  const original = cartaoNovo(painel);
+  await abrirItemNovo(original);
+  const botao = original.locator("[data-sebrae-destaque]");
+  const feedback = original.locator(".sebrae-destaque__feedback");
+  await botao.click();
+  await expect(feedback).toHaveText(/^Não foi possível salvar o destaque: /);
+  await expect(feedback).toHaveAttribute("data-estado", "erro");
+  await expect(botao).toHaveText("Marcar destaque");
+  await expect(botao).toHaveAttribute("aria-pressed", "false");
+  falhar = false;
+  puts = 0;
+  await botao.dblclick(); // o 2º clique cai com o 1º PUT ainda em andamento
+  await expect(botao).toHaveAttribute("aria-pressed", "true");
+  await expect(feedback).toHaveAttribute("data-estado", "");
+  await expect(feedback).toHaveText("");
+  expect(puts).toBe(1);
+});
+
+test("destaque: quem saiu do botão durante o PUT não ganha foco ao tirar o destaque", async ({ page, request }) => {
+  await simularDestaques(page, { "UTIC-2026-0999": { observacao: "Antiga.", atualizado_em: "2026-10-01T08:00:00-03:00", destaque: true, destaque_em: "2026-11-01T10:00:00-03:00" } });
+  let liberar;
+  const segurar = new Promise(resolver => { liberar = resolver; });
+  await page.route("**/api/sebrae/chamados/*/destaque", async rota => { await segurar; await rota.fallback(); });
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#sebrae-aba-destaques").click();
+  const botao = await abrirDestaque(painel, "UTIC-2026-0999");
+  await botao.focus();
+  await botao.click();
+  const outro = painel.locator("#sebrae-aba-novos");
+  await outro.focus(); // o foco sai do botão antes da resposta do PUT
+  liberar();
+  await expect(painel.locator("#sebrae-destaque-anuncio")).toHaveText("Destaque removido.");
+  await expect(outro).toBeFocused();
+});
+
+test("destaque: recarga da seção por autosave refaz o cartão da aba Destaques e o foco acompanha o botão novo", async ({ page, request }) => {
+  const destaque = { observacao: "", atualizado_em: null, destaque: true, destaque_em: "2026-11-05T09:00:00-03:00" };
+  await simularDestaques(page, { [NOVO_1378]: destaque, "UTIC-2026-1100": destaque });
+  await page.route("**/api/sebrae/chamados/*/observacao", rota => rota.fulfill({ json: { numero: NOVO_1378, observacao: rota.request().postDataJSON().observacao, atualizado_em: "2026-11-06T09:00:00-03:00" } }));
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#sebrae-aba-destaques").click();
+  const botao = await abrirDestaque(painel, "UTIC-2026-1100");
+  await botao.focus();
+  await botao.evaluate(no => { window.__botaoAntes = no; });
+  // salva a observação de OUTRO chamado em destaque sem mexer no foco; isso chama desenharDestaques
+  const salvo = page.waitForResponse("**/api/sebrae/chamados/*/observacao");
+  await cartaoNovo(painel).locator("textarea[data-sebrae-observacao]").evaluate(no => { no.value = "Nova observação."; no.dispatchEvent(new Event("change", { bubbles: true })); });
+  await salvo;
+  await expect(painel.locator(`#sebrae-destaques-lista [data-sebrae-destaque="${NOVO_1378}"]`)).toHaveCount(1);
+  expect(await page.evaluate(() => document.activeElement === window.__botaoAntes)).toBe(false); // o cartão foi refeito
+  await expect(painel.locator('#sebrae-destaques-lista [data-sebrae-destaque="UTIC-2026-1100"]')).toBeFocused();
+});
+
 // Sub-abas e filtro do F5 (07/11/2026): só apresentação e navegação.
 test("F5 abre em Novos, lembra a aba ao voltar do F4, volta a Novos ao recarregar e a lupa filtra", async ({ page, request }) => {
   const { painel } = await abrirPainel(page, request);
