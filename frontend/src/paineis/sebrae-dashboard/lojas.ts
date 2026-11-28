@@ -92,6 +92,7 @@ export function criarIlhasDestaque(loja: LojaIlhas = criarLojaIlhas()) {
   let guardados: HostDestaque[] = [];
   let ligados: Record<string, boolean> = {};
   let agendado = false;
+  const entregues = new WeakSet<HTMLElement>();
   const ponte = {
     loja,
     aoAlternar: (_numero: string, _botao: HTMLElement, _definir: (texto: string, situacao: string) => void) => {},
@@ -104,7 +105,9 @@ export function criarIlhasDestaque(loja: LojaIlhas = criarLojaIlhas()) {
     /** Sem argumento mantém o retrato anterior. Nunca chame de dentro de render/efeito (flushSync da loja do montar). */
     desenhar(retrato?: Record<string, boolean>) {
       if (retrato) ligados = retrato;
-      guardados = guardados.filter(({ host }) => host.isConnected);
+      // A cópia da janela Chamado × OS só entra na página depois do await: host solto vale uma vez, para o React desenhar nele.
+      guardados = guardados.filter(({ host }) => host.isConnected || !entregues.has(host));
+      for (const { host } of guardados) entregues.add(host);
       loja.atualizar({ hosts: [...guardados], ligados });
     },
   };

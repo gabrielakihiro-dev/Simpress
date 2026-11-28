@@ -9,7 +9,7 @@ const { createFakeDocument } = require("./support/fake-dom.cjs");
 const sebraeDashboardModel = require("../../frontend/src/comum/sebrae-dashboard-model.ts");
 const { criarDashboardSebrae } = require("../../frontend/src/paineis/sebrae-dashboard/estado.ts");
 const { criarLojaLeitura, chipsLeitura } = require("../../frontend/src/paineis/sebrae-dashboard/leitura-loja.ts");
-const { criarLojaAvisos, criarLojaFechar, criarLojaMestre, criarLojaRascunho } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
+const { criarIlhasDestaque, criarLojaAvisos, criarLojaFechar, criarLojaMestre, criarLojaRascunho } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
 
 const COM_FALHAS = { em: "2026-10-28T10:40:00-03:00", concluido: true, lidos: ["UTIC-2026-1"], falhas: { "UTIC-2026-2": "Página não abriu.", "UTIC-2026-3": "Sem acesso." }, sem_utic: 1 };
 const SEM_FALHAS = { em: "2026-10-28T11:00:00-03:00", concluido: true, lidos: ["UTIC-2026-2", "UTIC-2026-3"], falhas: {}, sem_utic: 0 };
@@ -245,4 +245,18 @@ test("lista mestre: escolher a aba grava os itens de cada lista (número, títul
     doc.getElementById("sebrae-aba-antigos").click();
     assert.equal(lojaMestre.ler().versao, 2, "cada chamada soma 1 (a key nova recria os nós, como o replaceChildren)");
   } finally { restaurar(); }
+});
+
+test("ilhas de destaque: host solto é entregue uma vez (cópia da janela Chamado × OS entra depois do await) e sai no segundo desenho", () => {
+  const doc = createFakeDocument();
+  const solto = doc.createElement("span");
+  const preso = doc.createElement("span");
+  Object.defineProperty(preso, "isConnected", { value: true });
+  const ilhas = criarIlhasDestaque();
+  ilhas.registrar(solto, "selo", "UTIC-2026-1");
+  ilhas.registrar(preso, "selo", "UTIC-2026-2");
+  ilhas.desenhar();
+  assert.deepEqual(ilhas.loja.ler().hosts.map(h => h.host), [solto, preso]);
+  ilhas.desenhar();
+  assert.deepEqual(ilhas.loja.ler().hosts.map(h => h.host), [preso]);
 });

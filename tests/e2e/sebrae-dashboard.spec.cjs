@@ -1277,6 +1277,19 @@ test("destaque: botão e selo do cartão original alternam (texto e aria-pressed
   await expect(selo).toBeHidden();
 });
 
+test("destaque: a cópia do chamado na janela Chamado × OS mostra o selo ★Destaque", async ({ page, request }) => {
+  await simularDestaques(page);
+  const { painel } = await abrirPainel(page, request);
+  const original = cartaoNovo(painel);
+  await abrirItemNovo(original);
+  await original.locator("[data-sebrae-destaque]").click(); // marca pela tela: com o destaque já gravado o mestre aparece em duas abas
+  await expect(original.locator("[data-sebrae-destaque-selo]")).toBeVisible();
+  await original.locator("button.sebrae-chamado__os").first().click();
+  const selo = page.locator("#chamado-os-janela-chamado [data-sebrae-destaque-selo]");
+  await expect(selo).toBeVisible();
+  await expect(selo).toHaveText("★Destaque");
+});
+
 test("destaque: falha do PUT mostra o erro no feedback do cartão, mantém o botão e uma nova tentativa limpa o feedback; clique duplo manda 1 PUT só", async ({ page, request }) => {
   await simularDestaques(page);
   let falhar = true;
