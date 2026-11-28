@@ -266,6 +266,7 @@ test("finalizados: a loja leva o cartão pronto (resumo, selo de outro técnico,
   const ficha = { titulo: "Teclado", solicitante: "Ana", fatos: [["Solicitante", "Ana"], ["Série", "BRJ9"], ["OS", "999"], ["incompleto"], null], detalhes: [["Descrição", "Trocado."], "inválido"], manuais: { A: "CLIENTE", J: "INCIDENTE" } };
   const finalizados = [
     { numero: "UTIC-2026-1100", encerrado_em: "27/10/2026 14:05", em: "2026-10-27T14:06:00-03:00", descricao: "Teclado trocado.", pdf: "ok.pdf", observacao: "Peça nova.", ficha },
+    { numero: "UTIC-2026-1080", ficha: { titulo: { x: 1 } } },
     { numero: "UTIC-2026-1090", status: "finalizado_outro_tecnico", encerrado_em: "", descricao: "", pdf: null, pdf_remocao_pendente: true, destaque: true, ficha: { solicitante: "Bia" } },
   ];
   const carga = { importado: { abertos: [], finalizados, listas: {} }, novos: { formulario: [], pendentes: [], erros: {} } };
@@ -276,8 +277,9 @@ test("finalizados: a loja leva o cartão pronto (resumo, selo de outro técnico,
     await tick();
     const { cartoes, versao } = ponte.loja.ler();
     assert.equal(versao, 1);
-    assert.deepEqual(cartoes.map(c => c.numero), ["UTIC-2026-1100", "UTIC-2026-1090"], "a ordem é a do servidor");
-    const [ok, outro] = cartoes;
+    assert.deepEqual(cartoes.map(c => c.numero), ["UTIC-2026-1100", "UTIC-2026-1080", "UTIC-2026-1090"], "a ordem é a do servidor");
+    const [ok, malformado, outro] = cartoes;
+    assert.equal(typeof malformado.titulo, "string", "título legado que não é texto vira string (senão derruba a raiz React)");
     assert.equal(ok.resumo, "UTIC-2026-1100 · Teclado · Ana · encerrado em 27/10/2026 14:05");
     assert.equal(ok.titulo, "Teclado");
     assert.deepEqual(ok.fatos, [["Solicitante", "Ana"], ["Série", "BRJ9"], ["OS", "999"]], "só pares de texto");

@@ -35,7 +35,7 @@ function Cartao({ c, ilhas, ponte }: { c: CartaoFinalizado; ilhas: IlhasDestaque
   const { numero } = c;
   return (
     <li data-numero={numero}>
-      <details className="sebrae-finalizado" data-numero={numero} onToggle={evento => ponte.aoAlternar(evento.currentTarget, numero)}>
+      <details className="sebrae-finalizado" data-numero={numero} onToggle={evento => evento.target === evento.currentTarget && ponte.aoAlternar(evento.currentTarget, numero)}>
         <summary className="sebrae-finalizado__resumo" onClick={evento => ponte.aoClicarResumo(evento.currentTarget.parentElement as HTMLElement)}>
           {c.outroTecnico ? <span>{c.resumo}{" "}<span className="ck-badge sebrae-selo" data-status="info">Finalizado por outro técnico</span></span> : c.resumo}
           <SeloDestaque numero={numero} destaque={c.destaque} />

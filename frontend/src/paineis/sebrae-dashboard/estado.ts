@@ -431,7 +431,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const zona = criarZona("classificacao", "Classificação operacional", "Preenchimento manual");
     zona.appendChild(manuais);
     if (observacao) zona.appendChild(observacao);
-    if (numero) zona.appendChild(blocoDestaque(numero)); // também no finalizado, onde a observação é só leitura
+    if (numero) zona.appendChild(blocoDestaque(numero)); // só nos cartões Novos e Antigos; a cópia da janela Chamado × OS (observação só leitura) não passa número e o finalizado do F5 nasce em finalizados.tsx
     return zona;
   }
 
@@ -528,9 +528,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return {
       numero: item.numero, outroTecnico, destaque: Boolean(estado.destaques[item.numero]),
       resumo: [item.numero, ficha.titulo, ficha.solicitante, item.encerrado_em ? `encerrado em ${item.encerrado_em}` : ""].filter(Boolean).join(" · "),
-      titulo: ficha.titulo || "Sem título", fatos, serie: fatos.find(([rotulo]) => rotulo === "Série")?.[1] || "", detalhes: pares(ficha.detalhes),
-      manuais: (["A", "B", "D", "J", "R", "S"] as const).map(letra => [letra, ROTULOS_MANUAIS[letra], (letra === "R" ? item.encerrado_em : letra === "D" ? "FINALIZADO" : ficha.manuais?.[letra]) || ""]),
-      observacao: item.observacao || "", descricao: item.descricao || "", pdf: item.pdf || "", pdfRemocaoPendente: Boolean(item.pdf_remocao_pendente),
+      titulo: String(ficha.titulo || "Sem título"), fatos, serie: fatos.find(([rotulo]) => rotulo === "Série")?.[1] || "", detalhes: pares(ficha.detalhes),
+      manuais: (["A", "B", "D", "J", "R", "S"] as const).map(letra => [letra, ROTULOS_MANUAIS[letra], String((letra === "R" ? item.encerrado_em : letra === "D" ? "FINALIZADO" : ficha.manuais?.[letra]) || "")]),
+      observacao: String(item.observacao || ""), descricao: String(item.descricao || ""), pdf: String(item.pdf || ""), pdfRemocaoPendente: Boolean(item.pdf_remocao_pendente),
       resultado: `${textoResultado({ status: outroTecnico ? STATUS_OUTRO_TECNICO : "ok", encerrado_em: item.encerrado_em })}${quando ? ` · ${quando}` : ""}`,
     };
   }
