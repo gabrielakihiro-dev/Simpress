@@ -7,7 +7,7 @@
 import { baixarDaApi } from "../../comum/baixar-api.ts";
 import { tomDoLado } from "../../componentes/nl-modelo.ts";
 import { criarLojaLeitura } from "./leitura-loja.ts";
-import { criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
+import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type CartaoFinalizado, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
 import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO } from "./sugestao-os-modelo.ts";
 import type { CampoVisao, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, OsNova, Registro, VisaoSebrae } from "./tipos";
 
@@ -50,6 +50,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   // Selo e botão de destaque (ilhas React dentro dos hosts criados aqui) e os cartões da aba Destaques: o DOM nasce em ilhas-destaque.tsx.
   const ilhasDestaque = context.ilhasDestaque ?? criarIlhasDestaque();
   const cartoesDestaque = context.lojaCartoesDestaque ?? criarLojaCartoesDestaque();
+  // Cartões da aba Finalizados: o DOM nasce em finalizados.tsx; os cliques voltam por esta ponte (preenchida mais abaixo).
+  const ponteFinalizados = context.finalizados ?? criarFinalizados();
 
   if (typeof window.addEventListener === "function") window.addEventListener("storage", evento => {
     if (evento.key === CHAVE_RASCUNHO || evento.key?.startsWith(PREFIXO_CAMPO)) {
@@ -331,6 +333,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return zona;
   }
 
+  /** Recolher: fecha a linha `details` do cartão e leva o foco ao resumo dela. */
+  function recolherChamado(botao: ElementoSebrae) {
+    const linha = botao.closest<ElementoSebrae>("details");
+    if (!linha) return;
+    linha.open = false;
+    linha.querySelector<ElementoSebrae>("summary")?.focus();
+  }
+  ponteFinalizados.aoRecolher = recolherChamado;
+
   /** Cabeçalho do cartão: recolher, título (número · assunto) e selo de situação (`data-status`: info = Novo, vazio = Em aberto, ok = Finalizado). */
   function cabecalhoChamado(titulo: ElementoSebrae, seloTexto: string, seloStatus: string) {
     const cab = document.createElement("header");
@@ -344,30 +355,29 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     recolher.setAttribute("aria-expanded", "true");
     recolher.setAttribute("aria-label", "Recolher chamado");
     recolher.appendChild(iconePendencia("i-chevron-up", ""));
-    recolher.addEventListener("click", () => {
-      const linha = recolher.closest<ElementoSebrae>("details");
-      if (!linha) return;
-      linha.open = false;
-      linha.querySelector<ElementoSebrae>("summary")?.focus();
-    });
+    recolher.addEventListener("click", () => recolherChamado(recolher));
     cab.append(recolher, titulo, selo);
     return cab;
   }
 
   /** Liga a linha recolhida: guarda os Novos abertos entre recargas e, só quando a pessoa abriu, leva o foco ao botão Recolher. */
   function ligarLinha(detalhe: ElementoSebrae, resumo: ElementoSebrae, numero: string) {
-    resumo.addEventListener("click", () => abertosPelaPessoa.add(detalhe));
-    detalhe.addEventListener("toggle", () => {
-      const pelaPessoa = abertosPelaPessoa.delete(detalhe);
-      // um chamado aberto por vez nas três listas; linha já fora da tela (lista redesenhada) não é fechada
-      if (detalhe.open) {
-        if (linhaAberta !== detalhe && linhaAberta?.isConnected && linhaAberta.open) linhaAberta.open = false;
-        linhaAberta = detalhe;
-      }
-      if (detalhe.className === "sebrae-novo" && visao.novosAbertos) visao.novosAbertos[detalhe.open ? "add" : "delete"](numero);
-      if (detalhe.open && pelaPessoa) detalhe.querySelector<ElementoSebrae>(".sebrae-chamado__recolher")?.focus();
-    });
+    resumo.addEventListener("click", () => cliqueNoResumo(detalhe));
+    detalhe.addEventListener("toggle", () => alternouLinha(detalhe, numero));
   }
+  const cliqueNoResumo = (detalhe: ElementoSebrae) => { abertosPelaPessoa.add(detalhe); };
+  function alternouLinha(detalhe: ElementoSebrae, numero: string) {
+    const pelaPessoa = abertosPelaPessoa.delete(detalhe);
+    // um chamado aberto por vez nas três listas; linha já fora da tela (lista redesenhada) não é fechada
+    if (detalhe.open) {
+      if (linhaAberta !== detalhe && linhaAberta?.isConnected && linhaAberta.open) linhaAberta.open = false;
+      linhaAberta = detalhe;
+    }
+    if (detalhe.className === "sebrae-novo" && visao.novosAbertos) visao.novosAbertos[detalhe.open ? "add" : "delete"](numero);
+    if (detalhe.open && pelaPessoa) detalhe.querySelector<ElementoSebrae>(".sebrae-chamado__recolher")?.focus();
+  }
+  ponteFinalizados.aoClicarResumo = cliqueNoResumo;
+  ponteFinalizados.aoAlternar = alternouLinha;
 
   /** Cartão vazio: `article.sebrae-chamado--novo|antigo|finalizado` com o cabeçalho; as zonas são acrescentadas por quem chama. */
   function cartaoChamado(numero: string, tipo: string, titulo: ElementoSebrae, seloTexto: string, seloStatus: string) {
@@ -425,12 +435,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return zona;
   }
 
+  const abrirOs = (chamado: string, serie: unknown, os: unknown, botao: ElementoSebrae) => { app.abrirJanelaChamadoOs?.({ chamado, serie, os }, botao); };
+  ponteFinalizados.aoAbrirOs = abrirOs;
+
   /** Número da OS como botão: abre a janela Chamado × OS (cartão do chamado ao lado da OS da aba OS). Só navegação e leitura. */
   function valorOs(os: unknown, serie: unknown, sufixo = "", chamado = "") {
     const botao = dom.createTextElement("button", "sebrae-chamado__os", os);
     botao.type = "button";
     botao.setAttribute("aria-label", `Abrir a OS ${os} na janela Chamado × OS`);
-    botao.addEventListener("click", () => app.abrirJanelaChamadoOs?.({ chamado, serie, os }, botao));
+    botao.addEventListener("click", () => abrirOs(chamado, serie, os, botao));
     const dd = document.createElement("dd");
     dd.append(botao, sufixo);
     return dd;
@@ -504,128 +517,61 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return lista;
   }
 
-  /** Mesmo layout do chamado, só leitura, recolhido: o resumo diz número, título, pessoa e encerramento. */
-  function textoFinalizado(item: Registro) {
+  /** Dados do cartão finalizado (só leitura, recolhido: o resumo diz número, título, pessoa e encerramento); o DOM nasce em finalizados.tsx. */
+  function dadosCartaoFinalizado(item: Registro): CartaoFinalizado {
     const ficha = item.ficha || {};
-    const pares = (valor: unknown): string[][] => Array.isArray(valor)
+    const pares = (valor: unknown): [string, string][] => Array.isArray(valor)
       ? valor.filter((par: unknown) => Array.isArray(par) && par.length === 2 && par.every((texto: unknown) => typeof texto === "string")) : [];
     const fatos = pares(ficha.fatos);
-    const detalhes = pares(ficha.detalhes);
-    const li = document.createElement("li");
-    const detalhe = document.createElement("details");
-    detalhe.className = "sebrae-finalizado";
-    detalhe.dataset.numero = item.numero;
-    const encerramento = item.encerrado_em ? `encerrado em ${item.encerrado_em}` : "";
-    const resumo = document.createElement("summary");
-    resumo.className = "sebrae-finalizado__resumo";
-    const textoResumo = [item.numero, ficha.titulo, ficha.solicitante, encerramento].filter(Boolean).join(" · ");
-    if (item.status === STATUS_OUTRO_TECNICO) {
-      // dentro do mesmo item da grade do resumo: o texto e o selo seguem juntos, sem coluna nova
-      const selo = dom.createTextElement("span", "ck-badge sebrae-selo", "Finalizado por outro técnico");
-      selo.dataset.status = "info";
-      const bloco = document.createElement("span");
-      bloco.append(textoResumo, " ", selo);
-      resumo.append(bloco, seloDestaque(item.numero));
-    } else resumo.append(textoResumo, seloDestaque(item.numero));
-    detalhe.appendChild(resumo);
-    ligarLinha(detalhe, resumo, item.numero);
-    const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", item.numero);
-    titulo.append(" · ", dom.createTextElement("span", "sebrae-chamado__assunto", ficha.titulo || "Sem título"));
-    const artigo = cartaoChamado(item.numero, "finalizado", titulo, "Finalizado", "ok");
-    const serieFicha = fatos.find(([rotulo]) => rotulo === "Série")?.[1] || "";
-    artigo.appendChild(zonaSolicitacao(fatos.length ? listaFatos(fatos, serieFicha, item.numero) : null, [],
-      detalhes.map(([rotulo, texto]) => blocoDetalhe(rotulo, texto, rotulo === "Descrição"))));
-    const manuais = document.createElement("div");
-    manuais.className = "sebrae-chamado__manuais";
-    ["A", "B", "D", "J", "R", "S"].forEach(letra => {
-      const valor = letra === "R" ? item.encerrado_em : letra === "D" ? "FINALIZADO" : ficha.manuais?.[letra];
-      manuais.appendChild(campo(ROTULOS_MANUAIS[letra as keyof typeof ROTULOS_MANUAIS], controleLeitura(letra, valor)));
-    });
-    artigo.appendChild(zonaClassificacao(manuais, blocoObservacao(item.numero, item.observacao, true), item.numero));
-    // Zona 3 concluída: sem pendências nem botões, só a descrição enviada, o PDF e o resultado.
-    const zonaFinal = criarZona("finalizacao", "Finalização no SoftExpert", "Concluída", { destaque: true });
-    const descricao = document.createElement("textarea");
-    descricao.className = "ck-entrada";
-    descricao.rows = 3;
-    descricao.readOnly = true;
-    descricao.placeholder = " ";
-    descricao.dataset.sebraeDescricao = item.numero;
-    descricao.value = item.descricao || "";
-    const colTexto = document.createElement("div");
-    colTexto.className = "sebrae-final__texto";
-    colTexto.appendChild(campo("Descrição para Finalizar o Chamado", descricao));
-    const colAnexo = document.createElement("div");
-    colAnexo.className = "sebrae-final__anexo";
-    const pdf = dom.createTextElement("p", "ck-campo__ajuda sebrae-chamado__pdf", item.pdf ? `PDF anexado: ${item.pdf}` : "Nenhum PDF anexado.");
-    if (item.pdf) pdf.setAttribute("data-anexado", ""); // o CSS faz dele o selo verde "PDF anexado"
-    colAnexo.appendChild(pdf);
-    if (item.pdf_remocao_pendente) {
-      const tentar = document.createElement("button");
-      tentar.type = "button";
-      tentar.className = "ck-btn ck-btn--fantasma ck-btn--sm";
-      tentar.textContent = "Tentar remover novamente o PDF antigo";
-      tentar.dataset.sebraePdfRemocao = item.numero;
-      const feedback = dom.createTextElement("p", "ck-campo__ajuda", "Remoção de PDF pendente.");
-      feedback.setAttribute("role", "status");
-      tentar.addEventListener("click", async () => {
-        tentar.disabled = true;
-        try {
-          await app.apiFetch(urlChamado(item.numero, "anexo") + "?somente_pendentes=true", { method: "DELETE", errorMessage: "Não foi possível remover o PDF antigo." });
-          tentar.hidden = true;
-          feedback.textContent = "PDF antigo removido.";
-        } catch (falha) { const error = falha as ErroApi; feedback.textContent = error.message; }
-        finally { tentar.disabled = false; }
-      });
-      colAnexo.append(tentar, feedback);
-    }
+    const outroTecnico = item.status === STATUS_OUTRO_TECNICO;
     const quando = formatarDataHora(item.em);
-    const resultado = dom.createTextElement("p", "ck-cartao__meta sebrae-chamado__resultado", `${textoResultado({ status: item.status === STATUS_OUTRO_TECNICO ? STATUS_OUTRO_TECNICO : "ok", encerrado_em: item.encerrado_em })}${quando ? ` · ${quando}` : ""}`);
-    resultado.dataset.estado = "ok";
-    const rodape = document.createElement("div");
-    rodape.className = "sebrae-final__rodape";
-    rodape.appendChild(resultado);
-    if (item.status === STATUS_OUTRO_TECNICO) rodape.appendChild(botaoDesfazerOutroTecnico(item.numero));
-    const corpo = document.createElement("div");
-    corpo.className = "sebrae-final__corpo";
-    corpo.append(colTexto, colAnexo, rodape);
-    zonaFinal.appendChild(corpo);
-    artigo.appendChild(zonaFinal);
-    detalhe.appendChild(artigo);
-    li.appendChild(detalhe);
-    return li;
+    return {
+      numero: item.numero, outroTecnico, destaque: Boolean(estado.destaques[item.numero]),
+      resumo: [item.numero, ficha.titulo, ficha.solicitante, item.encerrado_em ? `encerrado em ${item.encerrado_em}` : ""].filter(Boolean).join(" · "),
+      titulo: ficha.titulo || "Sem título", fatos, serie: fatos.find(([rotulo]) => rotulo === "Série")?.[1] || "", detalhes: pares(ficha.detalhes),
+      manuais: (["A", "B", "D", "J", "R", "S"] as const).map(letra => [letra, ROTULOS_MANUAIS[letra], (letra === "R" ? item.encerrado_em : letra === "D" ? "FINALIZADO" : ficha.manuais?.[letra]) || ""]),
+      observacao: item.observacao || "", descricao: item.descricao || "", pdf: item.pdf || "", pdfRemocaoPendente: Boolean(item.pdf_remocao_pendente),
+      resultado: `${textoResultado({ status: outroTecnico ? STATUS_OUTRO_TECNICO : "ok", encerrado_em: item.encerrado_em })}${quando ? ` · ${quando}` : ""}`,
+    };
   }
 
-  /** Desfaz só o registro local "finalizado por outro técnico" (pedido do usuário, 13/11/2026): o chamado volta aos abertos para corrigir D e R. */
-  function botaoDesfazerOutroTecnico(numero: string) {
-    const botao = document.createElement("button");
-    botao.type = "button";
-    botao.className = "ck-btn ck-btn--fantasma ck-btn--sm";
-    botao.textContent = "Desfazer finalização";
-    botao.dataset.sebraeDesfazerOutroTecnico = numero;
-    botao.addEventListener("click", async () => {
-      const confirmado = await app.confirmarAcao({
-        titulo: "Desfazer finalização",
-        mensagem: `Desfazer a finalização de ${numero} registrada como feita por outro técnico? Só os dados locais mudam: o chamado volta para os abertos e o SharePoint não é revertido.`,
-        confirmar: "Desfazer finalização", cancelar: "Cancelar",
-      });
-      if (!confirmado) return;
-      botao.disabled = true;
-      try {
-        await app.apiFetch("/api/sebrae/finalizacao/desfazer-outro-tecnico", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ numero, confirmado: true }),
-          errorMessage: "Não foi possível desfazer a finalização.",
-        });
-      } catch (falha) { const error = falha as ErroApi;
-        botao.disabled = false;
-        app.showToast(error.message, "error");
-        return;
-      }
-      app.showToast("Finalização desfeita: o chamado voltou para os abertos. Corrija D e R no cartão e use Atualizar.", "success");
-      carregarNovosSebrae();
-    });
-    return botao;
+  /** "Tentar remover novamente o PDF antigo": o parágrafo de status é o irmão seguinte do botão. */
+  async function removerPdfAntigo(numero: string, tentar: ElementoSebrae) {
+    const feedback = tentar.nextElementSibling as ElementoSebrae;
+    tentar.disabled = true;
+    try {
+      await app.apiFetch(urlChamado(numero, "anexo") + "?somente_pendentes=true", { method: "DELETE", errorMessage: "Não foi possível remover o PDF antigo." });
+      tentar.hidden = true;
+      feedback.textContent = "PDF antigo removido.";
+    } catch (falha) { const error = falha as ErroApi; feedback.textContent = error.message; }
+    finally { tentar.disabled = false; }
   }
+  ponteFinalizados.aoRemoverPdf = removerPdfAntigo;
+
+  /** Desfaz só o registro local "finalizado por outro técnico" (pedido do usuário, 13/11/2026): o chamado volta aos abertos para corrigir D e R. */
+  async function desfazerOutroTecnico(numero: string, botao: ElementoSebrae) {
+    const confirmado = await app.confirmarAcao({
+      titulo: "Desfazer finalização",
+      mensagem: `Desfazer a finalização de ${numero} registrada como feita por outro técnico? Só os dados locais mudam: o chamado volta para os abertos e o SharePoint não é revertido.`,
+      confirmar: "Desfazer finalização", cancelar: "Cancelar",
+    });
+    if (!confirmado) return;
+    botao.disabled = true;
+    try {
+      await app.apiFetch("/api/sebrae/finalizacao/desfazer-outro-tecnico", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero, confirmado: true }),
+        errorMessage: "Não foi possível desfazer a finalização.",
+      });
+    } catch (falha) { const error = falha as ErroApi;
+      botao.disabled = false;
+      app.showToast(error.message, "error");
+      return;
+    }
+    app.showToast("Finalização desfeita: o chamado voltou para os abertos. Corrija D e R no cartão e use Atualizar.", "success");
+    carregarNovosSebrae();
+  }
+  ponteFinalizados.aoDesfazer = desfazerOutroTecnico;
 
   /** Cópia só leitura do cartão do F5 para a janela Chamado × OS: zonas 1 e 2 sem lápis nem campos editáveis, sem a zona 3.
    * `chave` = número do chamado (ou a chave `linha:N` do antigo sem UTIC único). Nada é gravado; null quando não acha. */
@@ -2636,12 +2582,12 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const linhasAntigos = antigos.map(blocoAntigo);
     el("sebrae-antigos-lista")?.replaceChildren(...linhasAntigos);
     // na ordem do servidor (data de finalização, a mais recente primeiro); o destaque não muda a posição
-    const linhasFinalizados = finalizados.map(item => {
-      const li = textoFinalizado(item);
-      li.dataset.numero = item.numero;
-      return li;
-    });
-    el("sebrae-finalizados-lista")?.replaceChildren(...linhasFinalizados);
+    // Os cartões nascem em finalizados.tsx; a loja do montar grava com flushSync, então os nós existem já no retorno.
+    // O React remove os cartões um a um e o Chrome dispara o focusout no meio: tirar o foco antes, com a lista cheia, evita isso (como em atualizarMestre).
+    const listaFinalizados = el("sebrae-finalizados-lista");
+    if (listaFinalizados?.contains(document.activeElement)) (document.activeElement as ElementoSebrae | null)?.blur?.();
+    ponteFinalizados.loja.atualizar({ cartoes: finalizados.map(dadosCartaoFinalizado), versao: ponteFinalizados.loja.ler().versao + 1 });
+    const linhasFinalizados = [...(listaFinalizados?.children || [])] as ElementoSebrae[];
     definirTexto("sebrae-finalizados-resumo", `${finalizados.length} chamado(s) finalizado(s) no SoftExpert.`);
     definirTexto("sebrae-dashboard-status", importado
       ? `Dashboard importado: ${importado.arquivo || "sem nome"} (${importado.total} chamados já lançados).${importado.atualizavel ? "" : " Não dá para atualizar a cópia: importe de novo."}`

@@ -124,3 +124,38 @@ export interface EstadoCartoesDestaque {
 }
 export const criarLojaCartoesDestaque = () => criarLoja<EstadoCartoesDestaque>({ cartoes: [], versao: 0 });
 export type LojaCartoesDestaque = ReturnType<typeof criarLojaCartoesDestaque>;
+
+/** Cartão de um chamado finalizado (aba Finalizados) com tudo já calculado por estado.ts; o React só desenha. `destaque` é o retrato de
+ *  estado.destaques na hora do renderizar (classe do article e `hidden` dos selos); depois disso sincronizarDestaque mexe neles. */
+export interface CartaoFinalizado {
+  numero: string; resumo: string; outroTecnico: boolean; destaque: boolean; titulo: string;
+  fatos: [string, string][]; serie: string; detalhes: [string, string][];
+  /** [letra, rótulo, valor] de A, B, D, J, R, S. */
+  manuais: [string, string, string][];
+  observacao: string; descricao: string; pdf: string; pdfRemocaoPendente: boolean;
+  /** Texto do resultado já com a data (` · dd/mm/aaaa hh:mm`). */
+  resultado: string;
+}
+export interface EstadoFinalizados {
+  cartoes: CartaoFinalizado[];
+  /** Cada renderizar recria os cartões, como o replaceChildren. */
+  versao: number;
+}
+export const criarLojaFinalizados = () => criarLoja<EstadoFinalizados>({ cartoes: [], versao: 0 });
+export type LojaFinalizados = ReturnType<typeof criarLojaFinalizados>;
+
+/** Ponte entre estado.ts e os cartões de Finalizados: os `ao...` são preenchidos por estado.ts e chamados pelos eventos do React
+ *  (a mesma função serve os cartões imperativos de Novos e Antigos). */
+export function criarFinalizados(loja: LojaFinalizados = criarLojaFinalizados()) {
+  return {
+    loja,
+    aoClicarResumo: (_detalhe: HTMLElement) => {},
+    aoAlternar: (_detalhe: HTMLElement, _numero: string) => {},
+    aoRecolher: (_botao: HTMLElement) => {},
+    aoAbrirOs: (_chamado: string, _serie: string, _os: string, _botao: HTMLElement) => {},
+    /** O parágrafo de status é o irmão seguinte do botão. */
+    aoRemoverPdf: (_numero: string, _botao: HTMLElement) => {},
+    aoDesfazer: (_numero: string, _botao: HTMLElement) => {},
+  };
+}
+export type Finalizados = ReturnType<typeof criarFinalizados>;

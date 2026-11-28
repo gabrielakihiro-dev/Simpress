@@ -12,7 +12,8 @@ import { ResultadoFechar, type AlvosFechar } from "./fechar";
 import { AvisosDestaques, type AlvosDestaques } from "./destaques";
 import { ListasMestre } from "./mestre";
 import { DestaquesReact } from "./ilhas-destaque";
-import { criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho } from "./lojas";
+import { ListaFinalizados } from "./finalizados";
+import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho } from "./lojas";
 import { sugestaoOsPainel } from "./sugestao-os";
 import type { AppSebrae, Registro } from "./tipos";
 
@@ -73,6 +74,10 @@ export function montar(_container: HTMLElement) {
   ilhasDestaque.loja.atualizar = parte => flushSync(() => gravarIlhas(parte));
   const gravarCartoes = lojaCartoesDestaque.atualizar;
   lojaCartoesDestaque.atualizar = parte => flushSync(() => gravarCartoes(parte));
+  // Mesmo aviso: os cartões de Finalizados gravam com flushSync (estado.ts lê a lista e indexa os nós logo depois).
+  const finalizados = criarFinalizados();
+  const gravarFinalizados = finalizados.loja.atualizar;
+  finalizados.loja.atualizar = parte => flushSync(() => gravarFinalizados(parte));
   const acoes = criarDashboardSebrae({
     app,
     dom,
@@ -90,6 +95,7 @@ export function montar(_container: HTMLElement) {
     lojaMestre,
     ilhasDestaque,
     lojaCartoesDestaque,
+    finalizados,
   });
   // Cada parte tem a sua raiz (num div solto: o conteúdo vai por portal), então erro ao montar ou ao desenhar uma não
   // derruba as outras nem o painel: as ações voltam sempre. Portais anexam: cada parte esvazia os seus alvos de texto antes.
@@ -146,6 +152,11 @@ export function montar(_container: HTMLElement) {
     const lista = exigir("sebrae-destaques-lista");
     lista.replaceChildren();
     return <DestaquesReact ilhas={ilhasDestaque} cartoes={lojaCartoesDestaque} lista={lista} />;
+  });
+  montarParte("os cartões de Finalizados", () => {
+    const lista = exigir("sebrae-finalizados-lista");
+    lista.replaceChildren();
+    return <ListaFinalizados ponte={finalizados} ilhas={ilhasDestaque} lista={lista} />;
   });
   return acoes;
 }

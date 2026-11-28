@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { criarDashboardSebrae: createSebraeDashboard } = require("../../frontend/src/paineis/sebrae-dashboard/estado.ts");
 const sebraeDashboardModel = require("../../frontend/src/comum/sebrae-dashboard-model.ts");
-const { criarLojaAbas, criarLojaDestaques, criarIlhasDestaque, criarLojaCartoesDestaque } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
+const { criarLojaAbas, criarLojaDestaques, criarIlhasDestaque, criarLojaCartoesDestaque, criarFinalizados } = require("../../frontend/src/paineis/sebrae-dashboard/lojas.ts");
 
 // Número, aria-label e data-zero das sub-abas, selo de Destaques e resultado do filtro são desenhados pelo React (abas.tsx)
 // a partir desta loja; os harnesses guardam a do teste em andamento (os testes do arquivo rodam um por vez).
@@ -37,6 +37,38 @@ const novaLojaCartoes = () => {
   });
   return loja;
 };
+
+// Os cartões de Finalizados são desenhados pelo React (finalizados.tsx): no Node a prova é dos DADOS, pela loja da ponte (`cartoesFinalizados`), e
+// dos cliques, chamando os `ao...` da ponte (o que o onClick/onToggle do React faz). Este esqueleto faz só o papel do React na lista: um nó mínimo
+// por cartão (li > details.sebrae-finalizado > summary + article), que é de onde a aba, o filtro, a paginação e "um aberto por vez" leem.
+// O conteúdo do cartão (zonas, campos, selos, botões, foco) é conferido no e2e.
+let finalizadosAtual = null;
+const novosFinalizados = () => {
+  const ponte = (finalizadosAtual = criarFinalizados());
+  ponte.loja.assinar(() => {
+    const doc = global.document;
+    doc.getElementById("sebrae-finalizados-lista").replaceChildren(...ponte.loja.ler().cartoes.map(({ numero, resumo }) => {
+      const li = doc.createElement("li");
+      li.dataset.numero = numero;
+      const detalhe = doc.createElement("details");
+      detalhe.className = "sebrae-finalizado";
+      detalhe.dataset.numero = numero;
+      const sumario = doc.createElement("summary");
+      sumario.className = "sebrae-finalizado__resumo";
+      sumario.textContent = resumo;
+      sumario.addEventListener("click", () => ponte.aoClicarResumo(detalhe));
+      detalhe.addEventListener("toggle", () => ponte.aoAlternar(detalhe, numero));
+      const artigo = doc.createElement("article");
+      artigo.className = "sebrae-chamado sebrae-chamado--finalizado";
+      artigo.dataset.numero = numero;
+      detalhe.append(sumario, artigo);
+      li.append(detalhe);
+      return li;
+    }));
+  });
+  return ponte;
+};
+const cartoesFinalizados = () => finalizadosAtual.loja.ler().cartoes;
 
 const { formatarEncerramento, encerramentoParaCampo, payloadAtualizacao, payloadEdicoes, avisoOutraPessoa, avisoNomeDaDescricao, tituloAntigo, dadosAntigo, resumoLeituraAntigos, totalPreenchimentos,
   formatarTamanho, textoResultado, textoPulado, podeFinalizar, candidatosFinalizar, excluidosFinalizar, avisoExcluidosFinalizar, resultadoEnvioAtualizacao, resumoResultado, resumoInicio,
@@ -466,7 +498,7 @@ async function renderizarCartoes(carga = CARGA_CARTOES, armazenamento = null, ch
   });
   const app = { apiFetch, showToast() {}, confirmarAcao: async () => true };
   const dom = { createTextElement: (tag, classe, texto) => { const no = doc.createElement(tag); no.className = classe || ""; no.textContent = texto; return no; } };
-  const feature = createSebraeDashboard({ app, dom, sebraeDashboardModel, lojaAbas: novaLojaAbas(), lojaDestaques: novaLojaDestaques(), ilhasDestaque: novasIlhas(), lojaCartoesDestaque: novaLojaCartoes() });
+  const feature = createSebraeDashboard({ app, dom, sebraeDashboardModel, lojaAbas: novaLojaAbas(), lojaDestaques: novaLojaDestaques(), ilhasDestaque: novasIlhas(), lojaCartoesDestaque: novaLojaCartoes(), finalizados: novosFinalizados() });
   await feature.carregarNovosSebrae();
   return { doc, el, feature, app };
 }
@@ -489,7 +521,10 @@ test("a OS do cartão é um botão que abre a janela Chamado × OS desse chamado
   assert.deepEqual(aberturas, [[{ chamado: "UTIC-2026-1378", serie: "BRJ54925BT", os: "7281145" }, botao]]);
   // antigo sem UTIC (chave linha:N, OS sugerida) e finalizado (série e OS da ficha) também passam a chave do chamado
   el["sebrae-antigos-lista"].querySelector("button.sebrae-chamado__os").click();
-  el["sebrae-finalizados-lista"].querySelector("button.sebrae-chamado__os").click();
+  // o cartão do finalizado é do React: o clique chama a ponte com o número, a série e a OS que a loja guarda (o botão em si é conferido no e2e)
+  const [fin] = cartoesFinalizados();
+  assert.deepEqual([fin.numero, fin.serie, fin.fatos.find(([rotulo]) => rotulo === "OS")?.[1]], ["UTIC-2026-1100", "BRJ9", "999"]);
+  finalizadosAtual.aoAbrirOs(fin.numero, fin.serie, "999", { botao: "finalizado" });
   assert.deepEqual(aberturas.slice(1).map(([pedido]) => pedido), [
     { chamado: "linha:27", serie: "BRJ1", os: "555" }, { chamado: "UTIC-2026-1100", serie: "BRJ9", os: "999" },
   ]);
@@ -550,11 +585,12 @@ test("ficha legada malformada preserva partes válidas e não interrompe os cart
     ficha.fatos.push(null, "inválido", ["incompleto"]);
     const original = JSON.stringify(carga);
     const { el } = await renderizarCartoes(carga);
-    const finalizado = el["sebrae-finalizados-lista"].querySelector("article.sebrae-chamado--finalizado");
+    const [finalizado] = cartoesFinalizados();
     assert.ok(finalizado);
-    assert.match(finalizado.textContent, /Teclado/);
-    assert.match(finalizado.textContent, /Ana/);
-    if (Array.isArray(detalhes)) assert.match(finalizado.textContent, /Válida/);
+    assert.match(finalizado.titulo, /Teclado/);
+    assert.match(finalizado.resumo, /Ana/);
+    assert.deepEqual(finalizado.fatos, [["Solicitante", "Ana"]], "só os pares válidos de texto");
+    assert.deepEqual(finalizado.detalhes, Array.isArray(detalhes) ? [["Descrição", "Válida"]] : []);
     assert.ok(el["sebrae-novos-lista"].querySelector("article.sebrae-chamado--novo"));
     assert.equal(JSON.stringify(carga), original, "dados brutos não são reescritos");
   }
@@ -859,11 +895,13 @@ test("PDF pendente de chamado finalizado também tem retry acessível após relo
     if (opts?.method === "DELETE") { pedidos.push(url); return { pdf: null }; }
     return carga;
   });
-  const botao = el["sebrae-finalizados-lista"].querySelector('[data-sebrae-pdf-remocao="UTIC-2026-1100"]');
-  assert.ok(botao);
-  botao.dispatchEvent({ type: "click", currentTarget: botao });
-  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cartoesFinalizados()[0].pdfRemocaoPendente, true, "a loja manda o React desenhar o botão e a mensagem");
+  // o onClick do React chama a ponte com o botão; o parágrafo de status é o irmão seguinte dele
+  const feedback = { textContent: "Remoção de PDF pendente." };
+  const botao = { disabled: false, hidden: false, nextElementSibling: feedback };
+  await finalizadosAtual.aoRemoverPdf("UTIC-2026-1100", botao);
   assert.deepEqual(pedidos, ["/api/sebrae/chamados/UTIC-2026-1100/anexo?somente_pendentes=true"]);
+  assert.deepEqual([botao.hidden, botao.disabled, feedback.textContent], [true, false, "PDF antigo removido."]);
 });
 
 test("o cartão novo tem as três zonas na ordem, as quatro pendências e o R obrigatório", async () => {
@@ -929,51 +967,22 @@ test("selo OS aparece no resumo do antigo só quando há OS vinculada (E gravado
   assert.equal(selos(semOs).length, 0);
 });
 
-test("o finalizado é só leitura, com a zona Concluída e sem pendências", async () => {
-  const { el } = await renderizarCartoes();
-  const cartao = el["sebrae-finalizados-lista"].querySelector("article.sebrae-chamado--finalizado");
-  assert.ok(cartao);
-  assert.equal(cartao.querySelector(".sebrae-chamado__selo").textContent, "Finalizado");
-  assert.equal(cartao.querySelector(".sebrae-zona--finalizacao .sebrae-zona__selo").textContent, "Concluída");
-  assert.equal(cartao.querySelectorAll("li.sebrae-pend").length, 0);
-  assert.equal(cartao.querySelector("textarea").readOnly, true);
-  assert.equal(cartao.querySelector("textarea").placeholder, " ");
-});
-
-test("o finalizado por outro técnico leva o selo exato no resumo da lista Finalizados; o finalizado pelo SoftExpert não", async () => {
-  const seloDoResumo = el => el["sebrae-finalizados-lista"].querySelectorAll("summary.sebrae-finalizado__resumo .sebrae-selo").filter(no => no.textContent === "Finalizado por outro técnico");
+test("Desfazer finalização: confirma, desfaz e recarrega (a ponte do botão do cartão React)", async () => {
   const carga = structuredClone(CARGA_CARTOES);
-  carga.importado.finalizados[0].status = "ok";
-  assert.equal(seloDoResumo((await renderizarCartoes(carga)).el).length, 0);
-  carga.importado.finalizados[0].status = "finalizado_outro_tecnico";
-  const { el } = await renderizarCartoes(carga);
-  assert.equal(seloDoResumo(el).length, 1);
-  assert.match(el["sebrae-finalizados-lista"].querySelector("summary.sebrae-finalizado__resumo").textContent, /UTIC-2026-1100/);
-  assert.match(el["sebrae-finalizados-lista"].querySelector(".sebrae-chamado__resultado").textContent, /^Finalizado por outro técnico \(confirmado por você\): Dashboard atualizado com a DT ENCERRAMENTO informada/);
-});
-
-test("Desfazer finalização aparece só no finalizado por outro técnico; confirma, desfaz e recarrega", async () => {
-  const botaoDe = el => el["sebrae-finalizados-lista"].querySelector('[data-sebrae-desfazer-outro-tecnico="UTIC-2026-1100"]');
-  const carga = structuredClone(CARGA_CARTOES);
-  carga.importado.finalizados[0].status = "ok";
-  assert.equal(botaoDe((await renderizarCartoes(carga)).el), null, "o finalizado pelo SoftExpert não se desfaz");
   carga.importado.finalizados[0].status = "finalizado_outro_tecnico";
   const pedidos = [];
   const { el, app } = await renderizarCartoes(carga, null, async (url, opts = {}) => {
     pedidos.push({ url, metodo: opts.method || "GET", corpo: opts.body });
     return url.endsWith("/desfazer-outro-tecnico") ? { numero: "UTIC-2026-1100", desfeito: true } : carga;
   });
-  const botao = botaoDe(el);
-  assert.ok(botao);
-  assert.equal(botao.textContent, "Desfazer finalização");
-  assert.equal(botao.type, "button");
+  assert.equal(cartoesFinalizados()[0].outroTecnico, true, "a loja manda o React desenhar o botão");
+  const botao = { disabled: false };
   const confirmacoes = [];
   const toasts = [];
   app.showToast = (msg, tipo) => toasts.push([msg, tipo]);
   app.confirmarAcao = async opcoes => { confirmacoes.push(opcoes); return false; };
   const posts = () => pedidos.filter(p => p.metodo === "POST");
-  botao.dispatchEvent({ type: "click", currentTarget: botao });
-  await new Promise(resolve => setImmediate(resolve));
+  await finalizadosAtual.aoDesfazer("UTIC-2026-1100", botao);
   assert.equal(confirmacoes.length, 1);
   assert.match(confirmacoes[0].mensagem, /Só os dados locais mudam/);
   assert.match(confirmacoes[0].mensagem, /SharePoint não é revertido/);
@@ -981,8 +990,8 @@ test("Desfazer finalização aparece só no finalizado por outro técnico; confi
   assert.equal(posts().length, 0, "cancelar não envia nada");
   app.confirmarAcao = async () => true;
   const leiturasAntes = pedidos.filter(p => p.metodo === "GET").length;
-  botao.dispatchEvent({ type: "click", currentTarget: botao });
-  await new Promise(resolve => setImmediate(resolve));
+  await finalizadosAtual.aoDesfazer("UTIC-2026-1100", botao);
+  await new Promise(resolve => setImmediate(resolve)); // a recarga (carregarNovosSebrae) roda sem espera
   assert.deepEqual(posts().map(p => [p.url, JSON.parse(p.corpo)]), [["/api/sebrae/finalizacao/desfazer-outro-tecnico", { numero: "UTIC-2026-1100", confirmado: true }]]);
   assert.deepEqual(toasts, [["Finalização desfeita: o chamado voltou para os abertos. Corrija D e R no cartão e use Atualizar.", "success"]]);
   assert.ok(pedidos.filter(p => p.metodo === "GET").length > leiturasAntes, "recarrega os chamados");
@@ -991,15 +1000,14 @@ test("Desfazer finalização aparece só no finalizado por outro técnico; confi
 test("falha ao desfazer mostra o erro e libera o botão de novo", async () => {
   const carga = structuredClone(CARGA_CARTOES);
   carga.importado.finalizados[0].status = "finalizado_outro_tecnico";
-  const { el, app } = await renderizarCartoes(carga, null, async (url, opts = {}) => {
+  const { app } = await renderizarCartoes(carga, null, async (url, opts = {}) => {
     if (opts.method === "POST") throw new Error("Só a finalização registrada como feita por outro técnico pode ser desfeita.");
     return carga;
   });
   const toasts = [];
   app.showToast = (msg, tipo) => toasts.push([msg, tipo]);
-  const botao = el["sebrae-finalizados-lista"].querySelector("[data-sebrae-desfazer-outro-tecnico]");
-  botao.dispatchEvent({ type: "click", currentTarget: botao });
-  await new Promise(resolve => setImmediate(resolve));
+  const botao = { disabled: false };
+  await finalizadosAtual.aoDesfazer("UTIC-2026-1100", botao);
   assert.deepEqual(toasts, [["Só a finalização registrada como feita por outro técnico pode ser desfeita.", "error"]]);
   assert.equal(botao.disabled, false);
 });
@@ -1711,13 +1719,8 @@ test("campo de observação é renderizado na Zona 2 em novos, antigos (com UTIC
   assert.equal(obsAntigoLinha.value, "Observação de antigo linha:27.");
   assert.equal(Boolean(obsAntigoLinha.readOnly), false);
 
-  // Finalizado: somente leitura
-  const cartaoFinalizado = el["sebrae-finalizados-lista"].querySelector("li details.sebrae-finalizado");
-  const obsFinalizado = cartaoFinalizado.querySelector('textarea[data-sebrae-observacao="UTIC-2026-1100"]');
-  assert.ok(obsFinalizado);
-  assert.equal(obsFinalizado.value, "Observação de chamado finalizado.");
-  assert.equal(obsFinalizado.readOnly, true);
-  assert.equal(cartaoFinalizado.querySelector(".sebrae-obs__feedback"), null, "finalizado não tem feedback interativo");
+  // Finalizado (React): a loja leva o texto; o textarea só leitura e a falta de feedback ficam no e2e
+  assert.equal(cartoesFinalizados()[0].observacao, "Observação de chamado finalizado.");
 });
 
 test("autosave de observação dispara PUT com debounce no input e imediato no change/blur", async () => {
@@ -1825,13 +1828,8 @@ test("chamado finalizado em destaque fica na ordem do servidor (data de finaliza
   const { el } = await renderizarCartoes(carga, null, chamadas);
   const ordem = () => el["sebrae-finalizados-lista"].children.map(li => li.dataset.numero);
   assert.deepEqual(ordem(), ["UTIC-2026-1090", "UTIC-2026-1100"], "o destaque não sobe: a ordem é a do servidor");
-  const detalhe = el["sebrae-finalizados-lista"].children[1].querySelector("details.sebrae-finalizado");
-  assert.ok(detalhe.querySelector("article").className.includes("sebrae-chamado--destaque"));
-  assert.equal(detalhe.querySelector(".sebrae-finalizado__resumo .sebrae-selo-destaque").hidden, false, "o selo do resumo acende");
-
+  assert.deepEqual(cartoesFinalizados().map(c => [c.numero, c.destaque]), [["UTIC-2026-1090", false], ["UTIC-2026-1100", true]], "a loja leva o destaque do renderizar (classe do article e selos)");
   const outro = el["sebrae-finalizados-lista"].children[0];
-  assert.equal(botoesDestaque(outro, "UTIC-2026-1090").length, 1);
-  assert.equal(outro.querySelector("textarea[data-sebrae-observacao]").readOnly, true);
   alternarDestaque("UTIC-2026-1090");
   await esvaziarFila();
   assert.deepEqual(putsDestaque(chamadas).map(c => c.url), ["/api/sebrae/chamados/UTIC-2026-1090/destaque"]);
@@ -2094,7 +2092,7 @@ async function montarVisao() {
   };
   const app = { apiFetch, showToast() {}, confirmarAcao: async () => true };
   const dom = { createTextElement: (tag, classe, texto) => { const no = doc.createElement(tag); no.className = classe || ""; no.textContent = texto; return no; } };
-  const feature = createSebraeDashboard({ app, dom, sebraeDashboardModel, lojaAbas: novaLojaAbas(), lojaDestaques: novaLojaDestaques(), ilhasDestaque: novasIlhas(), lojaCartoesDestaque: novaLojaCartoes() });
+  const feature = createSebraeDashboard({ app, dom, sebraeDashboardModel, lojaAbas: novaLojaAbas(), lojaDestaques: novaLojaDestaques(), ilhasDestaque: novasIlhas(), lojaCartoesDestaque: novaLojaCartoes(), finalizados: novosFinalizados() });
   await feature.carregarNovosSebrae();
   await esvaziarFila(); await esvaziarFila();
   return {
