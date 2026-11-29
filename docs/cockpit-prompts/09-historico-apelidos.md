@@ -102,7 +102,9 @@ O que o usuário vê:
 - Origem e autor saíram das linhas da lista; continuam no `Detalhes do registro` e na linha do tempo.
 - Movimento: só transições curtas (150 ms) na caixa de seleção, dentro de `prefers-reduced-motion: no-preference`; as entradas de 700 ms e a contagem de 900 ms do bento seguem como estavam.
 
-Peças novas: `frontend/src/paineis/historico-apelidos/elementos-historico.ts` (campo rótulo/valor, cabeçalho de bloco com selo, botão `Carregar mais`) e `paginacao-historico.ts` (fatia da lista); `frontend/src/paineis/ferramentas-cockpit/estado.ts` só chama essas peças nas funções `alias*`.
+Peças novas: `frontend/src/paineis/historico-apelidos/elementos-historico.ts` (campo rótulo/valor e cabeçalho de bloco com selo; o botão `Carregar mais` saiu desse arquivo, ver o parágrafo da migração A2 abaixo) e `paginacao-historico.ts` (fatia da lista); `frontend/src/paineis/ferramentas-cockpit/estado.ts` só chama essas peças nas funções `alias*`.
+
+Migração React A2 (29/11/2026, PR em aberto, branch `claude/bloco4c-a2-f7-apelidos`): a lista (grupos por dia, linhas, `Carregar mais`, estados vazio, carregando e erro) e os dois KPIs são desenhados pelo React por portal (`frontend/src/paineis/ferramentas-cockpit/apelidos.tsx`, loja `apelidos-loja.ts`); `renderAliases` e `loadAliases` só gravam na loja. O detalhe (Restaurar e Excluir), os contadores, as abas, `aria-pressed` dos períodos, `aria-busy` da lista e `exportAliasesCsv` seguem imperativos. Sem mudança de comportamento, de texto aprovado, de endpoint ou de dado gravado.
 
 Desvios do desenho (não feitos): no celular, a navegação em duas telas (lista, depois detalhe, com seta de voltar) e a barra fixa inferior com `Exportar CSV` não foram feitas; a lista fica acima do detalhe e `Exportar CSV` fica no cabeçalho. A forma de tabela do quadro `NL-Tabelas` também não é usada: a lista segue em cartões com os mesmos dados e ações. O realce dos contadores do cabeçalho (índigo e ciano) é aproximado.
 
