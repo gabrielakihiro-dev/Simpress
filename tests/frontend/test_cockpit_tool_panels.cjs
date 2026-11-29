@@ -13,6 +13,7 @@ const source = fs.readFileSync(path.join(root, "frontend/src/paineis/ferramentas
 const painelChamados = fs.readFileSync(path.join(root, "frontend/src/paineis/cockpit-chamados/painel.tsx"), "utf8");
 const { criarFerramentasCockpit } = require("../../frontend/src/paineis/ferramentas-cockpit/estado.ts");
 const { criarLojaOs } = require("../../frontend/src/paineis/ferramentas-cockpit/os-loja.ts");
+const { criarLojaRelatorio } = require("../../frontend/src/paineis/ferramentas-cockpit/relatorio-loja.ts");
 const panels = criarFerramentasCockpit({ app: {}, appState: {} });
 
 test("the four Cockpit tools open dedicated panels from the nine-dot menu", () => {
@@ -1202,14 +1203,20 @@ function criarAmbienteRelatorio() {
     if (url.startsWith("/api/relatorio-mensal/tendencias")) return servidor.tendencias(Number(new URL(url, "http://local").searchParams.get("dias")));
     return servidor.relatorio(new URL(url, "http://local").searchParams.get("mes"));
   };
-  const api = criarFerramentasCockpit({ app: { apiFetch, showToast: (texto, tipo) => servidor.toasts.push([texto, tipo]) }, appState: {}, apiFetch });
+  const lojaRelatorio = criarLojaRelatorio();
+  const api = criarFerramentasCockpit({ app: { apiFetch, showToast: (texto, tipo) => servidor.toasts.push([texto, tipo]) }, appState: {}, apiFetch, lojaRelatorio });
   const el = id => global.document.getElementById(id);
+  // Números das sub-abas vêm da loja (relatorio-topo.tsx desenha): oculto = sem fonte; status ausente = neutro.
+  const cont = nome => {
+    const c = lojaRelatorio.ler().contagens?.[nome] ?? { texto: null, status: null };
+    return { texto: c.texto, oculto: c.texto === null, status: c.status ?? undefined };
+  };
   const aba = nome => reais.get(`rel-aba-${nome}`);
   const painel = nome => reais.get(`rel-painel-${nome}`);
   const esperar = () => new Promise(resolver => setImmediate(resolver));
   const dispara = (id, tipo, evento = {}) => ouvintesElemento.filter(([alvo, t]) => alvo === id && t === tipo).forEach(([, , fn]) => fn(evento));
   return {
-    api, el, aba, painel, servidor, esperar, dispara,
+    api, el, aba, painel, servidor, esperar, dispara, cont, lojaRelatorio,
     abrir: () => api.abrirPainelCockpit("relatorio"),
     mudarMes: async mes => {
       const entrada = global.document.getElementById("cockpit-monthly-month");
@@ -1262,7 +1269,7 @@ test("Relatório mensal (F8) carrega uma vez: voltar no mesmo mês não busca; O
 });
 
 test("Relatório mensal (F8): abre na Visão geral e preenche painéis, seções e contadores", async () => {
-  await comRelatorio(async ({ el, aba, painel, visiveis, selecionada, tabindices }) => {
+  await comRelatorio(async ({ el, aba, painel, visiveis, selecionada, tabindices, cont }) => {
     assert.deepEqual(visiveis(), ["visao"]);
     assert.deepEqual(selecionada(), ["visao"]);
     assert.deepEqual(tabindices(), [0, -1, -1, -1, -1]);
@@ -1276,9 +1283,9 @@ test("Relatório mensal (F8): abre na Visão geral e preenche painéis, seções
     }
     assert.equal(el("cockpit-monthly-movimento").querySelector('[data-rel-secao="movimento"]')?.tagName, "SECTION");
     // Contadores: o número da aba é o total da lista; OS com alerta, Chamados neutro.
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).textContent), ["3", "2"]);
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).hidden), [false, false]);
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).dataset.status), ["alerta", undefined]);
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).texto), ["3", "2"]);
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).oculto), [false, false]);
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).status), ["alerta", undefined]);
     assert.equal(aba("visao").tabIndex, 0);
   });
 });
@@ -1332,9 +1339,9 @@ test("Relatório mensal (F8): contador some sem a fonte e fica neutro com zero l
     ambiente.servidor.relatorio = mes => ({ ...relatorioExemplo(mes), os: {}, comparacao: { linhas: [] }, sebrae: { erro: "Dashboard ilegível." } });
     await ambiente.abrir();
     const { el } = ambiente;
-    assert.equal(el("rel-os-contagem").hidden, true, "OS sem linhas na resposta: oculto");
-    assert.equal(el("rel-os-contagem").textContent, "");
-    assert.equal(el("rel-sebrae-contagem").hidden, true, "contagem do Sebrae com erro: oculto");
+    assert.equal(ambiente.cont("os").oculto, true, "OS sem linhas na resposta: oculto");
+    assert.equal(ambiente.cont("os").texto, null);
+    assert.equal(ambiente.cont("sebrae").oculto, true, "contagem do Sebrae com erro: oculto");
     // Sem números do Sebrae nem Dashboard, a faixa não inventa zeros.
     const faixa = textoDe(el("cockpit-monthly-chamados-dados"));
     assert.match(faixa, /Nenhum Dashboard importado\./);
@@ -1343,9 +1350,9 @@ test("Relatório mensal (F8): contador some sem a fonte e fica neutro com zero l
     // Fonte presente com zero linhas mostra 0, sem tom de alerta.
     ambiente.servidor.relatorio = mes => ({ ...relatorioExemplo(mes), os: { ...relatorioExemplo(mes).os, linhas: [] } });
     await ambiente.mudarMes("2026-10");
-    assert.equal(el("rel-os-contagem").hidden, false);
-    assert.equal(el("rel-os-contagem").textContent, "0");
-    assert.equal(el("rel-os-contagem").dataset.status, undefined);
+    assert.equal(ambiente.cont("os").oculto, false);
+    assert.equal(ambiente.cont("os").texto, "0");
+    assert.equal(ambiente.cont("os").status, undefined);
   } finally { delete global.document; }
 });
 
@@ -1537,7 +1544,7 @@ test("Relatório mensal (F8): Ver lista e Ver chamados trocam a aba antes de foc
 });
 
 test("Relatório mensal (F8): a aba escolhida sobrevive à recarga quieta e à troca de mês, e os contadores acompanham", async () => {
-  await comRelatorio(async ({ aba, el, servidor, visiveis, selecionada, tabindices, emite, esperar, mudarMes }) => {
+  await comRelatorio(async ({ aba, el, servidor, visiveis, selecionada, tabindices, emite, esperar, mudarMes, cont }) => {
     aba("sebrae").click();
     servidor.relatorio = mes => relatorioExemplo(mes, { os: 5, sebrae: 1 });
     emite("simpress:chamados-atualizados");
@@ -1545,20 +1552,20 @@ test("Relatório mensal (F8): a aba escolhida sobrevive à recarga quieta e à t
     assert.deepEqual(visiveis(), ["sebrae"], "recarga quieta mantém a aba");
     assert.deepEqual(selecionada(), ["sebrae"]);
     assert.deepEqual(tabindices(), [-1, -1, 0, -1, -1]);
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).textContent), ["5", "1"], "o contador é atualizado também na recarga quieta");
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).texto), ["5", "1"], "o contador é atualizado também na recarga quieta");
     servidor.relatorio = mes => relatorioExemplo(mes, { os: 0, sebrae: 7 });
     await mudarMes("2026-10");
     assert.ok(servidor.pedidos.some(url => url.includes("mes=2026-10")));
     assert.deepEqual(visiveis(), ["sebrae"], "troca de mês mantém a aba");
     assert.deepEqual(selecionada(), ["sebrae"]);
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).textContent), ["0", "7"]);
-    assert.deepEqual(["os", "sebrae"].map(nome => el(`rel-${nome}-contagem`).dataset.status), [undefined, undefined], "zero linhas perde o tom de alerta");
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).texto), ["0", "7"]);
+    assert.deepEqual(["os", "sebrae"].map(nome => cont(nome).status), [undefined, undefined], "zero linhas perde o tom de alerta");
     assert.equal(el("cockpit-monthly-sebrae-title").tagName, "H3");
   });
 });
 
 test("Relatório mensal (F8): carregando e erro vão para #cockpit-monthly-estado e o invólucro nunca é esvaziado", async () => {
-  await comRelatorio(async ({ aba, el, painel, servidor, visiveis, esperar, mudarMes }) => {
+  await comRelatorio(async ({ aba, el, painel, servidor, visiveis, esperar, mudarMes, cont }) => {
     const detalhes = el("cockpit-monthly-details");
     const filhos = [...detalhes.children];
     const trocas = [];
@@ -1575,7 +1582,7 @@ test("Relatório mensal (F8): carregando e erro vão para #cockpit-monthly-estad
     assert.match(el("cockpit-monthly-estado").textContent, /Carregando/);
     mesmosFilhos();
     assert.equal(painel("os").children.length, 0, "os painéis são esvaziados, não o invólucro");
-    assert.equal(el("rel-os-contagem").hidden, true, "contadores somem enquanto carrega");
+    assert.equal(cont("os").oculto, true, "contadores somem enquanto carrega");
     assert.equal(el("cockpit-monthly-chamados").hidden, true);
     assert.equal(el("cockpit-monthly-attention").hidden, true);
     liberar(relatorioExemplo("2026-10"));
@@ -1592,7 +1599,7 @@ test("Relatório mensal (F8): carregando e erro vão para #cockpit-monthly-estad
     assert.deepEqual(servidor.toasts.at(-1), ["Falha de teste.", "error"], "a falha também vira toast");
     mesmosFilhos();
     assert.deepEqual(visiveis(), ["os"], "o erro não muda a aba");
-    assert.equal(el("rel-os-contagem").hidden, true);
+    assert.equal(cont("os").oculto, true);
     assert.equal(trocas.length, 0, "replaceChildren nunca foi chamado no invólucro");
   });
 });
@@ -1874,4 +1881,34 @@ test("loja dos apelidos: KPIs, vazio, filtro sem achado, grupos, carregar mais, 
     await abrir();
     assert.deepEqual(lojaApelidos.ler().lista, { tipo: "erro", texto: "GET caiu" });
   } finally { delete global.document; paineisDadosFalso = undefined; }
+});
+
+test("Relatório mensal (F8): pílulas dos meses e selo do período vão para a loja (relatorio-topo.tsx desenha)", async () => {
+  await comRelatorio(async ({ el, lojaRelatorio, servidor, esperar }) => {
+    const { pilulas, selo, versao } = lojaRelatorio.ler();
+    assert.equal(pilulas.length, 3, "três meses recentes");
+    assert.ok(versao >= 1);
+    const hoje = new Intl.DateTimeFormat("pt-BR").format(new Date());
+    assert.match(pilulas[0].rotulo, new RegExp(` · Parcial até ${hoje.replace(/\//g, "\\/")}$`), "o mês atual é parcial até hoje");
+    pilulas.slice(1).forEach(p => assert.match(p.rotulo, / · Mês encerrado$/));
+    assert.deepEqual(pilulas.map(p => p.pressionado), pilulas.map(p => p.chave === el("cockpit-monthly-month").value), "só o mês escolhido fica pressionado");
+    assert.ok(pilulas.every(p => /^\p{Lu}/u.test(p.texto) && !/\d/.test(p.texto)), "visível só o nome do mês, com maiúscula");
+    assert.deepEqual([selo.oculto, selo.status], [false, ""], "mês encerrado: selo visível e data-status vazio");
+
+    // Clicar numa pílula: troca o mês, redesenha as pílulas (versão nova) e esconde o selo enquanto carrega.
+    let liberar;
+    const original = servidor.relatorio;
+    servidor.relatorio = mes => new Promise(resolver => { liberar = () => resolver({ ...relatorioExemplo(mes), mes: { ...relatorioExemplo(mes).mes, parcial: true } }); });
+    const alvo = pilulas[1];
+    alvo.aoClicar();
+    const durante = lojaRelatorio.ler();
+    assert.equal(el("cockpit-monthly-month").value, alvo.chave);
+    assert.equal(durante.versao, versao + 2, "clicar redesenha as pílulas (no clique e ao carregar, como na main)");
+    assert.deepEqual(durante.pilulas.map(p => p.pressionado), durante.pilulas.map(p => p.chave === alvo.chave));
+    assert.deepEqual(durante.selo, { ...selo, oculto: true }, "carregando: só esconde; texto e status do mês anterior ficam");
+    liberar();
+    await esperar(); await esperar();
+    assert.deepEqual([lojaRelatorio.ler().selo.oculto, lojaRelatorio.ler().selo.status], [false, "info"], "mês parcial: selo com data-status info");
+    servidor.relatorio = original;
+  });
 });
