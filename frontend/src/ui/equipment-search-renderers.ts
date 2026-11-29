@@ -1,4 +1,4 @@
-/** Shared HTML and row builders for autocomplete and full equipment search. */
+/** Row builder for the full equipment search; the autocomplete rows are React (paineis/pesquisa-equipamento/autocomplete.tsx). */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Qualquer = any;
 
@@ -79,73 +79,6 @@ export function createEquipmentSearchRenderers(context: Qualquer) {
       `;
   }
 
-  function conteudoLinhaAutocomplete(item: Qualquer, currentQuery: Qualquer): string {
-    const serial = String(item.serial || "").trim();
-    const usuario = String(item.usuarios_logados || "").trim();
-    const usuarioTexto = usuario
-      ? `${usuario}${item.usuarios_logados_origem === "manual" ? " (M)" : ""}`
-      : textoAmbiguo(item.usuarios_logados_candidatos);
-    const detalhe = [item.modelo, usuarioTexto].filter(Boolean).join(" · ");
-    const serialHtml = highlightMatch(serial, currentQuery).replaceAll('class="serial-match"', 'class="ck-ac__prefixo"');
-    const semUsuario = usuarioTexto ? "" : '<span class="ck-status" data-status="info"><svg class="ck-ico ck-ico--xs" aria-hidden="true" focusable="false"><use href="#i-user"></use></svg>Sem usuário</span>';
-    return `
-        <span class="ck-ac__serie">${serialHtml}</span>
-        <span class="ck-ac__local">${escapeHtml(item.retirada_cidade || "PR")}</span>
-        <span class="ck-ac__modelo" title="${escapeHtml(detalhe)}">${escapeHtml(detalhe)}</span>
-        ${semUsuario}
-      `;
-  }
-
-  // Textos aprovados; "numero" e "os" (achou pelo próprio número) ficam sem rótulo.
-  const ROTULO_CAMPO: Record<string, string> = {
-    titulo: "título", descricao: "descrição", solicitante: "solicitante", os_vinculada: "OS vinculada",
-    serie: "série", equipamento: "equipamento", chamado_vinculado: "chamado vinculado",
-  };
-  const rotuloCampo = (campo: Qualquer): string => ROTULO_CAMPO[String(campo)] ? `encontrado em: ${ROTULO_CAMPO[String(campo)]}` : "";
-  const pilulaCampo = (rotulo: string): string => rotulo ? `<span class="ck-ac__campo">${escapeHtml(rotulo)}</span>` : "";
-
-  function montarLinhaAutocomplete(index: number, html: string, { onSelect, onHighlight }: { onSelect: Qualquer; onHighlight: Qualquer }, nome = ""): HTMLElement {
-    const row = document.createElement("div");
-    row.id = `autocomplete-option-${index}`;
-    row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", "false");
-    row.className = "ck-ac__item autocomplete-row";
-    row.onclick = onSelect;
-    row.onmouseenter = onHighlight;
-    if (nome) row.setAttribute("aria-label", nome);
-    row.innerHTML = html;
-    return row;
-  }
-
-  function criarLinhaAutocomplete(item: Qualquer, index: number, currentQuery: Qualquer, callbacks: { onSelect: Qualquer; onHighlight: Qualquer }): HTMLElement {
-    return montarLinhaAutocomplete(index, conteudoLinhaAutocomplete(item, currentQuery), callbacks);
-  }
-
-  const ROTULO_ABA: Record<string, string> = { novos: "Novos", antigos: "Antigos", finalizados: "Finalizados" };
-
-  // Mesmas classes da linha de equipamento: número, local (aba ou fonte) e detalhe.
-  function criarLinhaChamado(item: Qualquer, index: number, currentQuery: Qualquer, callbacks: { onSelect: Qualquer; onHighlight: Qualquer }): HTMLElement {
-    const aba = ROTULO_ABA[item.aba] || String(item.aba || "");
-    const rotulo = rotuloCampo(item.campo);
-    return montarLinhaAutocomplete(index, `
-        <span class="ck-ac__serie">${highlightMatch(String(item.numero || ""), currentQuery).replaceAll('class="serial-match"', 'class="ck-ac__prefixo"')}</span>
-        <span class="ck-ac__local">${escapeHtml(aba)}</span>
-        <span class="ck-ac__modelo">Chamado Sebrae</span>
-        ${pilulaCampo(rotulo)}
-      `, callbacks, [item.numero, aba, "Chamado Sebrae", rotulo].filter(Boolean).join(", "));
-  }
-
-  function criarLinhaOs(item: Qualquer, index: number, currentQuery: Qualquer, callbacks: { onSelect: Qualquer; onHighlight: Qualquer }): HTMLElement {
-    const detalhe = [item.serie, item.status, item.utic].filter(Boolean).join(" · ");
-    const rotulo = rotuloCampo(item.campo);
-    return montarLinhaAutocomplete(index, `
-        <span class="ck-ac__serie">${highlightMatch(String(item.os || ""), currentQuery).replaceAll('class="serial-match"', 'class="ck-ac__prefixo"')}</span>
-        <span class="ck-ac__local">${item.fonte === "oracle" ? "Oracle" : "Simpress"}</span>
-        <span class="ck-ac__modelo" title="${escapeHtml(detalhe)}">${escapeHtml(detalhe)}</span>
-        ${pilulaCampo(rotulo)}
-      `, callbacks, [item.os, item.fonte === "oracle" ? "Oracle" : "Simpress", detalhe, rotulo].filter(Boolean).join(", "));
-  }
-
   function criarLinhaPesquisaCompleta(item: Qualquer, index: number, currentQuery: Qualquer, onSelect: Qualquer): HTMLElement {
     const row = document.createElement("button");
     row.type = "button";
@@ -167,7 +100,7 @@ export function createEquipmentSearchRenderers(context: Qualquer) {
     return row;
   }
 
-  return { criarLinhaAutocomplete, criarLinhaChamado, criarLinhaOs, criarLinhaPesquisaCompleta };
+  return { criarLinhaPesquisaCompleta };
 }
 
 // Publicação em window, lida por frontend/src/aplicacao/app.ts e por paineis/pesquisa-equipamento/montar.tsx.
