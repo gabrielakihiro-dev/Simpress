@@ -37,14 +37,3 @@ export function gradeCampos(campos: HTMLElement[]) {
   grade.append(...campos);
   return grade;
 }
-
-// Fica depois do último grupo da lista, fora de `.ck-ferr-item`, para a contagem de itens da lista não mudar.
-export function blocoCarregarMais(aoClicar: () => void) {
-  const bloco = criar("div", "ck-alias-mais");
-  const botao = criar("button", "ck-btn ck-btn--secundario ck-btn--sm", "Carregar mais") as HTMLButtonElement;
-  botao.type = "button";
-  botao.id = "cockpit-alias-more";
-  botao.addEventListener("click", aoClicar);
-  bloco.append(botao);
-  return bloco;
-}
