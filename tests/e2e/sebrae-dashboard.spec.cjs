@@ -1864,3 +1864,16 @@ test("chips da última leitura: Esc com o popover aberto fecha só o popover e d
   await page.keyboard.press("Escape");
   await expect(painel).toBeHidden();
 });
+
+test("chips da última leitura: popover aberto no F5, F6 troca de painel e o Esc fecha o F6 (não é engolido)", async ({ page, request }) => {
+  await page.route("**/api/sebrae/antigos/ler", rota => (rota.request().method() === "GET" ? rota.fulfill({ json: LEITURA_COM_FALHAS }) : rota.fallback()));
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#btn-sebrae-falhas").click();
+  await expect(painel.locator("#sebrae-falhas-popover")).toBeVisible();
+  await page.keyboard.press("F6");
+  const os = page.locator('[data-cockpit-tool-panel="chamados"]');
+  await expect(os).toBeVisible();
+  await expect(painel).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(os).toBeHidden();
+});
