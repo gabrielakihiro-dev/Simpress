@@ -228,6 +228,7 @@ test.describe("comportamento (1366 px)", () => {
     const download = page.waitForEvent("download");
     await page.locator("#btn-exportar-relatorio-mensal").click();
     expect((await download).suggestedFilename()).toBe("Relatorio-mensal-2026-07.xlsx");
+    await expect(page.locator("#btn-exportar-relatorio-mensal")).toBeFocused();
   });
 
   test("relatório mensal: erro do servidor vai para o status, o toast e o console, e a promessa não rejeita", async ({ page }) => {
