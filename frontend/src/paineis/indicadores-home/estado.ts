@@ -1,5 +1,6 @@
 import type { ApiFetchError, ApiFetchOptions } from "../../api";
 import { contagemLembretesAgendados } from "../paineis-dados/utilitarios.ts";
+import { criarLojaIndicadores, type ItemProntidaoDesenho, type LojaIndicadores } from "./lojas.ts";
 
 // Indicadores da Home: estatísticas do inventário, painel de disponibilidade (readiness) e os cartões de
 // alerta do sino. Só sintaxe apagável (sem enum/namespace): os testes carregam este .ts direto no Node.
@@ -122,6 +123,8 @@ export interface ContextoIndicadoresHome {
   motion: MotionIndicadores | null | undefined;
   dom: { pluralize: Pluralizar };
   apiFetch<T = unknown>(url: string, options?: ApiFetchOptions): Promise<T>;
+  /** Onde os itens e listas são gravados; o React desenha (listas.tsx). Sem ela, uma loja solta (testes). */
+  lojas?: LojaIndicadores;
 }
 
 const elemento = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
@@ -137,6 +140,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
   "use strict";
   const { app, transferUtils, motion } = context;
   const { pluralize } = context.dom;
+  const loja = context.lojas ?? criarLojaIndicadores();
 
   const readinessRequestGate = transferUtils.createRequestGate();
   const statsRequestGate = transferUtils.createRequestGate();
@@ -235,10 +239,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       summary.textContent = "Não foi possível consultar a disponibilidade das funções.";
       definirResumoCurto("Indisponível");
       ultimoRelatorioProntidao = null;
-      const aviso = document.createElement("li");
-      aviso.className = "ck-pront__vazio";
-      aviso.textContent = "Confira se o servidor está em execução e recarregue a página para tentar novamente.";
-      details.replaceChildren(aviso);
+      loja.atualizar({ prontidao: { erro: true, aviso: "Confira se o servidor está em execução e recarregue a página para tentar novamente.", itens: [], versao: loja.ler().prontidao.versao + 1 } });
     } finally {
       if (readinessRequestGate.isCurrent(request.id)) panel.setAttribute("aria-busy", "false");
     }
@@ -296,17 +297,6 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     return status?.state === "invalid" ? "invalido" : "pendente";
   }
 
-  function criarIconeProntidao(icone: string): SVGSVGElement {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "ck-ico ck-ico--sm");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#${icone}`);
-    svg.appendChild(use);
-    return svg;
-  }
-
   // Why a source is not available: server reason, else the missing files (text only, never HTML).
   function detalheProntidao(status: StatusProntidao | undefined): string {
     if (!status) return "";
@@ -314,55 +304,21 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     return status.reason || faltando;
   }
 
-  function adicionarItemProntidao(list: DocumentFragment, { id, pendencia, icone, titulo, descricao, detalhe, secundario, estado, acao }: ItemProntidao): void {
-    const item = document.createElement("li");
-    item.className = "ck-pront__item";
-    if (estado) item.dataset.status = estado;
-    if (id) item.id = id;
-    if (pendencia) item.dataset.pendencia = pendencia;
-
-    const ico = document.createElement("span");
-    ico.className = "ck-pront__ico";
-    ico.appendChild(criarIconeProntidao(icone));
-
-    const textos = document.createElement("span");
-    textos.className = "ck-pront__textos";
-    const nome = document.createElement("span");
-    nome.className = "ck-pront__titulo";
-    nome.textContent = titulo;
-    const meta = document.createElement("span");
-    meta.className = "ck-pront__meta";
-    meta.title = detalhe ? `${descricao} — ${detalhe}` : descricao;
-    if (estado) {
-      const rotuloEstado = document.createElement("span");
-      rotuloEstado.className = "ck-pront__estado";
-      rotuloEstado.textContent = PRONTIDAO_ESTADOS[estado];
-      meta.append(rotuloEstado, ` · ${estado === "invalido" && detalhe ? detalhe : descricao}`);
-    } else {
-      meta.append(descricao);
-    }
-    textos.append(nome, meta);
-    if (secundario) {
-      const complemento = document.createElement("span");
-      complemento.className = "ck-pront__secundario";
-      complemento.textContent = secundario;
-      textos.appendChild(complemento);
-    }
-    item.append(ico, textos);
-
-    if (acao) {
-      const button = document.createElement("button");
-      button.type = "button";
-      if (acao.id) button.id = acao.id;
-      // Em dia: ação discreta (Atualizar/Abrir/Editar); pendente: ação em destaque.
-      const rotulo = estado === "ok" && acao.labelOk ? acao.labelOk : acao.label;
-      button.className = `ck-btn ${estado === "ok" || !estado ? "ck-btn--fantasma" : "ck-btn--secundario"} ck-btn--sm ck-pront__acao`;
-      button.append(criarIconeProntidao(acao.icone || "i-upload"), rotulo);
-      button.setAttribute("aria-label", acao.ariaLabel || `${rotulo} — ${titulo}`);
-      button.addEventListener("click", acao.onClick);
-      item.appendChild(button);
-    }
-    list.appendChild(item);
+  function adicionarItemProntidao(lista: ItemProntidaoDesenho[], { id, pendencia, icone, titulo, descricao, detalhe, secundario, estado, acao }: ItemProntidao): void {
+    // Em dia: ação discreta (Atualizar/Abrir/Editar); pendente: ação em destaque.
+    const rotulo = acao ? (estado === "ok" && acao.labelOk ? acao.labelOk : acao.label) : "";
+    lista.push({
+      id, status: estado, pendencia, icone, titulo,
+      metaTitle: detalhe ? `${descricao} — ${detalhe}` : descricao,
+      rotuloEstado: estado && PRONTIDAO_ESTADOS[estado],
+      metaTexto: estado ? ` · ${estado === "invalido" && detalhe ? detalhe : descricao}` : descricao,
+      secundario,
+      acao: acao ? {
+        id: acao.id,
+        classe: `ck-btn ${estado === "ok" || !estado ? "ck-btn--fantasma" : "ck-btn--secundario"} ck-btn--sm ck-pront__acao`,
+        rotulo, icone: acao.icone || "i-upload", ariaLabel: acao.ariaLabel || `${rotulo} — ${titulo}`, onClick: acao.onClick,
+      } : undefined,
+    });
   }
 
   // Simpress and Endpoint are imported together, so they are reported as one shared item.
@@ -381,10 +337,10 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     return status;
   }
 
-  // Barra "X de N fontes em dia", derivada dos itens [data-pendencia] já renderizados.
-  function atualizarProgressoProntidao(details: HTMLElement): void {
-    const itens = [...details.querySelectorAll<HTMLElement>("[data-pendencia]")];
-    const prontos = itens.filter(item => item.dataset.status === "ok").length;
+  // Barra "X de N fontes em dia", derivada dos itens com pendência.
+  function atualizarProgressoProntidao(lista: ItemProntidaoDesenho[]): void {
+    const itens = lista.filter(item => item.pendencia);
+    const prontos = itens.filter(item => item.status === "ok").length;
     const cheio = elemento("ckp-progresso-cheio");
     const texto = elemento("ckp-progresso-texto");
     if (cheio) cheio.style.width = itens.length ? `${(prontos / itens.length) * 100}%` : "0%";
@@ -395,7 +351,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     const details = elemento("readiness-details-content");
     if (!details || !ultimoRelatorioProntidao) return;
     const { report, writeBlock } = ultimoRelatorioProntidao;
-    const list = document.createDocumentFragment();
+    const list: ItemProntidaoDesenho[] = [];
 
     if (writeBlock) {
       adicionarItemProntidao(list, {
@@ -484,8 +440,10 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       descricao: "Disco, arquivos de estado e temporários",
       acao: { id: "btn-saude-local", label: "Abrir", icone: "i-arrow-right", ariaLabel: "Abrir saúde local", onClick: () => app.abrirSaudeLocal() },
     });
-    details.replaceChildren(list);
-    atualizarProgressoProntidao(details);
+    // O React tira os li um a um e o focusout no meio pode zerar a rolagem (L1 do F5): o foco sai com a lista cheia.
+    if (details.contains?.(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
+    loja.atualizar({ prontidao: { erro: false, aviso: "", itens: list, versao: loja.ler().prontidao.versao + 1 } });
+    atualizarProgressoProntidao(list);
     // Later refreshes after saves update in place; only the first render cascades in.
     if (!details.dataset.revealed) {
       details.dataset.revealed = "true";
@@ -667,16 +625,11 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     if (!lista) return;
     const itens = (Array.isArray(info?.itens) ? info.itens as unknown[] : [])
       .filter((item): item is { serie: string; hostname_anterior?: unknown; hostname_novo?: unknown } => Boolean(item) && typeof item === "object" && typeof (item as { serie?: unknown }).serie === "string");
-    lista.replaceChildren(...itens.map(item => {
-      const li = document.createElement("li");
-      const botao = document.createElement("button");
-      botao.type = "button";
-      botao.className = "ck-btn ck-btn--secundario ck-btn--sm ck-aviso__item-acao";
-      botao.dataset.serie = item.serie;
-      botao.textContent = `${item.serie}: ${String(item.hostname_anterior ?? "")} → ${String(item.hostname_novo ?? "")}`;
-      li.append(botao);
-      return li;
-    }));
+    if (lista.contains?.(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
+    loja.atualizar({ hostnames: {
+      itens: itens.map(item => ({ serie: item.serie, texto: `${item.serie}: ${String(item.hostname_anterior ?? "")} → ${String(item.hostname_novo ?? "")}` })),
+      versao: loja.ler().hostnames.versao + 1,
+    } });
     lista.hidden = itens.length === 0;
   }
 
@@ -774,11 +727,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       .filter((item): item is ItemSemAcesso => Boolean(item) && typeof item === "object");
     const lines = items.slice(0, MAX_SEM_ACESSO_60_LISTADOS).map(linhaSemAcesso60);
     if (items.length > lines.length) lines.push(`e mais ${items.length - lines.length}`);
-    list.replaceChildren(...lines.map(line => {
-      const li = document.createElement("li");
-      li.textContent = line;
-      return li;
-    }));
+    loja.atualizar({ semAcesso: { linhas: lines, versao: loja.ler().semAcesso.versao + 1 } });
     list.hidden = lines.length === 0;
   }
 
@@ -835,11 +784,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     if (!lista) return;
     const linhas = [...semBackup.map(cidade => `${cidade} — sem backup disponível`), ...conferir.map(cidade => `${cidade} — conferir possível backup`),
       ...perdeu.map(cidade => `${cidade} — backup confirmado com usuário no Endpoint`)];
-    lista.replaceChildren(...linhas.map(linha => {
-      const li = document.createElement("li");
-      li.textContent = linha;
-      return li;
-    }));
+    loja.atualizar({ backups: { linhas, versao: loja.ler().backups.versao + 1 } });
     lista.hidden = false;
   }
 

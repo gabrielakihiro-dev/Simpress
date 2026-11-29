@@ -8,6 +8,7 @@ const { createFakeDocument } = require("./support/fake-dom.cjs");
 const { criarIndicadoresHome: createDashboard } = require("../../frontend/src/paineis/indicadores-home/estado.ts");
 const { createDomUtils } = require("../../frontend/src/comum/dom-utils.ts");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
+const { criarLojaIndicadores } = require("../../frontend/src/paineis/indicadores-home/lojas.ts");
 const panels = require("../../frontend/src/paineis/paineis-dados/paineis.ts");
 
 const html = assembledHtml();
@@ -24,7 +25,7 @@ function montarCartao() {
   const card = { hidden: true, dataset: { gravidade: "urgente" }, querySelector: () => texto, addEventListener() {} };
   const selo = { dataset: { status: "erro" }, textContent: "Urgente" };
   const titulo = { textContent: "Sem backup disponível" };
-  const lista = { hidden: true, children: [], replaceChildren(...itens) { this.children = itens; } };
+  const lista = { hidden: true };
   const elementos = {
     "alerta-backups-regionais": card, "alerta-backups-regionais-selo": selo,
     "alerta-backups-regionais-titulo": titulo, "alerta-backups-regionais-lista": lista,
@@ -33,12 +34,12 @@ function montarCartao() {
   const doc = {
     getElementById: id => elementos[id] || null,
     addEventListener: (tipo, funcao) => { ouvintes[tipo] = funcao; },
-    createElement: () => ({ textContent: "" }),
   };
   const anterior = global.document;
   global.document = doc;
-  const dashboard = createDashboard({ app: {}, transferUtils, motion: {}, dom: createDomUtils(doc) });
-  return { card, texto, selo, titulo, lista, ouvintes, dashboard, restaurar: () => { global.document = anterior; } };
+  const loja = criarLojaIndicadores();
+  const dashboard = createDashboard({ app: {}, transferUtils, motion: {}, dom: createDomUtils(doc), lojas: loja });
+  return { card, texto, selo, titulo, lista, loja, ouvintes, dashboard, restaurar: () => { global.document = anterior; } };
 }
 
 test("cartão urgente: há regional sem backup; título, selo, texto e lista só com cidade e situação", () => {
@@ -52,11 +53,11 @@ test("cartão urgente: há regional sem backup; título, selo, texto e lista só
     assert.equal(cena.selo.dataset.status, "erro");
     assert.equal(cena.selo.textContent, "Urgente");
     assert.equal(cena.texto.textContent, "2 regionais estão sem backup disponível. 1 regional tem possível backup para conferir.");
-    assert.deepEqual(cena.lista.children.map(li => li.textContent), [
+    assert.deepEqual(cena.loja.ler().backups.linhas, [
       "Maringá — sem backup disponível", "Cascavel — sem backup disponível", "Londrina — conferir possível backup",
     ]);
     assert.equal(cena.lista.hidden, false);
-    const visivel = [cena.texto.textContent, cena.titulo.textContent, ...cena.lista.children.map(li => li.textContent)].join(" ");
+    const visivel = [cena.texto.textContent, cena.titulo.textContent, ...cena.loja.ler().backups.linhas].join(" ");
     assert.ok(!visivel.includes(APELIDO) && !visivel.includes("BRAAA11111"), "apelido e série ficam só na sub-aba");
   } finally { cena.restaurar(); }
 });
@@ -71,7 +72,7 @@ test("cartão atenção: só conferir; vira urgente de novo quando aparece sem_b
     assert.equal(cena.selo.dataset.status, "alerta");
     assert.equal(cena.selo.textContent, "Atenção");
     assert.equal(cena.texto.textContent, "1 regional tem possível backup para conferir.");
-    assert.deepEqual(cena.lista.children.map(li => li.textContent), ["Londrina — conferir possível backup"]);
+    assert.deepEqual(cena.loja.ler().backups.linhas, ["Londrina — conferir possível backup"]);
 
     cena.dashboard.renderizarAlertaBackupsRegionais(painel({ sem_backup: ["Maringá"], conferir: [] }));
     assert.equal(cena.card.dataset.gravidade, "urgente");
@@ -91,7 +92,7 @@ test("cartão atenção: só usuario_endpoint (backup confirmado perdido); com s
     assert.equal(cena.titulo.textContent, "Backup perdeu a confirmação");
     assert.equal(cena.selo.textContent, "Atenção");
     assert.equal(cena.texto.textContent, "1 regional perdeu backup confirmado: usuário encontrado no Endpoint.");
-    assert.deepEqual(cena.lista.children.map(li => li.textContent), ["Londrina — backup confirmado com usuário no Endpoint"]);
+    assert.deepEqual(cena.loja.ler().backups.linhas, ["Londrina — backup confirmado com usuário no Endpoint"]);
 
     cena.dashboard.renderizarAlertaBackupsRegionais(painel({ usuario_endpoint: ["Londrina", "Maringá"] }));
     assert.equal(cena.texto.textContent, "2 regionais perderam backup confirmado: usuário encontrado no Endpoint.");
@@ -100,7 +101,7 @@ test("cartão atenção: só usuario_endpoint (backup confirmado perdido); com s
     assert.equal(cena.titulo.textContent, "Sem backup disponível");
     assert.equal(cena.card.dataset.gravidade, "urgente");
     assert.equal(cena.texto.textContent, "1 regional está sem backup disponível. 1 regional perdeu backup confirmado: usuário encontrado no Endpoint.");
-    const visivel = [cena.texto.textContent, ...cena.lista.children.map(li => li.textContent)].join(" ");
+    const visivel = [cena.texto.textContent, ...cena.loja.ler().backups.linhas].join(" ");
     assert.ok(!visivel.includes(APELIDO) && !visivel.includes("BRAAA11111"));
   } finally { cena.restaurar(); }
 });
