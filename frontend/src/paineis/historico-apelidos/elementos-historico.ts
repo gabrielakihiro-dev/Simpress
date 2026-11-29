@@ -1,5 +1,5 @@
 // Peças de DOM do painel F7 (Histórico de apelidos) no Novo layout: campo rótulo + valor, cabeçalho de bloco com contagem
-// em selo e o botão "Carregar mais". Módulo sem importação: o painel em ferramentas-cockpit/estado.ts chama estas funções.
+// em selo. Módulo sem importação: o painel em ferramentas-cockpit/estado.ts chama estas funções.
 function criar(tag: string, classe = "", texto?: string) {
   const no = document.createElement(tag);
   if (classe) no.className = classe;

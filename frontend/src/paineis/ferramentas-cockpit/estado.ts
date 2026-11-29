@@ -979,7 +979,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function aliasRow(event: Qualquer, selected: Qualquer): LinhaApelido {
     const allowed = aliasActions(event);
     return {
-      tipo: event.tipo || "apelido", rotuloTipo: aliasTypeLabel(event.tipo), serie: event.serial || "Série indisponível", hora: aliasTime(event.horario),
+      tipo: event.tipo || "apelido", rotuloTipo: aliasTypeLabel(event.tipo), serie: String(event.serial || "Série indisponível"), hora: aliasTime(event.horario),
       mudanca: event.tipo === "aviso_endpoint"
         ? { aviso: `${aliasWarningReason(event)} · ${aliasWarningValue(event)}` }
         : { antes: aliasValue(event, true) || "(vazio)", depois: aliasValue(event) || "(vazio)" },
@@ -995,7 +995,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   function renderAliases() {
     const metrics = aliasMetrics(aliasEvents);
-    lojaApelidos.atualizar({ kpis: [["Alterações neste mês", metrics.changesThisMonth], ["Equipamentos afetados", metrics.equipmentAffected]].map(([rotulo, valor]) => [rotulo as string, displayCount(valor)] as [string, string]) });
+    lojaApelidos.atualizar({ kpis: [["Alterações neste mês", displayCount(metrics.changesThisMonth)], ["Equipamentos afetados", displayCount(metrics.equipmentAffected)]] });
     globalThis.SimpressBento?.cancelar?.(byId("cockpit-alias-count-all"));
     globalThis.SimpressBento?.cancelar?.(byId("cockpit-alias-count-7days"));
     byId("cockpit-alias-count-all").textContent = displayCount(aliasEvents.length);
