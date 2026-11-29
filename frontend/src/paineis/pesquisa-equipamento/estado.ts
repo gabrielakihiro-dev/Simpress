@@ -1561,7 +1561,8 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
       }
       renderHomeList(result.items, !reset);
       const empty = elemento("home-list-empty");
-      const shown = lojaHome.ler().lista.linhas.length;
+      // O DOM, não a loja: com o flushSync já está desenhado, e se o React não montou a lista fica vazia de verdade.
+      const shown = list.children.length;
       const hasItems = shown > 0;
       list.dataset.estado = hasItems ? "pronto" : "vazio";
       if (empty) {

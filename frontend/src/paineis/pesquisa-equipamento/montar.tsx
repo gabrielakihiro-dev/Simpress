@@ -56,7 +56,8 @@ export function montar(container: HTMLElement) {
   document.getElementById("input-serial")?.addEventListener("input", () => {
     appState.equipamentoSelectionRevision += 1;
   });
-  // Falha num bloco não derruba o outro nem a busca: as ações voltam sempre. O estado inicial da loja do autocomplete
+  // Alvo ausente num bloco não derruba o outro nem a busca: as ações voltam sempre (um erro de render derruba a raiz
+  // inteira, os dois blocos, como em qualquer raiz React sem error boundary). O estado inicial da loja do autocomplete
   // reproduz a contagem estática ("Equipamentos · 0").
   const alvosAuto = buscarAlvos<AlvosAutocomplete>(IDS_AUTOCOMPLETE, "o autocomplete");
   const alvosHome = buscarAlvos<AlvosHome>(IDS_HOME, "a lista da Home");
