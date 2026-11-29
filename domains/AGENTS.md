@@ -37,7 +37,7 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 
 ## Backups regionais (Resumo F3) — docs `docs/cockpit-prompts/05-resumo-kpis.md` e `docs/arquitetura/CONTRATOS_API_BACKEND.md`
 
-- Cálculo puro em `backups_regionais.py` (só Notebook; sem MacBook e séries do Sebrae; mínimo 1 em Cascavel, Londrina, Pato Branco, Maringá e Ponta Grossa); o resto é só leitura. `Confirmar Backup` (sem prazo) só em `data/state/backups_regionais.json` (`backups_regionais_store.py`), com `usuario_ref` (hash do usuário do Endpoint, pseudônimo, nunca fora do arquivo); usuário real novo derruba, e com apelido manual pergunta `Manter`/`Excluir`. `apelido` pode ser nome de pessoa: só na tela local, nunca no Assistente, toast ou log.
+- Cálculo puro em `backups_regionais.py` (só Notebook, sem MacBook nem Sebrae; mínimo 1 por regional prioritária); o resto é só leitura. `Confirmar Backup` (sem prazo) só em `data/state/backups_regionais.json`, com `usuario_ref` (hash do usuário, nunca fora do arquivo); usuário com verificação recente no Endpoint derruba qualquer confirmação, até `Manter`, e avisa no sino; sem verificação recente, usuário novo derruba, e com apelido manual pergunta `Manter`/`Excluir`. `apelido` (pode ser nome de pessoa): só na tela local, nunca no Assistente, toast ou log.
 
 ## Transporte e representantes (F2) — doc `docs/arquitetura/CONTRATOS_API_BACKEND.md`
 

@@ -199,13 +199,13 @@ Avisar quando uma regional prioritária está sem notebook de backup disponível
 
 ### Dados
 
-- Fonte: `backups_regionais.pendencias` em `GET /api/painel`, que o front recebe pelo evento `simpress:painel-atualizado` (`sem_backup` e `conferir` são listas de cidades).
-- Só leitura: o cartão não grava nada. `Confirmar Backup`, `Desfazer confirmação`, `Manter` e `Excluir` ficam na sub-aba Backups do Resumo. Confirmação nova (24/11/2026) não tem prazo e cai com outro usuário real no Endpoint, e some do cartão como backup contado; a referência do usuário (`usuario_ref`) nunca chega ao cartão (`docs/cockpit-prompts/05-resumo-kpis.md`).
+- Fonte: `backups_regionais.pendencias` em `GET /api/painel`, que o front recebe pelo evento `simpress:painel-atualizado` (`sem_backup`, `conferir` e `usuario_endpoint` são listas de cidades; a última traz as cidades cujo backup confirmado caiu porque o Endpoint achou a série com usuário, 29/11/2026).
+- Só leitura: o cartão não grava nada. `Confirmar Backup`, `Desfazer confirmação`, `Manter` e `Excluir` ficam na sub-aba Backups do Resumo. Confirmação nova (24/11/2026) não tem prazo e cai com usuário real encontrado no Endpoint (verificação de menos de 7 dias, 29/11/2026, inclusive após `Manter`: a cidade entra em `pendencias.usuario_endpoint`) ou com outro usuário real sem verificação recente, e some do cartão como backup contado; a referência do usuário (`usuario_ref`) nunca chega ao cartão (`docs/cockpit-prompts/05-resumo-kpis.md`).
 
 ### Quando aparece e quando some
 
-- Aparece com pelo menos uma cidade em `pendencias.sem_backup` (selo `Urgente`, `data-gravidade="urgente"`) ou, sem nenhuma, com pelo menos uma em `pendencias.conferir` (selo `Atenção`, `data-gravidade="atencao"`).
-- Some com as duas listas vazias, com o campo `null` (serviço desligado), com `indisponivel: true` ou quando o campo falta; o resto do painel continua carregando.
+- Aparece com pelo menos uma cidade em `pendencias.sem_backup` (selo `Urgente`, `data-gravidade="urgente"`) ou, sem nenhuma, com pelo menos uma em `pendencias.conferir` ou `pendencias.usuario_endpoint` (selo `Atenção`, `data-gravidade="atencao"`).
+- Some com as três listas vazias, com o campo `null` (serviço desligado), com `indisponivel: true` ou quando o campo falta; o resto do painel continua carregando.
 - Entra no contador do sino: um aviso a mais, não uma unidade por cidade.
 - Depois de confirmar ou desfazer na sub-aba, o front pede a atualização do painel (`simpress:atualizar-notificacoes`) e o cartão acompanha o novo cálculo.
 
@@ -214,9 +214,10 @@ Avisar quando uma regional prioritária está sem notebook de backup disponível
 | Título | Quando | Botão |
 | --- | --- | --- |
 | Sem backup disponível | há cidade em `pendencias.sem_backup` | Ver backups no Resumo |
+| Backup perdeu a confirmação | sem `sem_backup`, há cidade em `pendencias.usuario_endpoint` | Ver backups no Resumo |
 | Conferir possível backup | só há cidade em `pendencias.conferir` | Ver backups no Resumo |
 
-O cartão é `#alerta-backups-regionais` (`data-state` `sem_backup`, `conferir`, `vazio` ou `indisponivel`; lista `#alerta-backups-regionais-lista` com uma linha por cidade e situação, por exemplo `Cascavel — sem backup disponível`). O botão `#btn-alerta-backups-regionais` abre a sub-aba Backups do Resumo (`abrirPainelCockpit` com `["comparacao","backups"]`). O cartão nunca traz apelido nem série. Implementação: `renderizarAlertaBackupsRegionais` em `frontend/src/paineis/indicadores-home/estado.ts` (ponte: `frontend/src/aplicacao/dashboard.ts`).
+O cartão é `#alerta-backups-regionais` (`data-state` `sem_backup`, `conferir`, `vazio` ou `indisponivel`; lista `#alerta-backups-regionais-lista` com uma linha por cidade e situação, por exemplo `Cascavel — sem backup disponível`, `Cascavel — backup confirmado com usuário no Endpoint`; resumo `N regionais perderam backup confirmado: usuário encontrado no Endpoint.`). O botão `#btn-alerta-backups-regionais` abre a sub-aba Backups do Resumo (`abrirPainelCockpit` com `["comparacao","backups"]`). O cartão nunca traz apelido nem série. Implementação: `renderizarAlertaBackupsRegionais` em `frontend/src/paineis/indicadores-home/estado.ts` (ponte: `frontend/src/aplicacao/dashboard.ts`).
 
 ## 6. Falha ao finalizar no SoftExpert
 
@@ -346,7 +347,7 @@ O texto traz só números e as palavras acima; nunca descrição, termo, id ou n
 9. Funciona nos temas claro e escuro, no desktop e no celular; testes em Python cobrem as regras e testes e2e cobrem a lista, o contador, os botões e o fechamento.
 10. Com equipamento com mais de 55 dias (e menos de 60) sem acesso, o sino mostra "Perto de 60 dias sem acesso"; com 60 dias ou mais, ou depois de sair para Ausentes no Endpoint, mostra "Passou de 60 dias sem acesso"; com tudo em dia, sem atualização ou histórico ilegível, o cartão fica oculto.
 11. Com pelo menos uma marca `Finalizado por outro técnico` ativa e sem `Conferido`, o sino mostra "Chamados finalizados por outro técnico" com `Atenção` e o botão "Ver na aba OS" abre a aba OS; depois de `Conferido` ou `Desfazer` na aba OS, ou com a lista vazia ou `indisponivel`, o cartão fica oculto e o contador não conta o aviso. Marcas de chamados finalizados pelo site nunca entram.
-12. Com pelo menos uma regional prioritária em `pendencias.sem_backup`, o sino mostra "Sem backup disponível" com `Urgente`; só com `pendencias.conferir`, mostra "Conferir possível backup" com `Atenção`; o botão "Ver backups no Resumo" abre a sub-aba Backups; com as listas vazias, `null` ou `indisponivel`, o cartão fica oculto e o contador não conta o aviso.
+12. Com pelo menos uma regional prioritária em `pendencias.sem_backup`, o sino mostra "Sem backup disponível" com `Urgente`; sem `sem_backup` e com `pendencias.usuario_endpoint`, mostra "Backup perdeu a confirmação" com `Atenção`; só com `pendencias.conferir`, mostra "Conferir possível backup" com `Atenção`; o botão "Ver backups no Resumo" abre a sub-aba Backups; com as listas vazias, `null` ou `indisponivel`, o cartão fica oculto e o contador não conta o aviso.
 13. Quando a última finalização no SoftExpert termina com chamado em `erro`, para no meio sem a rotina estar rodando ou falha no envio ao SharePoint, o sino mostra "Falha ao finalizar no SoftExpert" com `Urgente`, só números UTIC e códigos (nunca a mensagem da rotina), e o botão "Ver na aba Chamados" abre a aba Chamados (F5); depois que o chamado é finalizado, com resultado de outra ação, lista vazia ou `indisponivel`, o cartão fica oculto e o contador não conta o aviso.
 14. Com lembrete pendente atrasado, o sino mostra "Lembretes agendados" com `Urgente`; só com lembretes de hoje, mostra com `Atenção`; concluídos, futuros e sem data não contam; com `atrasados + hoje` 0 ou `indisponivel`, o cartão fica oculto; criar, concluir, editar, excluir ou reagendar um lembrete atualiza o sino na hora; o arquivo de lembretes não é regravado.
 - Aviso `#alerta-hostnames-atualizados` (27/11/2026): título `Hostname atualizado pelo Endpoint`; aparece com `hostnames_atualizados.total > 0` de `/api/painel` (válido até a próxima importação do Endpoint), soma 1 ao contador do sino e lista uma linha `SÉRIE: anterior → novo` por série, só na tela local (hostname pode ser nome de pessoa: nunca em log, toast ou Assistente). O clique na série fecha o sino, abre a Comparação em `Apelidos`, rola até a linha da duplicidade e a realça por 1,5 s (`ck-linha-destaque`, sem transição em movimento reduzido). O contador do sino passa de 0 a 8.
