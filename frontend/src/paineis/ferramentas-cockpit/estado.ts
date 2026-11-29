@@ -415,10 +415,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function selectTicketTriage(event: Qualquer) {
     const button = event.target.closest?.("[data-triagem]");
     if (!button) return;
-    ticketTriage = ticketTriage === button.dataset.triagem ? "" : button.dataset.triagem;
+    const clicado = button.dataset.triagem; // o grupo clicado, não o ativo: ao desmarcar o ativo é "" e o foco caía no body
+    ticketTriage = ticketTriage === clicado ? "" : clicado;
     renderTicketTriage();
     filterTicketTable();
-    (byId("cockpit-tickets-triage").querySelector(`[data-triagem="${ticketTriage}"]`) as ElementoCockpit | null)?.focus();
+    (byId("cockpit-tickets-triage").querySelector(`[data-triagem="${clicado}"]`) as ElementoCockpit | null)?.focus();
   }
 
   // Busca: espera 150 ms sem digitar antes de filtrar (a contagem com aria-live não é anunciada a cada letra).

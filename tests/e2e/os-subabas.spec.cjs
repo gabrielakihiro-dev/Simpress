@@ -522,3 +522,14 @@ test("Lista à esquerda (como o F5): clicar uma OS mostra só ela à direita, em
   await expect(cartoes).toHaveCount(2);
   await expect(page.locator(VISIVEIS)).toHaveCount(1);
 });
+
+test("Triagem: ao desmarcar o grupo ativo o foco fica no botão clicado, nunca no body", async ({ page }) => {
+  await simular(page);
+  await abrirF6(page);
+  const botao = page.locator('#cockpit-tickets-triage [data-triagem="ativos"]');
+  await botao.click();
+  await expect(botao).toHaveAttribute("aria-pressed", "true");
+  await botao.click(); // desmarca: o React recria os botões
+  await expect(botao).toHaveAttribute("aria-pressed", "false");
+  await expect(botao).toBeFocused();
+});
