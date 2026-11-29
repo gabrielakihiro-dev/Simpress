@@ -1,6 +1,7 @@
 // Seção "Pacote local" do modal Configuração local. Contrato: docs/cockpit-prompts/19-configuracao-local.md (spec 26/11/2026).
 // Estado local da seção (não do store do modal): só ela usa.
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { apiFetch } from "../../api";
 import type { PacoteLocalLista, PacoteLocalPrevia, PacoteLocalPreviaItem, PacoteLocalRestauracao } from "../../api-tipos.gerado";
 
@@ -63,9 +64,9 @@ export function SecaoPacoteLocal({ visivel, revisao, Cabecalho }: Props) {
     try {
       aplicar(await apiFetch<Lista>(`${BASE}/pasta`, { method: "PUT", headers: JSON_H, body: JSON.stringify({ pasta: pasta.trim() }), errorMessage: "Não foi possível salvar a pasta." }));
     } catch (err) { setErroPasta(mensagem(err, "Não foi possível salvar a pasta.")); } finally {
-      setOcupado("");
-      // o botão focado ficou desabilitado durante o PUT: o foco volta quando o React o redesenha
-      requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById("cfg-local-pacote-salvar-pasta")?.focus(); });
+      // o botão focado ficou desabilitado durante o PUT: redesenha já (sem esperar o React) e devolve o foco
+      flushSync(() => setOcupado(""));
+      if (document.activeElement === document.body) document.getElementById("cfg-local-pacote-salvar-pasta")?.focus();
     }
   }
 
