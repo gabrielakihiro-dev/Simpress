@@ -438,6 +438,7 @@ test.describe("Histórico de planilhas", () => {
     await expect(page.locator(`${LISTA} article`)).toHaveCount(3);
     await expect(page.locator(TOTAL)).toHaveText("3 registros");
     await expect(page.locator(`${SELECT_DATA} option`)).toHaveText(["25/10/2026"]);
+    await expect(page.getByRole("button", { name: "Fechar histórico de planilhas" })).toBeFocused();
   });
 
   test("consultar abre o resultado salvo no painel de comparação e fecha o diálogo", async ({ page }) => {
