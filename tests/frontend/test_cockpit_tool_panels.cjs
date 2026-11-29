@@ -1209,7 +1209,7 @@ function criarAmbienteRelatorio() {
   // Números das sub-abas vêm da loja (relatorio-topo.tsx desenha): oculto = sem fonte; status ausente = neutro.
   const cont = nome => {
     const c = lojaRelatorio.ler().contagens?.[nome] ?? { texto: null, status: null };
-    return { texto: c.texto ?? "", oculto: c.texto === null, status: c.status ?? undefined };
+    return { texto: c.texto, oculto: c.texto === null, status: c.status ?? undefined };
   };
   const aba = nome => reais.get(`rel-aba-${nome}`);
   const painel = nome => reais.get(`rel-painel-${nome}`);
@@ -1340,7 +1340,7 @@ test("Relatório mensal (F8): contador some sem a fonte e fica neutro com zero l
     await ambiente.abrir();
     const { el } = ambiente;
     assert.equal(ambiente.cont("os").oculto, true, "OS sem linhas na resposta: oculto");
-    assert.equal(ambiente.cont("os").texto, "");
+    assert.equal(ambiente.cont("os").texto, null);
     assert.equal(ambiente.cont("sebrae").oculto, true, "contagem do Sebrae com erro: oculto");
     // Sem números do Sebrae nem Dashboard, a faixa não inventa zeros.
     const faixa = textoDe(el("cockpit-monthly-chamados-dados"));

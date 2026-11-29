@@ -375,6 +375,7 @@ test("a failed or missing month count keeps the current situation and the rest o
   await expect(page.locator("#cockpit-monthly-preview")).not.toContainText("com data em");
   // Sem a contagem do mês, o número da sub-aba Chamados some (o da OS continua).
   await expect(page.locator("#rel-sebrae-contagem")).toBeHidden();
+  await expect(page.locator("#rel-sebrae-contagem")).toHaveText("");
   await expect(page.locator("#rel-os-contagem")).toHaveText("2");
 
   sebrae = null;
@@ -384,6 +385,7 @@ test("a failed or missing month count keeps the current situation and the rest o
   await expect(block.locator(".ck-nota--erro")).toHaveCount(0);
   await expect(page.locator("#cockpit-monthly-preview")).not.toContainText("com data em");
   await expect(page.locator("#rel-sebrae-contagem")).toBeHidden();
+  await expect(page.locator("#rel-sebrae-contagem")).toHaveText("");
 });
 
 // Estado completo das quatro abas numa só leitura da página: aria-selected, tabindex rotativo (só a ativa entra na ordem do Tab) e um único painel visível.
@@ -496,6 +498,7 @@ test("the report keeps its tab when the month changes and keeps the tablist whil
   // Carregando: abas à vista, painéis vazios e contadores ocultos (nada de número do mês anterior).
   await expect(page.getByRole("tablist", { name: "Assuntos do relatório" })).toBeVisible();
   await expect(page.locator("#rel-os-contagem")).toBeHidden();
+  await expect(page.locator("#rel-os-contagem")).toHaveText("");
   await expect(page.locator("#rel-painel-base")).toBeEmpty();
   await expect.poll(() => typeof release).toBe("function");
   release();
@@ -734,4 +737,49 @@ test("the Tendências tab fits 320px and passes axe in both themes", async ({ pa
     const audit = await new AxeBuilder({ page }).include("#rel-painel-tendencias").analyze();
     expect(audit.violations.map(violation => violation.id), theme).toEqual([]);
   }
+});
+
+test("the report top draws the month pills and the period seal in the DOM", async ({ page }) => {
+  const now = new Date();
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const previousKey = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
+  let release;
+  await page.route("**/api/relatorio-mensal/tendencias**", route => route.fulfill({ json: tendencias(Number(new URL(route.request().url()).searchParams.get("dias"))) }));
+  await page.route("**/api/sebrae/novos", route => route.fulfill({ json: sebraeNovos() }));
+  await page.route(/\/api\/relatorio-mensal\/dados(?:\?|$)/, async route => {
+    const month = new URL(route.request().url()).searchParams.get("mes");
+    if (month !== previousKey) return route.fulfill({ json: monthlyReport(month) });
+    await new Promise(resolve => { release = resolve; });
+    const report = monthlyReport(month);
+    report.os.linhas = [];
+    await route.fulfill({ json: report });
+  });
+  await page.goto("/");
+  await openMonthlyReport(page);
+
+  const pills = page.locator("#cockpit-monthly-periods button.ck-pilula");
+  const seal = page.locator("#cockpit-monthly-period");
+  const osCount = page.locator("#rel-os-contagem");
+  await expect(pills).toHaveCount(3);
+  await expect(pills.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(pills.nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect(pills.nth(2)).toHaveAttribute("aria-pressed", "false");
+  await expect(seal).toHaveAttribute("data-status", "info");
+  await expect(osCount).toHaveText("2");
+  await expect(osCount).toHaveAttribute("data-status", "alerta");
+
+  await pills.nth(1).click();
+  await expect(pills.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(pills.nth(0)).toHaveAttribute("aria-pressed", "false");
+  await expect(seal).toBeHidden();
+  await expect(osCount).toBeHidden();
+  await expect(osCount).toHaveText("");
+  await expect.poll(() => typeof release).toBe("function");
+  release();
+
+  await expect(seal).toBeVisible();
+  await expect(seal).toHaveText("Mês encerrado");
+  await expect(seal).toHaveAttribute("data-status", "");
+  await expect(osCount).toHaveText("0");
+  await expect(osCount).not.toHaveAttribute("data-status", /[\s\S]*/);
 });
