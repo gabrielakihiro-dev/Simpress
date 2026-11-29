@@ -441,6 +441,21 @@ test.describe("Histórico de planilhas", () => {
     await expect(page.getByRole("button", { name: "Fechar histórico de planilhas" })).toBeFocused();
   });
 
+  test("excluir com falha (DELETE 500) mantém o cartão e devolve o foco ao Excluir dele", async ({ page }) => {
+    await prepararPagina(page);
+    await rotaHistorico(page);
+    await page.route("**/api/historico-comparacoes/g9-antigo", route => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { detail: "Falha simulada." } }) : route.fallback()));
+    await abrirHistorico(page);
+
+    const excluir = page.getByRole("button", { name: "Excluir atualização de 20/10/2026, 09:00:00" });
+    await excluir.click();
+    await page.getByRole("alertdialog", { name: "Excluir atualização?" }).getByRole("button", { name: "Excluir" }).click();
+
+    await expect(page.locator("#toast-container")).toContainText("Falha simulada.");
+    await expect(page.locator(`${LISTA} article`)).toHaveCount(4);
+    await expect(excluir).toBeFocused();
+  });
+
   test("consultar abre o resultado salvo no painel de comparação e fecha o diálogo", async ({ page }) => {
     await prepararPagina(page);
     const servidor = await rotaHistorico(page);
