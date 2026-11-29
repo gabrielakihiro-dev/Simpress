@@ -900,7 +900,7 @@ test("chips da última leitura: horário, lidos, falhas e sem UTIC; o popover ab
   await expect(botao).toHaveAttribute("aria-expanded", "false");
   await botao.click();
   await expect(popover).toBeVisible();
-  // Por último: o mesmo Esc também fecha o painel F5 (o atalho do cockpit; igual na main em 27/11/2026), então o foco não é conferido.
+  // O Esc com o popover aberto fecha só o popover (o foco e o painel têm teste próprio, abaixo).
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(botao).toHaveAttribute("aria-expanded", "false");
@@ -1847,4 +1847,20 @@ test("Carregar mais dos finalizados: o clique mostra o li 25 e põe o foco no 26
   await expect(painel.locator("#sebrae-finalizados [data-sebrae-mais]")).toBeHidden();
   await expect(itens.nth(25)).not.toHaveAttribute("hidden", "");
   await expect(botoes.nth(25)).toBeFocused();
+});
+
+test("chips da última leitura: Esc com o popover aberto fecha só o popover e devolve o foco ao chip; o segundo Esc fecha o F5", async ({ page, request }) => {
+  await page.route("**/api/sebrae/antigos/ler", rota => (rota.request().method() === "GET" ? rota.fulfill({ json: LEITURA_COM_FALHAS }) : rota.fallback()));
+  const { painel } = await abrirPainel(page, request);
+  const botao = painel.locator("#btn-sebrae-falhas");
+  const popover = painel.locator("#sebrae-falhas-popover");
+  await botao.click();
+  await expect(popover).toBeVisible();
+  await painel.locator("#sebrae-aba-novos").focus(); // o foco não está no chip: o Esc precisa devolvê-lo
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  await expect(botao).toBeFocused();
+  await expect(painel).toBeVisible(); // o F5 continua aberto
+  await page.keyboard.press("Escape");
+  await expect(painel).toBeHidden();
 });

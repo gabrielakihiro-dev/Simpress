@@ -2315,9 +2315,10 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     botao?.addEventListener("click", () => abrirFalhas(!leitura.ler().falhasAbertas));
     document.addEventListener?.("keydown", evento => {
       if (evento.key !== "Escape" || !leitura.ler().falhasAbertas) return;
+      evento.preventDefault(); // o Esc do popover não fecha também o F5: os ouvintes do painel conferem defaultPrevented
       abrirFalhas(false);
       botao?.focus();
-    });
+    }, true); // captura: roda antes dos ouvintes do painel, no bubble do document
     document.addEventListener?.("click", evento => {
       if (leitura.ler().falhasAbertas && !(evento.target as ElementoSebrae).closest?.("#sebrae-leitura-falhas")) abrirFalhas(false);
     });
