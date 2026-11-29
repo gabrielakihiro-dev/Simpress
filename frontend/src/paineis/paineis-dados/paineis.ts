@@ -242,7 +242,7 @@ export function criarPaineisDados() {
       const backups = data?.backups_regionais;
       const temRegional = (lista: Qualquer) => Array.isArray(lista) && lista.some(cidade => String(cidade ?? "").trim());
       const backupsAtivo = Boolean(backups) && typeof backups === "object" && !backups.indisponivel
-        && (temRegional(backups.pendencias?.sem_backup) || temRegional(backups.pendencias?.conferir));
+        && (temRegional(backups.pendencias?.sem_backup) || temRegional(backups.pendencias?.conferir) || temRegional(backups.pendencias?.usuario_endpoint));
       // Mesma regra do cartão #alerta-lembretes-agendados (contagemLembretesAgendados): disponível e com atrasados ou hoje; conta 1 aviso, não a quantidade de lembretes.
       const lembretesAtivo = contagemLembretesAgendados(data?.lembretes_agendados) !== null;
       const total = Number(osParadas?.estado === "paradas" && Number(osParadas.total) > 0)

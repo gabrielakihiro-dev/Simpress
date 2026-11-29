@@ -92,7 +92,7 @@ interface DadosAlerta {
   anterior?: { horario?: unknown };
   por_secao?: unknown;
   indisponivel?: unknown;
-  pendencias?: { sem_backup?: unknown; conferir?: unknown };
+  pendencias?: { sem_backup?: unknown; conferir?: unknown; usuario_endpoint?: unknown };
   itens?: unknown;
 }
 interface FalhaFinalizacao {
@@ -761,7 +761,8 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     if (!card) return;
     const semBackup = dados && typeof dados === "object" && !dados.indisponivel ? nomesRegionais(dados.pendencias?.sem_backup) : [];
     const conferir = dados && typeof dados === "object" && !dados.indisponivel ? nomesRegionais(dados.pendencias?.conferir) : [];
-    if (!semBackup.length && !conferir.length) {
+    const perdeu = dados && typeof dados === "object" && !dados.indisponivel ? nomesRegionais(dados.pendencias?.usuario_endpoint) : [];
+    if (!semBackup.length && !conferir.length && !perdeu.length) {
       ocultarAlertaPainel(card, dados?.indisponivel ? "indisponivel" : "vazio");
       return;
     }
@@ -773,14 +774,16 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       selo.textContent = urgente ? "Urgente" : "Atenção";
     }
     const titulo = elemento("alerta-backups-regionais-titulo");
-    if (titulo) titulo.textContent = urgente ? "Sem backup disponível" : "Conferir possível backup";
+    if (titulo) titulo.textContent = urgente ? "Sem backup disponível" : perdeu.length ? "Backup perdeu a confirmação" : "Conferir possível backup";
     const partes: string[] = [];
     if (semBackup.length) partes.push(`${semBackup.length} ${semBackup.length === 1 ? "regional está" : "regionais estão"} sem backup disponível.`);
     if (conferir.length) partes.push(`${conferir.length} ${conferir.length === 1 ? "regional tem" : "regionais têm"} possível backup para conferir.`);
+    if (perdeu.length) partes.push(`${perdeu.length} ${perdeu.length === 1 ? "regional perdeu" : "regionais perderam"} backup confirmado: usuário encontrado no Endpoint.`);
     mostrarAlertaPainel(card, urgente ? "sem_backup" : "conferir", partes.join(" "));
     const lista = elemento("alerta-backups-regionais-lista");
     if (!lista) return;
-    const linhas = [...semBackup.map(cidade => `${cidade} — sem backup disponível`), ...conferir.map(cidade => `${cidade} — conferir possível backup`)];
+    const linhas = [...semBackup.map(cidade => `${cidade} — sem backup disponível`), ...conferir.map(cidade => `${cidade} — conferir possível backup`),
+      ...perdeu.map(cidade => `${cidade} — backup confirmado com usuário no Endpoint`)];
     loja.atualizar({ backups: { linhas, versao: loja.ler().backups.versao + 1 } });
     lista.hidden = false;
   }
