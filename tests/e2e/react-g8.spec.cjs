@@ -528,6 +528,26 @@ test.describe("Atualizar planilhas: invariantes", () => {
   });
 });
 
+test("confirmar substituição: duplo clique manda um POST só", async ({ page }) => {
+  const { modal, pedidos } = await abrirPlanilhas(page);
+  await gerarPrevia(page, modal);
+  let liberar;
+  const segurado = new Promise(resolve => { liberar = resolve; });
+  await page.route("**/api/planilhas/atualizar", async route => {
+    pedidos.atualizar.push(route.request());
+    await segurado;
+    await route.fulfill({ status: 500, json: { detail: "falha simulada" } });
+  });
+  // dois cliques no mesmo instante, antes de o React desenhar o botão travado
+  await modal.locator("#btn-confirmar-planilhas").evaluate(botao => { botao.click(); botao.click(); });
+  await expect.poll(() => pedidos.atualizar.length).toBe(1);
+  await page.waitForTimeout(300);
+  expect(pedidos.atualizar).toHaveLength(1);
+  liberar();
+  await expect(modal.locator("#upload-planilhas-status")).toContainText("falha simulada");
+  expect(pedidos.atualizar).toHaveLength(1);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Envio ao SharePoint (Atualizar Dashboard, F5): o POST só sai no clique, uma vez, com a versão importada.
 
