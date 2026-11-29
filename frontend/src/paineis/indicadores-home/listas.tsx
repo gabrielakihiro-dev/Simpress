@@ -24,7 +24,7 @@ function Item({ item }: { item: ItemProntidaoDesenho }) {
         {item.secundario ? <span className="ck-pront__secundario">{item.secundario}</span> : null}
       </span>
       {acao ? (
-        <button type="button" id={acao.id} className={acao.classe} aria-label={acao.ariaLabel} onClick={evento => acao.onClick(evento.nativeEvent)}>
+        <button type="button" id={acao.id} className={acao.classe} aria-label={acao.ariaLabel} onClick={evento => acao.onClick?.(evento.nativeEvent)}>
           <Icone nome={acao.icone} />{acao.rotulo}
         </button>
       ) : null}

@@ -306,14 +306,14 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
 
   function adicionarItemProntidao(lista: ItemProntidaoDesenho[], { id, pendencia, icone, titulo, descricao, detalhe, secundario, estado, acao }: ItemProntidao): void {
     // Em dia: ação discreta (Atualizar/Abrir/Editar); pendente: ação em destaque.
-    const rotulo = acao && (estado === "ok" && acao.labelOk ? acao.labelOk : acao.label);
+    const rotulo = acao ? (estado === "ok" && acao.labelOk ? acao.labelOk : acao.label) : "";
     lista.push({
       id, status: estado, pendencia, icone, titulo,
       metaTitle: detalhe ? `${descricao} — ${detalhe}` : descricao,
       rotuloEstado: estado && PRONTIDAO_ESTADOS[estado],
       metaTexto: estado ? ` · ${estado === "invalido" && detalhe ? detalhe : descricao}` : descricao,
       secundario,
-      acao: acao && rotulo ? {
+      acao: acao ? {
         id: acao.id,
         classe: `ck-btn ${estado === "ok" || !estado ? "ck-btn--fantasma" : "ck-btn--secundario"} ck-btn--sm ck-pront__acao`,
         rotulo, icone: acao.icone || "i-upload", ariaLabel: acao.ariaLabel || `${rotulo} — ${titulo}`, onClick: acao.onClick,
@@ -440,6 +440,8 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       descricao: "Disco, arquivos de estado e temporários",
       acao: { id: "btn-saude-local", label: "Abrir", icone: "i-arrow-right", ariaLabel: "Abrir saúde local", onClick: () => app.abrirSaudeLocal() },
     });
+    // O React tira os li um a um e o focusout no meio pode zerar a rolagem (L1 do F5): o foco sai com a lista cheia.
+    if (details.contains?.(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
     loja.atualizar({ prontidao: { erro: false, aviso: "", itens: list, versao: loja.ler().prontidao.versao + 1 } });
     atualizarProgressoProntidao(list);
     // Later refreshes after saves update in place; only the first render cascades in.
@@ -623,6 +625,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     if (!lista) return;
     const itens = (Array.isArray(info?.itens) ? info.itens as unknown[] : [])
       .filter((item): item is { serie: string; hostname_anterior?: unknown; hostname_novo?: unknown } => Boolean(item) && typeof item === "object" && typeof (item as { serie?: unknown }).serie === "string");
+    if (lista.contains?.(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
     loja.atualizar({ hostnames: {
       itens: itens.map(item => ({ serie: item.serie, texto: `${item.serie}: ${String(item.hostname_anterior ?? "")} → ${String(item.hostname_novo ?? "")}` })),
       versao: loja.ler().hostnames.versao + 1,
