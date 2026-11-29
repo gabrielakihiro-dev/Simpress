@@ -378,6 +378,8 @@ for (const tema of ["light", "dark"]) {
     await page.locator("#readiness-fechar").click();
     await fotografar(page, "#alerta-base-desatualizada", `alerta-base-desatualizada-${tema}.png`);
 
+    // A foto guarda o painel inteiro (921px); no desktop o painel passou a rolar acima de 100vh - 80px, então a janela cresce.
+    if (page.viewportSize().width >= 1366) await page.setViewportSize({ width: 1366, height: 1100 });
     await abrirSino(page);
     await expect(page.locator("#notification-center-summary")).toHaveText("5 avisos ativos.");
     await fotografar(page, "#notification-center-panel", `central-avisos-${tema}.png`);
