@@ -476,6 +476,22 @@ test("Esc e Tab sobre a confirmação ficam na confirmação; a folha por baixo 
   await expect(page.locator('[data-cockpit-tool-panel="cobertura"]')).toBeVisible();
 });
 
+test("Cancelar a confirmação devolve o foco ao botão Cancelar reserva", async ({ page }) => {
+  await cenario(page);
+  const leitura = await api(page, "/api/cobertura");
+  const vaga = leitura.vagas.find(v => v.serie === "SINT-001");
+  await api(page, "/api/cobertura/reservas", { demanda_id: vaga.demanda_id, serie: "SINT-001" });
+  await page.goto("/");
+  await abrirCobertura(page);
+  const folha = await abrirFolha(page, "Reservas", "Abrir — SINT-001", "Reservas");
+  const botao = folha.getByRole("button", { name: "Cancelar reserva — SINT-001" });
+  await botao.click();
+  await expect(confirmacao(page)).toBeVisible();
+  await page.locator("#btn-confirmar-acao-cancelar").click();
+  await expect(confirmacao(page)).toBeHidden();
+  await expect(botao).toBeFocused();
+});
+
 test("Registrar necessidade: botão da barra abre a folha, Esc fecha e devolve o foco ao botão", async ({ page }) => {
   await cenario(page);
   await page.goto("/");

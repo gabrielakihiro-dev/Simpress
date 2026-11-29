@@ -21,7 +21,10 @@ export function Botao({ rotulo, variante, aoClicar, rotuloAcessivel, extra }: Bo
     } finally {
       setOcupado(false);
       setTimeout(() => {
-        if (ref.current?.isConnected) return;
+        if (ref.current?.isConnected) {
+          if (document.activeElement === document.body) ref.current.focus();
+          return;
+        }
         if (folha?.isConnected) {
           if (!folha.hasAttribute("tabindex")) folha.tabIndex = -1;
           folha.focus();
