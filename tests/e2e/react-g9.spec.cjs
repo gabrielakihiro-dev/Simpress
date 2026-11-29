@@ -456,6 +456,21 @@ test.describe("Histórico de planilhas", () => {
     await expect(excluir).toBeFocused();
   });
 
+  test("excluir com sucesso com dois cartões de mesmo horário leva o foco ao Fechar, não ao Excluir do gêmeo", async ({ page }) => {
+    await prepararPagina(page);
+    const gemeo = { ...EVENTOS[3], id: "g9-antigo-gemeo" };
+    await rotaHistorico(page, { eventos: [...EVENTOS, gemeo] });
+    await abrirHistorico(page);
+
+    const excluir = page.getByRole("button", { name: "Excluir atualização de 20/10/2026, 09:00:00" });
+    await expect(excluir).toHaveCount(2);
+    await excluir.nth(1).click();
+    await page.getByRole("alertdialog", { name: "Excluir atualização?" }).getByRole("button", { name: "Excluir" }).click();
+
+    await expect(excluir).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Fechar histórico de planilhas" })).toBeFocused();
+  });
+
   test("consultar abre o resultado salvo no painel de comparação e fecha o diálogo", async ({ page }) => {
     await prepararPagina(page);
     const servidor = await rotaHistorico(page);
