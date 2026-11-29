@@ -12,6 +12,7 @@ const source = fs.readFileSync(path.join(root, "frontend/src/paineis/ferramentas
 // "Importação e versões" do painel Chamados é desenhada pelo React desde o G8: os IDs e o ARIA dela estão no JSX.
 const painelChamados = fs.readFileSync(path.join(root, "frontend/src/paineis/cockpit-chamados/painel.tsx"), "utf8");
 const { criarFerramentasCockpit } = require("../../frontend/src/paineis/ferramentas-cockpit/estado.ts");
+const { criarLojaOs } = require("../../frontend/src/paineis/ferramentas-cockpit/os-loja.ts");
 const panels = criarFerramentasCockpit({ app: {}, appState: {} });
 
 test("the four Cockpit tools open dedicated panels from the nine-dot menu", () => {
@@ -236,14 +237,16 @@ function criarAmbientePaineis({ apiFetch = async () => ({}), appExtra = {}, cont
   };
   // recarregarUnidadesCockpit vem da ponte React (units-catalog.js), sempre publicada no app real.
   const app = { apiFetch, showToast() {}, async recarregarUnidadesCockpit() {}, ...appExtra };
-  const api = criarFerramentasCockpit({ app, appState: {}, apiFetch, get dataPanels() { return paineisDadosFalso; }, ...contextExtra });
+  // KPIs, triagem e abas da OS vão para a loja (o React as desenha no app); os testes leem a loja.
+  const lojaOs = criarLojaOs();
+  const api = criarFerramentasCockpit({ app, appState: {}, apiFetch, lojaOs, get dataPanels() { return paineisDadosFalso; }, ...contextExtra });
   const el = id => document.getElementById(id);
   const esc = () => { let prevenido = false; ouvintes.filter(([t]) => t === "keydown").forEach(([, fn]) => fn({ key: "Escape", defaultPrevented: false, preventDefault() { prevenido = true; } })); return prevenido; };
   // dispara(id, tipo, evento): chama os ouvintes que o painel registrou naquele elemento (cliques e teclas das sub-abas da F6).
   const dispara = (id, tipo, evento = {}) => ouvintesElemento.filter(([alvo, t]) => alvo === id && t === tipo).forEach(([, , fn]) => fn(evento));
   // emite(tipo, detail): chama os ouvintes que o painel registrou no documento (ex.: simpress:resumo-desatualizado).
   const emite = (tipo, detail) => ouvintes.filter(([t]) => t === tipo).forEach(([, fn]) => fn({ detail }));
-  return { api, el, esc, dispara, emite };
+  return { api, el, esc, dispara, emite, lojaOs };
 }
 
 test("Voltar retorna ao painel anterior e, sem anterior, fecha para a tela principal", async () => {
@@ -417,7 +420,8 @@ test("#ck-link-os é um botão que abre OS filtrada pela série do equipamento",
 });
 
 test("abrir OS monta a tabela uma vez, com as opções de OS, e depois só atualiza", async () => {
-  const { api, el } = criarAmbientePaineis();
+  const { api, el, lojaOs: ambienteLoja } = criarAmbientePaineis();
+  let kpiAnterior = ambienteLoja.ler().kpis;
   const calls = { montar: [], filtrar: [], atualizar: [] };
   paineisDadosFalso = {
     montarTabelaOs: (host, opcoes) => { calls.montar.push([host, opcoes]); return {}; },
@@ -441,9 +445,8 @@ test("abrir OS monta a tabela uma vez, com as opções de OS, e depois só atual
     assert.deepEqual(calls.atualizar, [], "a tabela recém-montada já carrega sozinha");
 
     // aoCarregar guarda o relatório (snapshot); os KPIs vêm de aoContarSituacao (só Abertas). aoExpandirSerie preenche a linha de Andamento.
-    const kpis = el("cockpit-tickets-kpis");
     let kpiRenders = 0;
-    kpis.replaceChildren = () => { kpiRenders += 1; };
+    ambienteLoja.assinar(() => { if (ambienteLoja.ler().kpis !== kpiAnterior) { kpiAnterior = ambienteLoja.ler().kpis; kpiRenders += 1; } });
     opcoes.aoCarregar({ resumo: { series_total: 2 }, chamados: [{ serie: "SN-1", relacao: "conferida", oracle: [], simpress: {} }] });
     assert.equal(kpiRenders, 0, "o relatório todo não redesenha os KPIs");
     opcoes.aoContarSituacao({ os: 1, chamados: [{ serie: "SN-1", relacao: "conferida", oracle: [], simpress: {} }] });
@@ -465,30 +468,6 @@ test("abrir OS monta a tabela uma vez, com as opções de OS, e depois só atual
   } finally { delete global.document; paineisDadosFalso = undefined; }
 });
 
-// Nós simples no lugar do DOM permissivo: guardam filhos e texto para conferir KPIs, triagem e ARIA das sub-abas.
-function usarNosSimples() {
-  global.document.createElement = tag => {
-    const node = { tag, className: "", textContent: "", dataset: {}, attrs: {}, children: [] };
-    node.append = (...filhos) => { node.children.push(...filhos); };
-    node.replaceChildren = (...filhos) => { node.children = filhos; };
-    node.setAttribute = (nome, valor) => { node.attrs[nome] = valor; };
-    return node;
-  };
-  global.document.createElementNS = (_ns, tag) => {
-    const node = global.document.createElement(tag);
-    node.appendChild = filho => { node.children.push(filho); return filho; };
-    return node;
-  };
-}
-
-// ⓘ no fim do resumo da triagem: id, texto e ARIA do balão.
-function notaDaTriagem(resumo) {
-  const tip = resumo.children.find(filho => filho.className === "info-tip info-tip--end");
-  if (!tip) return null;
-  const [botao, texto] = tip.children;
-  return { id: texto.id, texto: texto.textContent, rotulo: botao.attrs["aria-label"], descritoPor: botao.attrs["aria-describedby"] };
-}
-
 // Abre o painel OS com a tabela falsa e devolve o que o painel ligou nela (opções) e o que ele filtrou.
 async function abrirOsComTabelaFalsa(ambiente) {
   const filtros = [];
@@ -498,14 +477,17 @@ async function abrirOsComTabelaFalsa(ambiente) {
     filtrarTabelaOs: filtro => filtros.push(filtro),
     atualizarTabelaOs: async () => {},
   };
-  usarNosSimples();
   ambiente.el("cockpit-tickets-attention").checked = false; // o DOM permissivo devolveria uma função (verdadeira)
+  // Registra o que estado.ts grava na loja: KPIs a cada troca e triagem a cada desenho real (versao), não ao ocultar.
   const kpis = [];
   const triagem = [];
-  ambiente.el("cockpit-tickets-kpis").replaceChildren = (...cartoes) => { kpis.push(cartoes.map(cartao => [cartao.children[0].textContent, cartao.children[1].textContent])); };
-  ambiente.el("cockpit-tickets-triage").replaceChildren = (cabecalho, botoes) => {
-    triagem.push({ resumo: cabecalho.children[1].textContent.trim(), nota: notaDaTriagem(cabecalho.children[1]), numeros: botoes.children.map(botao => [botao.dataset.triagem, botao.children[1].textContent]) });
-  };
+  let anterior = ambiente.lojaOs.ler();
+  ambiente.lojaOs.assinar(() => {
+    const atual = ambiente.lojaOs.ler();
+    if (atual.kpis !== anterior.kpis) kpis.push(atual.kpis);
+    if (atual.versao !== anterior.versao) triagem.push({ resumo: atual.triagem.resumo.trim(), numeros: atual.triagem.botoes.map(botao => [botao.chave, botao.valor]) });
+    anterior = atual;
+  });
   await ambiente.api.abrirPainelCockpit("chamados");
   return { ...dados, filtros, kpis, triagem };
 }
@@ -527,7 +509,6 @@ test("KPIs e triagem contam só as OS abertas e não mudam ao trocar de sub-aba"
     ], "'OS abertas' vem primeiro e as séries são só as com OS aberta");
     assert.deepEqual(triagem.at(-1), {
       resumo: "2 de 3 séries com chamado aberto no Oracle · 1 sem chamado aberto",
-      nota: { id: "cockpit-tickets-kpis-nota", texto: "KPIs e triagem contam só as OS da sub-aba Abertas.", rotulo: "Sobre a contagem", descritoPor: "cockpit-tickets-kpis-nota" },
       numeros: [["ativos", "2"], ["atrasados", "1"], ["sem_data", "0"], ["em_dia", "1"]],
     });
     const antesKpis = kpis.length;
@@ -546,7 +527,8 @@ test("KPIs e triagem contam só as OS abertas e não mudam ao trocar de sub-aba"
     assert.deepEqual(kpis.at(-1).slice(0, 2), [["OS abertas", "5"], ["Séries", "4"]]);
     assert.equal(triagem.at(-1).numeros[0][1], "3");
     assert.doesNotMatch(html, /id="cockpit-tickets-kpis-nota"/, "a nota dos KPIs saiu da tela e vive no ⓘ da triagem");
-    assert.ok(el("cockpit-tickets-triage").hidden === false);
+    assert.equal(ambiente.lojaOs.ler().oculta, false);
+    assert.equal(ambiente.lojaOs.ler().triagem.botoes.find(b => b.chave === "atrasados").status, "alerta");
   } finally { delete global.document; paineisDadosFalso = undefined; }
 });
 
@@ -557,7 +539,8 @@ test("sem OS aberta a triagem some e os KPIs zeram", async () => {
     opcoes.aoContarSituacao({ os: 0, chamados: [] });
     assert.deepEqual(kpis.at(-1).slice(0, 2), [["OS abertas", "0"], ["Séries", "0"]]);
     assert.equal(triagem.length, 0);
-    assert.equal(ambiente.el("cockpit-tickets-triage").hidden, true);
+    assert.equal(ambiente.lojaOs.ler().oculta, true);
+    assert.equal(ambiente.lojaOs.ler().triagem, null, "nunca desenhada: nada a manter na tela");
   } finally { delete global.document; paineisDadosFalso = undefined; }
 });
 
@@ -567,15 +550,10 @@ test("sub-abas da OS: números, aria-label, selecionada e painel único rotulado
   try {
     const { opcoes, filtros } = await abrirOsComTabelaFalsa(ambiente);
     opcoes.aoContarAbas({ abertas: 3, finalizadas: 0 });
-    assert.equal(el("os-abertas-contagem").textContent, "3");
-    assert.equal(el("os-finalizadas-contagem").textContent, "0");
-    assert.equal(el("os-aba-abertas").getAttribute("aria-label"), "Abertas: 3 OS");
-    assert.equal(el("os-aba-finalizadas").getAttribute("aria-label"), "Finalizadas: 0 OS");
-    assert.equal(el("os-aba-abertas").getAttribute("data-zero"), null);
-    assert.equal(el("os-aba-finalizadas").getAttribute("data-zero"), "", "aba vazia fica com o número esmaecido");
+    // Número, aria-label e (pelo n === 0) data-zero vão para a loja; o React os aplica (e2e os-subabas.spec.cjs).
+    assert.deepEqual(ambiente.lojaOs.ler().abas, { abertas: { n: 3, rotulo: "Abertas: 3 OS" }, finalizadas: { n: 0, rotulo: "Finalizadas: 0 OS" } });
     opcoes.aoContarAbas({ abertas: 3, finalizadas: 2 });
-    assert.equal(el("os-aba-finalizadas").getAttribute("data-zero"), null);
-    assert.equal(el("os-aba-finalizadas").getAttribute("aria-label"), "Finalizadas: 2 OS");
+    assert.deepEqual(ambiente.lojaOs.ler().abas.finalizadas, { n: 2, rotulo: "Finalizadas: 2 OS" });
 
     dispara("os-aba-finalizadas", "click");
     assert.equal(el("os-aba-finalizadas").getAttribute("aria-selected"), "true");
@@ -1820,4 +1798,27 @@ test("lembrete: ao fechar, o foco volta ao link equivalente quando a lista se re
     assert.deepEqual(consultas, ["button.lembretes__ref"]);
     assert.deepEqual(focados, ["novo"]);
   } finally { a.limpar(); }
+});
+
+test("loja da triagem: ocultar mantém o último conteúdo, desenho real recria (versao) e o clique marca o grupo", async () => {
+  const ambiente = criarAmbientePaineis({ appExtra: { grupoTriagemChamado: registro => registro.grupo } });
+  const { dispara, lojaOs } = ambiente;
+  try {
+    assert.deepEqual([lojaOs.ler().oculta, lojaOs.ler().triagem, lojaOs.ler().versao, lojaOs.ler().kpis, lojaOs.ler().abas], [null, null, 0, null, null], "nada tocado antes da primeira carga");
+    const { opcoes } = await abrirOsComTabelaFalsa(ambiente);
+    opcoes.aoContarSituacao({ os: 2, chamados: [{ serie: "A", relacao: "conferida", grupo: "atrasados" }] });
+    const desenhada = lojaOs.ler();
+    assert.equal([desenhada.oculta, desenhada.versao].join(), "false,1");
+    assert.deepEqual(desenhada.triagem.botoes.map(b => [b.chave, b.status, b.pressionado, b.valor]), [["ativos", "", false, "1"], ["atrasados", "alerta", false, "1"], ["sem_data", "alerta", false, "0"], ["em_dia", "ok", false, "0"]]);
+    assert.equal(desenhada.triagem.resumo, "1 de 1 séries com chamado aberto no Oracle · 0 sem chamado aberto ", "o espaço final antes do ⓘ é preservado");
+
+    dispara("cockpit-tickets-triage", "click", { target: { closest: () => ({ dataset: { triagem: "atrasados" } }) } });
+    assert.equal(lojaOs.ler().versao, 2, "clicar redesenha (nós novos, como o replaceChildren)");
+    assert.equal(lojaOs.ler().triagem.botoes.find(b => b.chave === "atrasados").pressionado, true);
+
+    opcoes.aoContarSituacao({ os: 0, chamados: [] });
+    assert.equal(lojaOs.ler().oculta, true);
+    assert.equal(lojaOs.ler().versao, 2, "ocultar não conta como desenho");
+    assert.equal(lojaOs.ler().triagem.botoes.length, 4, "os botões antigos ficam, só escondidos");
+  } finally { delete global.document; paineisDadosFalso = undefined; }
 });
