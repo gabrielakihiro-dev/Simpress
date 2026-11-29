@@ -3,26 +3,27 @@ const assert = require("node:assert/strict");
 const { criarIndicadoresHome: createDashboard } = require("../../frontend/src/paineis/indicadores-home/estado.ts");
 const { createDomUtils } = require("../../frontend/src/comum/dom-utils.ts");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
+const { criarLojaIndicadores } = require("../../frontend/src/paineis/indicadores-home/lojas.ts");
 
 function render(info) {
   const make = () => ({
-    hidden: true, dataset: {}, textContent: "", children: [],
-    replaceChildren(...items) { this.children = items; },
+    hidden: true, dataset: {}, textContent: "",
     querySelector() { return null; },
   });
   const elements = {
     "alerta-sem-acesso-60": make(), "alerta-sem-acesso-60-lista": make(),
     "alerta-sem-acesso-60-selo": make(), "alerta-sem-acesso-60-titulo": make(),
   };
+  const loja = criarLojaIndicadores();
   const previous = global.document;
-  global.document = { getElementById: id => elements[id] || null, createElement: () => ({ textContent: "" }) };
+  global.document = { getElementById: id => elements[id] || null };
   try {
     const dom = createDomUtils(global.document);
-    createDashboard({ app: {}, transferUtils, motion: {}, dom }).renderizarAlertaSemAcesso60(info);
+    createDashboard({ app: {}, transferUtils, motion: {}, dom, lojas: loja }).renderizarAlertaSemAcesso60(info);
   } finally {
     global.document = previous;
   }
-  return elements;
+  return { ...elements, loja };
 }
 
 const item = (serie, computador, dias, situacao = "limite") => ({ serie, computador, dias, situacao });
@@ -34,7 +35,7 @@ test("sem acesso 60: lista mostra 5 linhas, 'e mais N' e 'Sem identificação'",
   ];
   const els = render({ estado: "passou_60", limite_aviso_dias: 55, limite_dias: 60, total_limite: 4, total_passou: 3, total_saiu_endpoint: 1, equipamentos });
   assert.equal(els["alerta-sem-acesso-60"].hidden, false);
-  assert.deepEqual(els["alerta-sem-acesso-60-lista"].children.map(li => li.textContent), [
+  assert.deepEqual(els.loja.ler().semAcesso.linhas, [
     "S1 · PC1 — 70 dias", "Sem identificação — 66 dias", "S3 — ~61 dias (saiu para Ausentes no Endpoint)",
     "S4 · PC4 — 58 dias", "S5 · PC5 — 57 dias", "e mais 2",
   ]);

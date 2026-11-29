@@ -552,7 +552,11 @@ class MaintenanceContractTests(unittest.TestCase):
         self.assertIn("panel.setAttribute(\"aria-busy\", \"false\")", panel_script)
         self.assertIn("status.missing_files", script)
         self.assertIn("status.reason", script)
-        self.assertNotIn("innerHTML", script[script.index("function criarIconeProntidao"):script.index("function inicializarProntidao")])
+        self.assertNotIn("innerHTML", script[script.index("function detalheProntidao"):script.index("function inicializarProntidao")])
+        # Os li da Prontidão são React (listas.tsx): texto só como nó de texto.
+        listas = (PROJECT_ROOT / "frontend/src/paineis/indicadores-home/listas.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", listas)
+        self.assertNotIn("dangerouslySetInnerHTML", listas)
         self.assertNotIn("innerHTML", panel_script)
 
     def test_non_xlsx_upload_is_rejected_before_workbook_processing(self):

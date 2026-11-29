@@ -58,6 +58,7 @@ Desenho: canvas "Novo layout" v51 (https://claude.ai/artifact/2txBkhk2PDgyh1cr35
 - `#input-serial`, `#autocomplete-box`, `#autocomplete-list`
 - `#btn-notificacoes`, `#badge-notificacoes`, `#notification-center-panel`
 - `#readiness-panel`, `#readiness-title`, `#readiness-summary`
+  - Desde o Bloco 4c (29/11/2026, fatia C1) os `li` de `#readiness-details-content` (itens e aviso de erro) e das listas `#alerta-hostnames-atualizados-lista`, `#alerta-sem-acesso-60-lista` e `#alerta-backups-regionais-lista` são React por portal (`frontend/src/paineis/indicadores-home/listas.tsx`, loja `lojas.ts`); o `details`, o `aria-busy`/`data-state`, os resumos, a barra de progresso e os cartões seguem em `estado.ts`, com os mesmos ids, textos e atributos.
 - `#stat-base-dot`, `#stat-equipamentos`, `#stat-unidades`
 - `#automacao-estado`, `#automacao-estado-titulo`
 - `#btn-historico-apelidos`, `#modal-historico-apelidos`, `#btn-relatorio-mensal`, `#modal-relatorio-mensal`, `#relatorio-mensal-mes`, `#btn-exportar-relatorio-mensal`, `#status-relatorio-mensal`
