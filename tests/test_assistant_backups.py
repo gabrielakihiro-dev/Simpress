@@ -199,7 +199,7 @@ class ListarBackupsRegionaisTests(unittest.TestCase):
         # Confirmação nova (sem prazo) em Cascavel e outra pendente de decisão (apelido manual + usuário novo) em Maringá.
         self.equipamentos = [*self.equipamentos, notebook("NB9", "Maringá")]
         ref = "sha256:" + hashlib.sha256(b"fulano").hexdigest()
-        self.endpoint = endpoint(("NB1", "PRNOTE-C01", AGORA - timedelta(days=1), "fulano"), ("NB9", "PRNOTE-M09", AGORA - timedelta(days=1), "ciclano"))
+        self.endpoint = endpoint(("NB1", "PRNOTE-C01", AGORA - timedelta(days=30), "fulano"), ("NB9", "PRNOTE-M09", AGORA - timedelta(days=30), "ciclano"))
         self.backups = dataclasses.replace(self.backups, series_apelido_manual=lambda: ["NB9"])
         agora = AGORA.isoformat()
         self.state.parent.mkdir(parents=True)
@@ -216,6 +216,23 @@ class ListarBackupsRegionaisTests(unittest.TestCase):
         self.assertEqual(self.regional(resultado, "Cascavel")["contados"], 1)
         maringa = self.regional(resultado, "Maringá")
         self.assertEqual([(b["serie"], b["decisao_pendente"]) for b in maringa["backups"]], [("NB9", True)])
+
+    def test_pendencia_usuario_endpoint_so_cidade_e_filtra(self) -> None:
+        # Confirmação nova de Cascavel cai por usuário recente no Endpoint; o Assistente recebe só a cidade.
+        ref = "sha256:" + hashlib.sha256(b"fulano").hexdigest()
+        self.endpoint = endpoint(("NB1", "PRNOTE-C01", AGORA - timedelta(days=1), "ciclano"))
+        self.state.parent.mkdir(parents=True)
+        self.state.write_text(json.dumps({"esquema": 1, "confirmacoes": [
+            {"serie": "NB1", "cidade": "Cascavel", "confirmado_em": AGORA.isoformat(), "tipo": "backup", "usuario_ref": ref},
+        ]}), encoding="utf-8")
+        resultado = self.executar()
+        self.assertEqual(resultado["pendencias"]["usuario_endpoint"], ["Cascavel"])
+        saida = json.dumps(resultado, ensure_ascii=False)
+        for proibido in ("usuario_ref", "sha256:", "fulano", "ciclano", "PRNOTE-C01"):
+            self.assertNotIn(proibido, saida)
+        self.assertEqual(self.regional(resultado, "Cascavel")["excluidos"]["por_motivo"], {"usuario_vigente": 1})
+        self.assertNotIn("NB1", json.dumps(resultado["pendencias"]))
+        self.assertEqual(self.executar(cidade="Londrina")["pendencias"]["usuario_endpoint"], [])
 
     def test_cenario_cidade_a_cidade(self) -> None:
         resultado = self.executar()
@@ -238,7 +255,7 @@ class ListarBackupsRegionaisTests(unittest.TestCase):
             [{"cidade": "Curitiba", "candidatos": [{"serie": "NB8", "motivo": "ausente_no_endpoint", "dias_sem_verificacao": None}],
               "candidatos_omitidos": 0}],
         )
-        self.assertEqual(resultado["pendencias"], {"sem_backup": ["Pato Branco", "Maringá", "Ponta Grossa"], "conferir": ["Cascavel"]})
+        self.assertEqual(resultado["pendencias"], {"sem_backup": ["Pato Branco", "Maringá", "Ponta Grossa"], "conferir": ["Cascavel"], "usuario_endpoint": []})
 
     def test_sem_nome_de_pessoa_em_nenhum_caminho(self) -> None:
         bruto = json.dumps(self.client.get("/api/painel").json(), ensure_ascii=False)
@@ -298,7 +315,7 @@ class ListarBackupsRegionaisTests(unittest.TestCase):
     def test_filtro_de_cidade_sem_acento_e_sem_caixa(self) -> None:
         resultado = self.executar(cidade="maringa")
         self.assertEqual([g["cidade"] for g in resultado["prioritarias"]], ["Maringá"])
-        self.assertEqual(resultado["pendencias"], {"sem_backup": ["Maringá"], "conferir": []})
+        self.assertEqual(resultado["pendencias"], {"sem_backup": ["Maringá"], "conferir": [], "usuario_endpoint": []})
         fora = self.executar(cidade="Curitiba")
         self.assertEqual(fora["prioritarias"], [])
         self.assertIn("não quer dizer que não há notebook de backup", fora["mensagem"])
@@ -335,7 +352,7 @@ class ListarBackupsRegionaisTests(unittest.TestCase):
         resultado = self.executar()
         self.assertEqual(resultado["fontes"]["endpoint"], "indisponivel")
         self.assertEqual({g["status"] for g in resultado["prioritarias"]}, {"dados_insuficientes"})
-        self.assertEqual(resultado["pendencias"], {"sem_backup": [], "conferir": []})
+        self.assertEqual(resultado["pendencias"], {"sem_backup": [], "conferir": [], "usuario_endpoint": []})
         self.assertIn("Endpoint indisponível: uso recente não conferido.", resultado["limitacoes"])
 
     def test_erro_sem_numeros(self) -> None:

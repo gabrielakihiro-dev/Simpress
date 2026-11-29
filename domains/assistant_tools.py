@@ -663,7 +663,7 @@ QUERY_TOOLS: List[Tool] = [
         "Backups regionais (Resumo F3, sub-aba Backups), somente leitura: se cada regional prioritária (Cascavel, Londrina, Pato Branco, Maringá, "
         "Ponta Grossa) tem o mínimo de 1 notebook de backup. Retorna, por cidade, status (ok, conferir, sem_backup, dados_insuficientes), contados, "
         "excedente, backups, candidatos e contagens de conferência e excluídos, além de sobras, candidatos de outras cidades "
-        "(`outras_candidatos`, cidades sem mínimo), pendências, fontes e limitações. "
+        "(`outras_candidatos`, cidades sem mínimo), pendências (`sem_backup`, `conferir` e `usuario_endpoint`: cidades cujo backup confirmado caiu porque o Endpoint achou usuário), fontes e limitações. "
         "Não confirma nem desfaz backup (isso é na tela) e não altera nada.",
         lambda c, a: c.listar_backups_regionais(a.get("cidade")),
         {"cidade": {"type": "string", "description": "Cidade (ex.: 'Cascavel'; opcional, sem filtro traz as cinco regionais)."}},
