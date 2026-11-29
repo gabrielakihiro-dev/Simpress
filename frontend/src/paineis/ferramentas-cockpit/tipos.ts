@@ -1,4 +1,5 @@
 import type { ApiFetchOptions } from "../../api";
+import type { LojaApelidos } from "./apelidos-loja";
 import type { LojaOs } from "./os-loja";
 import type { LojaPlanilhas } from "./planilhas-loja";
 
@@ -30,4 +31,6 @@ export interface ContextoFerramentasCockpit {
   lojaPlanilhas?: LojaPlanilhas;
   /** Loja de KPIs, triagem e abas da F6 (OS); o montar cria a que o React lê. */
   lojaOs?: LojaOs;
+  /** Loja de KPIs e lista da F7 (Apelidos); o montar cria a que o React lê. */
+  lojaApelidos?: LojaApelidos;
 }

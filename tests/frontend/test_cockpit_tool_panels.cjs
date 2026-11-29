@@ -1822,3 +1822,56 @@ test("loja da triagem: ocultar mantém o último conteúdo, desenho real recria 
     assert.equal(lojaOs.ler().triagem.botoes.length, 4, "os botões antigos ficam, só escondidos");
   } finally { delete global.document; paineisDadosFalso = undefined; }
 });
+
+test("loja dos apelidos: KPIs, vazio, filtro sem achado, grupos, carregar mais, versao e erro do GET", async () => {
+  const evento = (i, extra = {}) => ({ id: `e${i}`, tipo: "apelido", serial: `S${i}`, horario: new Date(2026, 10, 11, 9, 30).toISOString(), valor_anterior: "a", valor_novo: "b", ...extra });
+  let eventos = [];
+  let falha = null;
+  const apiFetch = async url => { if (falha) throw falha; return url.includes("historico-alteracoes") ? { eventos } : {}; };
+  const lojaApelidos = require("../../frontend/src/paineis/ferramentas-cockpit/apelidos-loja.ts").criarLojaApelidos();
+  const abrir = async (tipo = "todos") => {
+    const ambiente = criarAmbientePaineis({ apiFetch, appExtra: { ultimoRegistroPorCampo: () => new Map(), acoesEventoHistorico: evento => ({ desfazer: evento.tipo === "aviso_endpoint", excluir: false }) }, contextExtra: { lojaApelidos } });
+    // O DOM permissivo devolveria funções (verdadeiras): fixa os filtros como o partial os entrega.
+    ambiente.el("cockpit-alias-search").value = "";
+    ambiente.el("cockpit-alias-type").value = tipo;
+    ambiente.el("cockpit-alias-actions-only").checked = false;
+    await ambiente.api.abrirPainelCockpit("apelidos");
+    return ambiente;
+  };
+  try {
+    assert.deepEqual([lojaApelidos.ler().kpis, lojaApelidos.ler().lista, lojaApelidos.ler().versao], [null, null, 0]);
+    await abrir();
+    assert.deepEqual(lojaApelidos.ler().lista, { tipo: "vazio", texto: "O histórico não contém alterações." });
+    assert.equal(lojaApelidos.ler().versao, 2, "carregando + vazio");
+    assert.equal(lojaApelidos.ler().kpis.length, 2);
+
+    eventos = Array.from({ length: 51 }, (_, i) => evento(i));
+    await abrir();
+    const lista = lojaApelidos.ler().lista;
+    assert.equal(lista.tipo, "grupos");
+    assert.equal(typeof lista.aoCarregarMais, "function", "mais de 50: tem Carregar mais");
+    assert.equal(lista.grupos[0].total, 51);
+    assert.equal(lista.grupos[0].linhas.length, 50);
+    assert.deepEqual(lista.grupos[0].linhas.map(l => l.pressionado).slice(0, 2), [true, false]);
+    assert.deepEqual(lista.grupos[0].linhas[0].mudanca, { antes: "a", depois: "b" });
+    const antes = lojaApelidos.ler().versao;
+    lista.grupos[0].linhas[1].aoClicar();
+    assert.equal(lojaApelidos.ler().versao, antes + 1, "clicar redesenha");
+    assert.equal(lojaApelidos.ler().lista.grupos[0].linhas[1].pressionado, true);
+
+    eventos = [evento(1), evento(2, { tipo: "aviso_endpoint", motivo: "m" })];
+    await abrir();
+    const poucos = lojaApelidos.ler().lista;
+    assert.equal(poucos.aoCarregarMais, null, "até 50: sem Carregar mais");
+    assert.equal(poucos.grupos[0].complemento, "alterações");
+    assert.equal(poucos.grupos[0].linhas.find(l => l.tipo === "aviso_endpoint").mudanca.aviso, "m · a");
+
+    await abrir("usuario");
+    assert.deepEqual(lojaApelidos.ler().lista, { tipo: "vazio", texto: "Nenhuma alteração corresponde aos filtros." });
+    assert.equal(poucos.grupos[0].linhas.find(l => l.tipo === "aviso_endpoint").acao, true);
+
+    falha = new Error("GET caiu");
+    await abrir();
+    assert.deepEqual(lojaApelidos.ler().lista, { tipo: "erro", texto: "GET caiu" });
+  } finally { delete global.document; paineisDadosFalso = undefined; }
+});

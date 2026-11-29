@@ -2,6 +2,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { apiFetch } from "../../api";
 import { criarFerramentasCockpit } from "./estado";
+import { PainelApelidos, type AlvosApelidos } from "./apelidos";
+import { criarLojaApelidos } from "./apelidos-loja";
 import { PainelOsResumo, type AlvosOs } from "./os-resumo";
 import { criarLojaOs } from "./os-loja";
 import { PainelPlanilhas, type AlvosPlanilhas } from "./planilhas";
@@ -23,6 +25,10 @@ const OS_ABAS = ["abertas", "finalizadas"];
 export function montar(container: HTMLElement) {
   const loja = criarLojaPlanilhas();
   const lojaOs = criarLojaOs();
+  const lojaApelidos = criarLojaApelidos();
+  // Síncrono: loadMoreAliases conta as linhas e foca a nova logo depois de gravar.
+  const gravarApelidos = lojaApelidos.atualizar;
+  lojaApelidos.atualizar = parte => flushSync(() => gravarApelidos(parte));
   // Síncrono: selectTicketTriage foca o botão novo da triagem logo depois de gravar (nunca grave de dentro de render ou efeito).
   const gravarOs = lojaOs.atualizar;
   lojaOs.atualizar = parte => flushSync(() => gravarOs(parte));
@@ -34,6 +40,7 @@ export function montar(container: HTMLElement) {
     historyFormat: window.SimpressHistoryFormat,
     lojaPlanilhas: loja,
     lojaOs,
+    lojaApelidos,
   });
   // Falha na Planilhas não derruba as outras ferramentas: as ações voltam sempre.
   try {
@@ -67,6 +74,20 @@ export function montar(container: HTMLElement) {
     flushSync(() => { createRoot(document.createElement("div")).render(<PainelOsResumo alvos={alvosOs} loja={lojaOs} />); });
   } catch (erro) {
     console.error("Ferramentas do Cockpit: KPIs, triagem e abas da OS não foram montados.", erro);
+  }
+  // KPIs e lista da F7 (apelidos.tsx): terceiro root, para uma falha aqui não derrubar Planilhas, OS nem as ações.
+  try {
+    const achar = (id: string) => {
+      const alvo = document.getElementById(id);
+      if (!alvo) throw new Error(`Falta #${id} no HTML.`);
+      return alvo;
+    };
+    const alvosApelidos: AlvosApelidos = { kpis: achar("cockpit-alias-kpis"), lista: achar("cockpit-alias-list") };
+    alvosApelidos.kpis.replaceChildren();
+    alvosApelidos.lista.replaceChildren();
+    flushSync(() => { createRoot(document.createElement("div")).render(<PainelApelidos alvos={alvosApelidos} loja={lojaApelidos} />); });
+  } catch (erro) {
+    console.error("Ferramentas do Cockpit: KPIs e lista de apelidos não foram montados.", erro);
   }
   return acoes;
 }

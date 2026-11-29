@@ -1,13 +1,15 @@
 import { chamadoDaOs, osDoChamado } from "../paineis-dados/chamados-os.ts";
 import { paineisDados } from "../paineis-dados/paineis.ts";
-import { blocoCarregarMais, cabecalhoBloco, campoHistorico, gradeCampos, seloContagem } from "../historico-apelidos/elementos-historico.ts";
+import { cabecalhoBloco, campoHistorico, gradeCampos, seloContagem } from "../historico-apelidos/elementos-historico.ts";
 import { chaveFiltroHistorico, fatiaHistorico, TAMANHO_PAGINA_HISTORICO } from "../historico-apelidos/paginacao-historico.ts";
 import { montarMovimento } from "../relatorio-mensal/grafico-semanal.ts";
 import { avisoTendencias, montarCabecalhoTendencias, montarCorpoTendencias } from "../relatorio-mensal/tendencias.ts";
 import { anunciarComparacoes, rotuloOpcaoComparacao, rotuloStatusComparacao } from "../resultado-comparacao/rotulos-comparacao.ts";
 import { capitalizar, mesPorExtenso, nomeDoMes } from "../relatorio-mensal/mes-extenso.ts";
+import { criarLojaApelidos } from "./apelidos-loja.ts";
 import { criarLojaOs } from "./os-loja.ts";
 import { criarLojaPlanilhas } from "./planilhas-loja.ts";
+import type { LinhaApelido, ListaApelidos } from "./apelidos-loja.ts";
 import type { ContextoFerramentasCockpit, ElementoCockpit, Funcao, Qualquer, Registro } from "./tipos";
 
 // Ferramentas do Cockpit (OS, Resumo, Histórico de apelidos, Relatório mensal, Planilhas e janela Chamado × OS):
@@ -42,6 +44,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   const loja = context.lojaPlanilhas ?? criarLojaPlanilhas();
   // KPIs, triagem e números das sub-abas da F6: estado.ts calcula e grava aqui; os-resumo.tsx desenha por portal.
   const lojaOs = context.lojaOs ?? criarLojaOs();
+  // KPIs e lista por dia da F7: estado.ts calcula e grava aqui; apelidos.tsx desenha por portal.
+  const lojaApelidos = context.lojaApelidos ?? criarLojaApelidos();
   let returnTarget: ElementoCockpit | null = null;
   let ticketData: Registro | null = null;
   let ticketTriage = "";
@@ -972,39 +976,26 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
   }
 
-  function aliasRow(event: Qualquer, selected: Qualquer) {
-    const button = element("button", "ck-alias-linha");
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(event === selected));
-    const top = element("span", "ck-alias-linha__topo");
-    const serial = event.serial || "Série indisponível";
-    top.append(aliasChip(event), Object.assign(element("strong", "ck-alias-linha__serie", serial), { title: serial }), element("span", "ck-alias-linha__hora", aliasTime(event.horario)));
-    button.append(top, aliasChange(event, "ck-alias-linha__mudanca"));
-    // Novo layout: origem e autor saem da linha (continuam no detalhe e na linha do tempo); o selo entra direto na grade da linha.
+  function aliasRow(event: Qualquer, selected: Qualquer): LinhaApelido {
     const allowed = aliasActions(event);
-    if (allowed.desfazer || allowed.excluir) button.append(element("span", "ck-alias-selo", "Ação disponível"));
-    button.addEventListener("click", () => { selectedAliasId = String(event.id || ""); renderAliases(); });
-    const item = element("li", "ck-ferr-item");
-    item.append(button);
-    return item;
+    return {
+      tipo: event.tipo || "apelido", rotuloTipo: aliasTypeLabel(event.tipo), serie: String(event.serial || "Série indisponível"), hora: aliasTime(event.horario),
+      mudanca: event.tipo === "aviso_endpoint"
+        ? { aviso: `${aliasWarningReason(event)} · ${aliasWarningValue(event)}` }
+        : { antes: aliasValue(event, true) || "(vazio)", depois: aliasValue(event) || "(vazio)" },
+      pressionado: event === selected, acao: Boolean(allowed.desfazer || allowed.excluir),
+      aoClicar: () => { selectedAliasId = String(event.id || ""); renderAliases(); },
+    };
   }
 
-  // `total`: alterações do dia no filtro atual, mesmo quando "Carregar mais" ainda não mostrou todas.
-  function aliasGroup(label: Qualquer, events: Qualquer, selected: Qualquer, total = events.length) {
-    const group = element("section", "ck-alias-grupo");
-    const heading = element("h3", "ck-alias-grupo__cab");
-    heading.append(element("span", "", label), seloContagem(total, plural(total, "alteração", "alterações")));
-    const list = element("ul", "ck-alias-grupo__lista");
-    list.append(...events.map((event: Qualquer) => aliasRow(event, selected)));
-    group.append(heading, list);
-    return group;
+  // Toda escrita da lista conta uma versão: os nós são recriados, como o replaceChildren fazia.
+  function escreverListaAliases(lista: ListaApelidos) {
+    lojaApelidos.atualizar({ lista, versao: lojaApelidos.ler().versao + 1 });
   }
 
   function renderAliases() {
     const metrics = aliasMetrics(aliasEvents);
-    renderKpis(byId("cockpit-alias-kpis"), [
-      ["Alterações neste mês", metrics.changesThisMonth], ["Equipamentos afetados", metrics.equipmentAffected],
-    ]);
+    lojaApelidos.atualizar({ kpis: [["Alterações neste mês", displayCount(metrics.changesThisMonth)], ["Equipamentos afetados", displayCount(metrics.equipmentAffected)]] });
     globalThis.SimpressBento?.cancelar?.(byId("cockpit-alias-count-all"));
     globalThis.SimpressBento?.cancelar?.(byId("cockpit-alias-count-7days"));
     byId("cockpit-alias-count-all").textContent = displayCount(aliasEvents.length);
@@ -1020,9 +1011,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
     syncAliasTabs();
     const filtered = sortAliasesByDate(filteredAliases());
-    const target = byId("cockpit-alias-list");
     if (!filtered.length) {
-      renderEmpty(target, aliasEvents.length ? "Nenhuma alteração corresponde aos filtros." : "O histórico não contém alterações.");
+      escreverListaAliases({ tipo: "vazio", texto: aliasEvents.length ? "Nenhuma alteração corresponde aos filtros." : "O histórico não contém alterações." });
       renderAliasDetail(null);
       return;
     }
@@ -1042,10 +1032,15 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       group.total += 1;
       if (index < visiveis.length) group.events.push(event);
     });
-    target.replaceChildren(
-      ...[...groups.values()].filter(group => group.events.length).map(group => aliasGroup(group.label, group.events, selected, group.total)),
-      ...(restantes ? [blocoCarregarMais(loadMoreAliases)] : []),
-    );
+    escreverListaAliases({
+      tipo: "grupos",
+      // `total`: alterações do dia no filtro atual, mesmo quando "Carregar mais" ainda não mostrou todas.
+      grupos: [...groups.values()].filter(group => group.events.length).map(group => ({
+        rotulo: group.label, total: group.total, complemento: plural(group.total, "alteração", "alterações"),
+        linhas: group.events.map((event: Qualquer) => aliasRow(event, selected)),
+      })),
+      aoCarregarMais: restantes ? loadMoreAliases : null,
+    });
     renderAliasDetail(selected);
   }
 
@@ -1093,7 +1088,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     const request = ++aliasRequest;
     const target = byId("cockpit-alias-list");
     target.setAttribute("aria-busy", "true");
-    renderEmpty(target, "Carregando histórico local…");
+    escreverListaAliases({ tipo: "vazio", texto: "Carregando histórico local…" });
     try {
       const data = await apiFetch("/api/historico-alteracoes", { errorMessage: "Não foi possível carregar o histórico de alterações." });
       if (request !== aliasRequest || activeTool !== "apelidos") return;
@@ -1103,7 +1098,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       if (!aliasEvents.some(event => String(event.id || "") === selectedAliasId)) selectedAliasId = "";
       renderAliases();
     } catch (error: Qualquer) {
-      if (request === aliasRequest && activeTool === "apelidos") renderError(target, error, "Falha ao carregar o histórico.");
+      if (request === aliasRequest && activeTool === "apelidos") escreverListaAliases({ tipo: "erro", texto: error?.message || "Falha ao carregar o histórico." });
     }
     finally { target.removeAttribute("aria-busy"); }
   }
