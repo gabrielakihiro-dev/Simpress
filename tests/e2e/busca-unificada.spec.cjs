@@ -169,3 +169,83 @@ test("série fora do cadastro com OS mostra o grupo OS e o botão de cadastro", 
   await expect(page.locator("#autocomplete-empty-state").getByRole("button", { name: /Cadastrar "FORA0001"/ })).toBeVisible();
   await expect(page.locator("#autocomplete-empty-state")).not.toContainText("Nenhum equipamento localizado");
 });
+
+// Opções e estado vazio são React (paineis/pesquisa-equipamento/autocomplete.tsx). Estas asserções vieram de
+// tests/frontend/test_renderers_xss.cjs e test_equipment_search_suggestion.cjs (fábricas criarLinha* removidas).
+const carga = campo => `"><img src=x onerror=alert(1)>&#${campo}`;
+const SEM_HTML = page => page.locator("#autocomplete-box img, #autocomplete-box script");
+
+test("opções de equipamento, chamado e OS mostram cada campo como texto, com e sem destaque", async ({ page }) => {
+  const equipamento = { serial: carga("serial"), modelo: carga("modelo"), usuarios_logados: carga("usuario"), usuarios_logados_origem: "manual", retirada_cidade: carga("cidade") };
+  const chamado = { numero: carga("numero"), aba: carga("aba"), campo: "solicitante" };
+  const os = { fonte: "oracle", os: carga("os"), serie: carga("serie"), status: carga("status"), utic: carga("utic"), campo: "chamado_vinculado" };
+  const extras = { chamados: [chamado, { numero: "UTIC-1", aba: "finalizados", campo: "numero" }, { numero: "UTIC-2", aba: "novos", campo: carga("campo") }], os: [os, { ...os, fonte: "simpress", os: "7285", campo: "os_vinculada" }] };
+  await preparar(page, { equipamentos: [equipamento, { serial: "BRJ2" }, { serial: "BRJ3" }], chamadosOs: extras });
+  const entrada = page.locator("#input-serial");
+  const opcao = indice => page.locator(`#autocomplete-option-${indice}`);
+  // "zzz9" não casa com nada: a linha sai sem destaque (o "" do teste antigo); as outras partem o texto em volta do trecho.
+  for (const consulta of ["zzz9", "img", "<img", "#serial", '">']) {
+    await entrada.fill(consulta);
+    await expect(page.locator("#autocomplete-list [role=option]")).toHaveCount(8);
+    await expect(SEM_HTML(page)).toHaveCount(0);
+    await expect(opcao(0).locator(".ck-ac__serie")).toHaveText(carga("serial"));
+    await expect(opcao(0).locator(".ck-ac__local")).toHaveText(carga("cidade"));
+    await expect(opcao(0).locator(".ck-ac__modelo")).toHaveText(`${carga("modelo")} · ${carga("usuario")} (M)`);
+    await expect(opcao(0).locator(".ck-ac__modelo")).toHaveAttribute("title", `${carga("modelo")} · ${carga("usuario")} (M)`);
+    await expect(opcao(3).locator(".ck-ac__serie")).toHaveText(carga("numero"));
+    await expect(opcao(3).locator(".ck-ac__local")).toHaveText(carga("aba"));
+    await expect(opcao(3).locator(".ck-ac__campo")).toHaveText("encontrado em: solicitante");
+    await expect(opcao(3)).toHaveAttribute("aria-label", [carga("numero"), carga("aba"), "Chamado Sebrae", "encontrado em: solicitante"].join(", "));
+    await expect(opcao(4).locator(".ck-ac__local")).toHaveText("Finalizados");
+    await expect(opcao(4).locator(".ck-ac__campo")).toHaveCount(0);
+    await expect(opcao(5).locator(".ck-ac__campo")).toHaveCount(0);
+    await expect(opcao(6).locator(".ck-ac__serie")).toHaveText(carga("os"));
+    await expect(opcao(6).locator(".ck-ac__modelo")).toHaveText([carga("serie"), carga("status"), carga("utic")].join(" · "));
+    await expect(opcao(6).locator(".ck-ac__campo")).toHaveText("encontrado em: chamado vinculado");
+    await expect(opcao(7).locator(".ck-ac__local")).toHaveText("Simpress");
+    await expect(opcao(7).locator(".ck-ac__campo")).toHaveText("encontrado em: OS vinculada");
+  }
+  await expect(opcao(0).locator(".ck-ac__prefixo")).toHaveText(['">']);
+});
+
+test("estado vazio: a consulta e a sugestão aparecem como texto e o botão da sugestão busca de novo", async ({ page }) => {
+  const consultas = [];
+  await preparar(page);
+  await page.route("**/api/buscar-expandida*", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("listar_todos") === "true") return route.fallback();
+    consultas.push(url.searchParams.get("q"));
+    return route.fulfill({ json: { items: [], total: 0, has_more: false, sugestao: url.searchParams.get("q") === "bpin<x>" ? carga("sugestao") : "" } });
+  });
+  const entrada = page.locator("#input-serial");
+  await entrada.fill("bpin<x>");
+  const vazio = page.locator("#autocomplete-empty-state");
+  const botao = vazio.locator(".ck-ac__vazio-sugestao-botao");
+  await expect(botao).toHaveText(carga("sugestao"));
+  await expect(botao).toHaveAttribute("data-on-click", "aplicarSugestaoBusca");
+  await expect(botao).toHaveAttribute("data-sugestao", carga("sugestao"));
+  await expect(vazio.locator(".ck-ac__vazio-termo")).toHaveText('"bpin<x>"');
+  await expect(vazio.getByRole("button", { name: 'Cadastrar "bpin<x>" como Novo Equipamento' })).toBeVisible();
+  await expect(SEM_HTML(page)).toHaveCount(0);
+  await botao.click();
+  await expect(entrada).toHaveValue(carga("sugestao"));
+  await expect(entrada).toBeFocused();
+  await expect.poll(() => consultas.at(-1)).toBe(carga("sugestao"));
+  await expect(vazio.locator(".ck-ac__vazio-sugestao")).toHaveCount(0);
+  await expect(SEM_HTML(page)).toHaveCount(0);
+});
+
+test("nova busca recria as opções sem o destaque da anterior", async ({ page }) => {
+  await preparar(page, { equipamentos: [EQUIPAMENTO, { ...EQUIPAMENTO, serial: "BRJ0002" }] });
+  const entrada = page.locator("#input-serial");
+  await entrada.fill("BRJ");
+  await expect(page.locator("#autocomplete-list [role=option]")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#autocomplete-option-0")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#autocomplete-option-0")).toHaveClass(/\bactive\b/);
+  await entrada.fill("BRJ0");
+  await expect(entrada).not.toHaveAttribute("aria-activedescendant");
+  await expect(page.locator("#autocomplete-list [aria-selected=true], #autocomplete-list .active")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(entrada).toHaveAttribute("aria-activedescendant", "autocomplete-option-0");
+});

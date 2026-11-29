@@ -182,47 +182,14 @@ test("equipment search rows escape every field, with and without highlighting", 
     invall_alias_status: "pendente", invall_alias_detail: carga("alias_detalhe"), retirada_cidade: carga("cidade"),
   };
   const campos = ["serial", "tipo", "modelo", "apelido", "usuario", "nome_pessoa", "candidato_a", "alias_detalhe", "cidade"];
-  // The autocomplete dropdown shows a compact row (serial, modelo, usuário, cidade); the full search keeps every field.
-  const camposAutocomplete = ["serial", "modelo", "usuario", "cidade"];
   // A query inside the payload makes highlightMatch split the text around the match.
+  // The autocomplete rows are React now: their escape is checked in tests/e2e/busca-unificada.spec.cjs.
   for (const query of ["", "img", "<img", "#serial", '">']) {
-    for (const [nome, linha, camposDaLinha] of [
-      ["autocomplete", renderers.criarLinhaAutocomplete(item, 0, query, {}), camposAutocomplete],
-      ["busca completa", renderers.criarLinhaPesquisaCompleta(item, 0, query, () => {}), campos],
-    ]) {
-      const contexto = `conteudoLinhaResultado (${nome}, consulta ${JSON.stringify(query)})`;
-      afirmarSemHtmlVivo(linha.innerHTML, contexto);
-      if (!query) afirmarCamposEscapados(linha.innerHTML, camposDaLinha, contexto);
-    }
+    const linha = renderers.criarLinhaPesquisaCompleta(item, 0, query, () => {});
+    const contexto = `conteudoLinhaResultado (busca completa, consulta ${JSON.stringify(query)})`;
+    afirmarSemHtmlVivo(linha.innerHTML, contexto);
+    if (!query) afirmarCamposEscapados(linha.innerHTML, campos, contexto);
   }
-});
-
-test("chamado and OS autocomplete rows escape every field and keep the option id", () => {
-  const renderers = createEquipmentSearchRenderers({ dom, loggedUserMarkers });
-  const chamado = { numero: carga("numero"), aba: carga("aba"), campo: "solicitante" };
-  const os = { fonte: "oracle", os: carga("os"), serie: carga("serie"), status: carga("status"), utic: carga("utic"), campo: "chamado_vinculado" };
-  const linhaRotulo = campo => renderers.criarLinhaChamado({ numero: "UTIC-1", aba: "novos", campo }, 0, "", {}).innerHTML;
-  for (const query of ["", "img", "#numero", '">']) {
-    const linhaChamado = renderers.criarLinhaChamado(chamado, 3, query, {});
-    const linhaOs = renderers.criarLinhaOs(os, 4, query, {});
-    assert.equal(linhaChamado.id, "autocomplete-option-3");
-    assert.equal(linhaOs.id, "autocomplete-option-4");
-    afirmarSemHtmlVivo(linhaChamado.innerHTML, `chamado (consulta ${JSON.stringify(query)})`);
-    afirmarSemHtmlVivo(linhaOs.innerHTML, `OS (consulta ${JSON.stringify(query)})`);
-    if (!query) {
-      afirmarCamposEscapados(linhaChamado.innerHTML, ["numero", "aba"], "chamado");
-      assert.match(linhaChamado.innerHTML, />encontrado em: solicitante</);
-      assert.match(linhaOs.innerHTML, />encontrado em: chamado vinculado</);
-      afirmarCamposEscapados(linhaOs.innerHTML, ["os", "serie", "status", "utic"], "OS");
-    }
-  }
-  assert.match(renderers.criarLinhaChamado({ numero: "UTIC-1", aba: "finalizados", campo: "numero" }, 0, "", {}).innerHTML, />Finalizados</);
-  // Rótulo "encontrado em": texto aprovado só para campos que não são o próprio número; escape do rótulo vem do mapa fixo.
-  assert.match(linhaRotulo("titulo"), />encontrado em: título</);
-  assert.match(linhaRotulo("os_vinculada"), />encontrado em: OS vinculada</);
-  assert.doesNotMatch(linhaRotulo("numero"), /ck-ac__campo/);
-  assert.doesNotMatch(linhaRotulo(carga("campo")), /ck-ac__campo|<img/i);
-  assert.match(renderers.criarLinhaOs({ ...os, fonte: "simpress", os: "7285", serie: "S", status: "x", utic: null }, 0, "", {}).innerHTML, />Simpress</);
 });
 
 test("ticket rules escape the stage labels, dates and lists they render", () => {
