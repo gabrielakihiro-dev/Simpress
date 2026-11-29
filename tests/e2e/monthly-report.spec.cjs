@@ -373,6 +373,9 @@ test("a failed or missing month count keeps the current situation and the rest o
   await expect(page.locator('[data-rel-secao="os"] tbody tr')).toHaveCount(2);
   await expect(page.locator("#cockpit-monthly-preview")).toContainText("Chamados (F5), situação atual");
   await expect(page.locator("#cockpit-monthly-preview")).not.toContainText("com data em");
+  // Sem a contagem do mês, o número da sub-aba Chamados some (o da OS continua).
+  await expect(page.locator("#rel-sebrae-contagem")).toBeHidden();
+  await expect(page.locator("#rel-os-contagem")).toHaveText("2");
 
   sebrae = null;
   await page.locator("#cockpit-monthly-month").fill("2026-09");
@@ -380,6 +383,7 @@ test("a failed or missing month count keeps the current situation and the rest o
   await expect(block.locator(".ck-lista__vazio")).toHaveText("Nenhum Dashboard importado. A importação e a busca ficam na aba Automação (F4).");
   await expect(block.locator(".ck-nota--erro")).toHaveCount(0);
   await expect(page.locator("#cockpit-monthly-preview")).not.toContainText("com data em");
+  await expect(page.locator("#rel-sebrae-contagem")).toBeHidden();
 });
 
 // Estado completo das quatro abas numa só leitura da página: aria-selected, tabindex rotativo (só a ativa entra na ordem do Tab) e um único painel visível.

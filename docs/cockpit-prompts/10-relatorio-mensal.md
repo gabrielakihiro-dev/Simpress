@@ -4,6 +4,8 @@ Cole este prompt no agente de código com o repositório Simpress aberto.
 
 Migração React BF4 (17/11/2026): a ponte `cockpit-tool-panels.js` e o painel React `ferramentas-cockpit` (ferramentas do Cockpit) estão descritos no primeiro parágrafo de `14-cockpit-v2.md`.
 
+Migração React Bloco 4c, fatia A3 (29/11/2026): as pílulas dos meses (`#cockpit-monthly-periods`), o selo do período (`#cockpit-monthly-period`) e as contagens das abas (`#rel-os-contagem`, `#rel-sebrae-contagem`) são desenhados pelo React por portal (`frontend/src/paineis/ferramentas-cockpit/relatorio-topo.tsx`, loja `relatorio-loja.ts`); `estado.ts` só grava na loja. Visual, textos, foco e requisições iguais aos de antes. Continuam imperativos `#cockpit-monthly-status`, a prévia e o corpo do relatório. Se a montagem do React falhar, esses três blocos somem com aviso só no console.
+
 ## Objetivo
 
 Adaptar `Relatório mensal` para o painel da captura e acessá-lo pelo menu Ferramentas dos nove pontos como `F8`. O painel reúne indicadores do mês, gráficos/tabelas de dados disponíveis e uma prévia em texto com ações de copiar e exportar.

@@ -8,6 +8,8 @@ import { PainelOsResumo, type AlvosOs } from "./os-resumo";
 import { criarLojaOs } from "./os-loja";
 import { PainelPlanilhas, type AlvosPlanilhas } from "./planilhas";
 import { criarLojaPlanilhas } from "./planilhas-loja";
+import { PainelRelatorioTopo, type AlvosRelatorio } from "./relatorio-topo";
+import { criarLojaRelatorio } from "./relatorio-loja";
 import type { ContextoFerramentasCockpit } from "./tipos";
 
 // Ferramentas do Cockpit (OS, Resumo, Histórico de apelidos, Relatório mensal, Planilhas e janela Chamado × OS):
@@ -32,6 +34,10 @@ export function montar(container: HTMLElement) {
   // Síncrono: selectTicketTriage foca o botão novo da triagem logo depois de gravar (nunca grave de dentro de render ou efeito).
   const gravarOs = lojaOs.atualizar;
   lojaOs.atualizar = parte => flushSync(() => gravarOs(parte));
+  const lojaRelatorio = criarLojaRelatorio();
+  // Síncrono: o DOM fica igual ao da main logo depois de cada gravação (mesma ordem de atributos; foco no body após o clique).
+  const gravarRelatorio = lojaRelatorio.atualizar;
+  lojaRelatorio.atualizar = parte => flushSync(() => gravarRelatorio(parte));
   const app = window as unknown as ContextoFerramentasCockpit["app"];
   const acoes = criarFerramentasCockpit({
     app,
@@ -41,6 +47,7 @@ export function montar(container: HTMLElement) {
     lojaPlanilhas: loja,
     lojaOs,
     lojaApelidos,
+    lojaRelatorio,
   });
   // Falha na Planilhas não derruba as outras ferramentas: as ações voltam sempre.
   try {
@@ -88,6 +95,24 @@ export function montar(container: HTMLElement) {
     flushSync(() => { createRoot(document.createElement("div")).render(<PainelApelidos alvos={alvosApelidos} loja={lojaApelidos} />); });
   } catch (erro) {
     console.error("Ferramentas do Cockpit: KPIs e lista de apelidos não foram montados.", erro);
+  }
+  // Pílulas, selo do período e números das sub-abas da F8 (relatorio-topo.tsx): quarto root, isolado como os outros.
+  try {
+    const achar = (id: string) => {
+      const alvo = document.getElementById(id);
+      if (!alvo) throw new Error(`Falta #${id} no HTML.`);
+      return alvo;
+    };
+    const alvosRelatorio: AlvosRelatorio = {
+      pilulas: achar("cockpit-monthly-periods"), selo: achar("cockpit-monthly-period"),
+      contagens: { os: achar("rel-os-contagem"), sebrae: achar("rel-sebrae-contagem") },
+    };
+    alvosRelatorio.pilulas.replaceChildren();
+    alvosRelatorio.selo.replaceChildren();
+    Object.values(alvosRelatorio.contagens).forEach(alvo => alvo.replaceChildren());
+    flushSync(() => { createRoot(document.createElement("div")).render(<PainelRelatorioTopo alvos={alvosRelatorio} loja={lojaRelatorio} />); });
+  } catch (erro) {
+    console.error("Ferramentas do Cockpit: pílulas, selo e contagens do Relatório mensal não foram montados.", erro);
   }
   return acoes;
 }

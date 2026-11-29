@@ -9,6 +9,7 @@ import { capitalizar, mesPorExtenso, nomeDoMes } from "../relatorio-mensal/mes-e
 import { criarLojaApelidos } from "./apelidos-loja.ts";
 import { criarLojaOs } from "./os-loja.ts";
 import { criarLojaPlanilhas } from "./planilhas-loja.ts";
+import { criarLojaRelatorio } from "./relatorio-loja.ts";
 import type { LinhaApelido, ListaApelidos } from "./apelidos-loja.ts";
 import type { ContextoFerramentasCockpit, ElementoCockpit, Funcao, Qualquer, Registro } from "./tipos";
 
@@ -46,6 +47,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   const lojaOs = context.lojaOs ?? criarLojaOs();
   // KPIs e lista por dia da F7: estado.ts calcula e grava aqui; apelidos.tsx desenha por portal.
   const lojaApelidos = context.lojaApelidos ?? criarLojaApelidos();
+  // Pílulas dos meses, números das sub-abas e selo do período do F8: estado.ts calcula e grava aqui; relatorio-topo.tsx desenha por portal.
+  const lojaRelatorio = context.lojaRelatorio ?? criarLojaRelatorio();
   let returnTarget: ElementoCockpit | null = null;
   let ticketData: Registro | null = null;
   let ticketTriage = "";
@@ -1144,27 +1147,26 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   function renderMonthlyPeriods(selectedMonth: Qualquer) {
-    const target = byId("cockpit-monthly-periods");
     const current = currentMonth();
-    target.replaceChildren(...recentMonthKeys().map(key => {
-      const button = element("button", "ck-pilula");
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(key === selectedMonth));
+    const pilulas = recentMonthKeys().map(key => {
       const status = key === current
         ? `Parcial até ${new Intl.DateTimeFormat("pt-BR").format(new Date())}`
         : "Mês encerrado";
       // Visível só o mês (Novembro); o ano e a situação vão no nome acessível e na dica.
-      button.textContent = capitalizar(nomeDoMes(key) || monthLabel(key));
-      button.setAttribute("aria-label", `${monthLabel(key)} · ${status}`);
-      button.title = `${monthLabel(key)} · ${status}`;
-      button.addEventListener("click", () => {
-        const input = byId("cockpit-monthly-month");
-        input.value = key;
-        renderMonthlyPeriods(key);
-        void loadMonthlyReport(key);
-      });
-      return button;
-    }));
+      return {
+        chave: key,
+        texto: capitalizar(nomeDoMes(key) || monthLabel(key)),
+        rotulo: `${monthLabel(key)} · ${status}`,
+        pressionado: key === selectedMonth,
+        aoClicar: () => {
+          const input = byId("cockpit-monthly-month");
+          input.value = key;
+          renderMonthlyPeriods(key);
+          void loadMonthlyReport(key);
+        },
+      };
+    });
+    lojaRelatorio.atualizar({ pilulas, versao: lojaRelatorio.ler().versao + 1 });
   }
 
   // ---- Relatório mensal (F8): Novo layout (18/11/2026), em quatro sub-abas ----
@@ -1707,15 +1709,13 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // OS pede atenção quando há linhas (tom de alerta); Chamados só informa (neutro).
   function renderMonthlyTabCounts(report: Qualquer) {
-    ["os", "sebrae"].forEach(nome => {
-      const node = byId(`rel-${nome}-contagem`);
-      if (!node) return;
+    lojaRelatorio.atualizar({ contagens: Object.fromEntries(["os", "sebrae"].map(nome => {
       const total = monthlyTabTotal(report, nome);
-      node.hidden = total === null;
-      node.textContent = total === null ? "" : displayCount(total);
-      if (nome !== "sebrae" && total > 0) node.dataset.status = monthlyBadgeStatus.warning;
-      else delete node.dataset.status;
-    });
+      return [nome, {
+        texto: total === null ? null : displayCount(total),
+        status: nome !== "sebrae" && total > 0 ? monthlyBadgeStatus.warning : null,
+      }];
+    })) });
   }
 
   // Cartão "Chamados (F5)" da Visão geral (estático no partial, dentro de #cockpit-monthly-kpis): só os números que existem (sem
@@ -1764,10 +1764,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     animarPainelRelatorio();
     byId("cockpit-monthly-preview").textContent = monthlyPreviewText(report, monthlyView.sebraeErro ? null : monthlyView.sebrae);
     const period = monthlyPeriodLabel(report);
-    const badgeNode = byId("cockpit-monthly-period");
-    badgeNode.textContent = period;
-    badgeNode.dataset.status = report.mes?.parcial ? "info" : "";
-    badgeNode.hidden = false;
+    lojaRelatorio.atualizar({ selo: { texto: period, status: report.mes?.parcial ? "info" : "", oculto: false } });
     byId("cockpit-monthly-status").textContent = `Relatório de ${report.mes?.label || report.mes?.key || "mês selecionado"} · ${period} · gerado em ${monthlyDate(report.gerado_em) || "data indisponível"}`;
   }
 
@@ -1784,7 +1781,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       byId("cockpit-monthly-kpis").replaceChildren(byId("cockpit-monthly-chamados"));
       clearMonthlyPanels();
       byId("cockpit-monthly-attention").hidden = true;
-      byId("cockpit-monthly-period").hidden = true;
+      // Só esconde: texto e data-status do mês anterior ficam, como na main.
+      const selo = lojaRelatorio.ler().selo;
+      if (selo) lojaRelatorio.atualizar({ selo: { ...selo, oculto: true } });
       byId("cockpit-monthly-copy").disabled = true;
       renderMonthlyPeriods(month);
       byId("cockpit-monthly-status").textContent = "Carregando dados do relatório…";

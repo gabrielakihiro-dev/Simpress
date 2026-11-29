@@ -2,6 +2,7 @@ import type { ApiFetchOptions } from "../../api";
 import type { LojaApelidos } from "./apelidos-loja";
 import type { LojaOs } from "./os-loja";
 import type { LojaPlanilhas } from "./planilhas-loja";
+import type { LojaRelatorio } from "./relatorio-loja";
 
 // Tipos das ferramentas do Cockpit. Os dados do servidor (OS, comparações, apelidos, relatório mensal, planilhas)
 // e as ações que os outros painéis publicam em window mudam de campo com frequência e o código antigo os lia por
@@ -33,4 +34,6 @@ export interface ContextoFerramentasCockpit {
   lojaOs?: LojaOs;
   /** Loja de KPIs e lista da F7 (Apelidos); o montar cria a que o React lê. */
   lojaApelidos?: LojaApelidos;
+  /** Loja das pílulas, do selo do período e dos números das sub-abas da F8; o montar cria a que o React lê. */
+  lojaRelatorio?: LojaRelatorio;
 }
