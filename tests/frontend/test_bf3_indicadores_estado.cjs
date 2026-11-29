@@ -4,11 +4,11 @@ const test = require("node:test");
 
 const { criarIndicadoresHome } = require("../../frontend/src/paineis/indicadores-home/estado.ts");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
+const { criarLojaIndicadores } = require("../../frontend/src/paineis/indicadores-home/lojas.ts");
 const { createFakeDocument } = require("./support/fake-dom.cjs");
 
 function montarPagina() {
   const doc = createFakeDocument();
-  doc.createDocumentFragment = () => doc.createElement("fragment");
   const nos = {};
   for (const [tag, id] of [
     ["details", "readiness-panel"], ["span", "readiness-summary"], ["span", "readiness-summary-short"],
@@ -39,8 +39,8 @@ function comPagina(corpo) {
   };
 }
 
-const criar = apiFetch => criarIndicadoresHome({
-  app: {}, transferUtils, motion: null, dom: { pluralize: n => `${n} equipamentos` }, apiFetch,
+const criar = (apiFetch, extra = {}) => criarIndicadoresHome({
+  app: {}, transferUtils, motion: null, dom: { pluralize: n => `${n} equipamentos` }, apiFetch, ...extra,
 });
 const erroApi = status => Object.assign(new Error(`HTTP ${status}`), { status });
 
@@ -112,12 +112,15 @@ test("disponibilidade: resposta antiga que chega depois da nova é ignorada", co
 }));
 
 test("disponibilidade: falha da API mostra o estado de erro e a orientação aprovada", comPagina(async ({ nos }) => {
-  const acoes = criar(async () => { throw new Error("falha"); });
+  const loja = criarLojaIndicadores();
+  const acoes = criar(async () => { throw new Error("falha"); }, { lojas: loja });
   await acoes.carregarProntidao();
   assert.equal(nos["readiness-panel"].dataset.state, "error");
   assert.equal(nos["readiness-summary"].textContent, "Não foi possível consultar a disponibilidade das funções.");
   assert.equal(nos["readiness-summary-short"].textContent, "Indisponível");
-  assert.equal(nos["readiness-details-content"].textContent, "Confira se o servidor está em execução e recarregue a página para tentar novamente.");
+  assert.equal(loja.ler().prontidao.erro, true);
+  assert.equal(loja.ler().prontidao.aviso, "Confira se o servidor está em execução e recarregue a página para tentar novamente.");
+  assert.deepEqual(loja.ler().prontidao.itens, []);
   assert.equal(nos["readiness-panel"].getAttribute("aria-busy"), "false");
 }));
 
@@ -130,4 +133,45 @@ test("alerta da base: o detalhe que chegou antes do painel montar aparece já na
   acoes.inicializarAlertaBaseDesatualizada(() => ({ base_desatualizada: { estado: "sem_base" } }));
   assert.equal(card.hidden, false);
   assert.equal(card.dataset.state, "sem_base");
+}));
+
+test("disponibilidade: itens da Prontidão na loja, na ordem, com selo, ação e a barra de progresso", comPagina(async ({ nos }) => {
+  for (const id of ["ckp-progresso-cheio", "ckp-progresso-texto"]) {
+    nos[id] = global.document.createElement("span");
+    nos[id].setAttribute("id", id);
+    nos[id].style = {};
+    global.document.body.appendChild(nos[id]);
+  }
+  const relatorioMisto = {
+    functions: {},
+    files: { ...relatorio(true).files, modelo_exportacao: { available: false, state: "awaiting_import" } },
+    gravacao_bloqueada: { available: false },
+    configuracao_local: { state: "ready", assistente_ia: false },
+  };
+  const loja = criarLojaIndicadores();
+  const acoes = criar(async url => (url === "/api/stats" ? { total_equipamentos: 1, total_unidades: 2 } : relatorioMisto), { lojas: loja });
+  await acoes.carregarEstatisticas();
+  await acoes.carregarProntidao();
+  const { erro, itens, versao } = loja.ler().prontidao;
+  assert.equal(erro, false);
+  assert.ok(versao >= 1);
+  assert.deepEqual(itens.map(item => item.id), [
+    "readiness-gravacao-bloqueada", "readiness-inventario", "readiness-chamados", "readiness-modelo-exportacao",
+    "readiness-regionais-item", "readiness-configuracao-local", "readiness-saude-local",
+  ]);
+  const [bloqueio, inventario, , modelo, regionais, config, saude] = itens;
+  assert.deepEqual([bloqueio.status, bloqueio.pendencia, bloqueio.rotuloEstado, bloqueio.acao], ["invalido", undefined, "Inválido", undefined]);
+  assert.deepEqual([inventario.status, inventario.pendencia, inventario.rotuloEstado, inventario.metaTexto], ["ok", "inventario", "Em dia", " · Planilha de equipamentos da Simpress"]);
+  assert.deepEqual([inventario.acao.rotulo, inventario.acao.ariaLabel, inventario.acao.classe], [
+    "Atualizar", "Importar/atualizar inventários Simpress e Endpoint", "ck-btn ck-btn--fantasma ck-btn--sm ck-pront__acao"]);
+  assert.deepEqual([modelo.status, modelo.rotuloEstado, modelo.acao.rotulo, modelo.acao.classe, modelo.acao.icone], [
+    "pendente", "Pendente", "Importar", "ck-btn ck-btn--secundario ck-btn--sm ck-pront__acao", "i-upload"]);
+  assert.equal(regionais.metaTexto, " · 2 2 equipamentos", "o pluralize do teste já devolve o número");
+  assert.equal(config.secundario, "Assistente sem IA");
+  assert.equal(config.acao.id, "btn-configuracao-local");
+  assert.deepEqual([saude.status, saude.pendencia, saude.rotuloEstado, saude.metaTexto, saude.acao.classe], [
+    undefined, undefined, undefined, "Disco, arquivos de estado e temporários", "ck-btn ck-btn--fantasma ck-btn--sm ck-pront__acao"]);
+  // Contam só os itens com pendência: inventário, OS, modelo, regionais e configuração; 4 em dia (modelo pendente).
+  assert.equal(nos["ckp-progresso-texto"].textContent, "4 de 5");
+  assert.equal(nos["ckp-progresso-cheio"].style.width, "80%");
 }));
