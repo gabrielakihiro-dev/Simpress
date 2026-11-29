@@ -35,7 +35,7 @@ export function montar(container: HTMLElement) {
   const gravarOs = lojaOs.atualizar;
   lojaOs.atualizar = parte => flushSync(() => gravarOs(parte));
   const lojaRelatorio = criarLojaRelatorio();
-  // Síncrono: o DOM fica igual ao da main logo depois de cada gravação (mesma ordem de atributos; quem desabilita o botão clicado devolve o foco ao fim, como exportMonthlyWorkbook).
+  // Síncrono: o DOM fica igual ao da main logo depois de cada gravação (mesma ordem de atributos; as pílulas são recriadas e renderMonthlyPeriods devolve o foco pela posição logo depois).
   const gravarRelatorio = lojaRelatorio.atualizar;
   lojaRelatorio.atualizar = parte => flushSync(() => gravarRelatorio(parte));
   const app = window as unknown as ContextoFerramentasCockpit["app"];
