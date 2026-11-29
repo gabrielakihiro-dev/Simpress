@@ -73,12 +73,13 @@ async function simular(page, { marcas = [marca(), marca({ serie: "SUB-D", os: "5
   return estado;
 }
 
-async function abrirF6(page) {
+async function abrirF6(page, { esperarLinhas = true } = {}) {
   await page.goto("/");
   const naBarra = await page.locator("#btn-acompanhamento-chamados").isVisible();
   if (!naBarra) await page.locator("#cockpit-tools-trigger").click();
   await page.locator(naBarra ? "#btn-acompanhamento-chamados" : "#btn-chamados-menu").click();
   await expect(page.locator("#cockpit-tool-title")).toHaveText("OS");
+  if (!esperarLinhas) return;
   // CI mobile runners can take over 5 s to render the first rows; keep it under the 20 s test timeout.
   await expect(page.locator("#ck-os-tabela tbody tr[data-serial]:visible").first()).toBeVisible({ timeout: 15_000 });
 }
@@ -122,7 +123,9 @@ test("Sub-abas: Abertas é a padrão, mostra só as OS abertas e as abas expõem
   await expect(abas.nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(abas.nth(1)).toHaveAttribute("aria-selected", "false");
   await expect(abas.nth(0)).toHaveAttribute("aria-label", "Abertas: 3 OS");
+  await expect(abas.nth(0)).not.toHaveAttribute("data-zero");
   await expect(abas.nth(1)).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
+  await expect(abas.nth(1)).not.toHaveAttribute("data-zero");
   await expect(abas.nth(0)).toHaveAttribute("tabindex", "0");
   await expect(abas.nth(1)).toHaveAttribute("tabindex", "-1");
   await expect(page.locator("#os-abertas-contagem")).toHaveText("3");
@@ -184,6 +187,21 @@ test("Sub-abas: KPIs e triagem contam só as OS abertas e não mudam ao trocar d
   await simular(page);
   await abrirF6(page);
   await expect(page.locator("#cockpit-tickets-kpis-nota")).toHaveText("KPIs e triagem contam só as OS da sub-aba Abertas.");
+  // ⓘ da triagem: ARIA do botão e papel do balão (o DOM é do React: os-resumo.tsx).
+  const botaoNota = page.locator("#cockpit-tickets-triage .info-tip-trigger");
+  await expect(botaoNota).toHaveAttribute("aria-label", "Sobre a contagem");
+  await expect(botaoNota).toHaveAttribute("aria-describedby", "cockpit-tickets-kpis-nota");
+  await expect(page.locator("#cockpit-tickets-kpis-nota")).toHaveAttribute("role", "tooltip");
+  await expect(page.locator("#cockpit-tickets-triage")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Triagem por atualização no Oracle" })).toBeVisible();
+
+  // Triagem por clique (grupo "ativos": o stub não traz datas, então "atrasados" pode ser 0): marca, foca e desmarca.
+  const botaoAtivos = page.locator('#cockpit-tickets-triage [data-triagem="ativos"]');
+  await botaoAtivos.click();
+  await expect(botaoAtivos).toBeFocused();
+  await expect(botaoAtivos).toHaveAttribute("aria-pressed", "true");
+  await botaoAtivos.click();
+  await expect(botaoAtivos).toHaveAttribute("aria-pressed", "false");
 
   const rotulos = await page.locator("#cockpit-tickets-kpis .ck-kpi__rotulo").allTextContents();
   expect(rotulos).toEqual(["OS abertas", "Séries", "Conferidas", "Divergentes", "Só Simpress", "Só Oracle"]);
@@ -203,6 +221,23 @@ test("Sub-abas: KPIs e triagem contam só as OS abertas e não mudam ao trocar d
   await page.locator("#cockpit-tickets-search").fill("SUB-D");
   await expect(page.locator(FILTRADAS)).toHaveCount(1);
   expect(await kpis(page)).toEqual(esperado);
+});
+
+test("Sub-abas: sem OS aberta a triagem fica oculta, os KPIs zeram e a aba Abertas fica esmaecida", async ({ page }) => {
+  await simular(page);
+  // Só a SUB-D (OS 5005, finalizada): nada em Abertas. A rota mais nova vence a de simular().
+  await page.route("**/api/operacoes/chamados", route => route.request().method() === "GET"
+    ? route.fulfill({ json: { ...relatorio(), chamados: relatorio().chamados.filter(c => c.serie === "SUB-D") } }) : route.fallback());
+  await abrirF6(page, { esperarLinhas: false });
+  await expect(page.locator("#cockpit-tickets-triage")).toBeHidden();
+  await expect(page.locator("#cockpit-tickets-triage")).toHaveAttribute("hidden", "");
+  // Estas diferem do partial: provam que o React rodou.
+  await expect(page.locator(ABA_ABERTAS)).toHaveAttribute("aria-label", "Abertas: 0 OS");
+  await expect(page.locator(ABA_ABERTAS)).toHaveAttribute("data-zero", "");
+  await expect(page.locator(ABA_FINALIZADAS)).toHaveAttribute("aria-label", "Finalizadas: 1 OS");
+  await expect(page.locator(ABA_FINALIZADAS)).not.toHaveAttribute("data-zero");
+  await expect(page.locator("#os-finalizadas-contagem")).toHaveText("1");
+  expect(await kpis(page)).toMatchObject({ "OS abertas": "0", Séries: "0" });
 });
 
 test("Textos explicativos do F6 ficam no ⓘ: abrem por mouse, toque ou foco e o Esc fecha só o balão", async ({ page }, testInfo) => {
@@ -261,6 +296,7 @@ test("Sub-abas: busca e Relação valem nas duas sub-abas e os números das abas
   await page.locator("#cockpit-tickets-relation").selectOption("conferida");
   await expect(abertas).toHaveAttribute("aria-label", "Abertas: 1 OS");
   await expect(finalizadas).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
+  await expect(finalizadas).not.toHaveAttribute("data-zero");
   expect(await seriesVisiveis(page)).toEqual(["SUB-A/false"]);
 
   // Limpar filtros não troca a sub-aba.

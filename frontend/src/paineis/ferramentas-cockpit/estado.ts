@@ -6,6 +6,7 @@ import { montarMovimento } from "../relatorio-mensal/grafico-semanal.ts";
 import { avisoTendencias, montarCabecalhoTendencias, montarCorpoTendencias } from "../relatorio-mensal/tendencias.ts";
 import { anunciarComparacoes, rotuloOpcaoComparacao, rotuloStatusComparacao } from "../resultado-comparacao/rotulos-comparacao.ts";
 import { capitalizar, mesPorExtenso, nomeDoMes } from "../relatorio-mensal/mes-extenso.ts";
+import { criarLojaOs } from "./os-loja.ts";
 import { criarLojaPlanilhas } from "./planilhas-loja.ts";
 import type { ContextoFerramentasCockpit, ElementoCockpit, Funcao, Qualquer, Registro } from "./tipos";
 
@@ -39,6 +40,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let goingBack = false;
   let sheetsRequest = 0;
   const loja = context.lojaPlanilhas ?? criarLojaPlanilhas();
+  // KPIs, triagem e números das sub-abas da F6: estado.ts calcula e grava aqui; os-resumo.tsx desenha por portal.
+  const lojaOs = context.lojaOs ?? criarLojaOs();
   let returnTarget: ElementoCockpit | null = null;
   let ticketData: Registro | null = null;
   let ticketTriage = "";
@@ -321,10 +324,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function renderTicketKpis() {
     const { os, chamados } = ticketAbertas;
     const porRelacao = (relacao: Qualquer) => chamados.filter(record => record?.relacao === relacao).length;
-    renderKpis(byId("cockpit-tickets-kpis"), [
+    const entradas = [
       ["OS abertas", os], ["Séries", chamados.length], ["Conferidas", porRelacao("conferida")], ["Divergentes", porRelacao("divergente")],
       ["Só Simpress", porRelacao("somente_simpress")], ["Só Oracle", porRelacao("somente_oracle")],
-    ]);
+    ];
+    lojaOs.atualizar({ kpis: entradas.map(([rotulo, valor]) => [rotulo, displayCount(valor)] as [string, string]) });
   }
 
   const ticketTriageGroups = [["ativos", "Ativos", ""], ["atrasados", "3+ dias", "alerta"], ["sem_data", "Sem data", "alerta"], ["em_dia", "Atualizados <3 dias", "ok"]];
@@ -346,11 +350,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Triagem pelo grupo da série (regra em ticket-rules): os números contam só as séries com OS na sub-aba Abertas, não o filtro atual nem a sub-aba visível.
   function renderTicketTriage() {
-    const host = byId("cockpit-tickets-triage");
-    if (!host) return;
     const records = ticketAbertas.chamados;
     const groupOf = app.grupoTriagemChamado;
-    if (typeof groupOf !== "function" || !records.length) { host.hidden = true; return; }
+    // Ocultar não limpa: os botões antigos ficam na loja (e no DOM), só escondidos.
+    if (typeof groupOf !== "function" || !records.length) { lojaOs.atualizar({ oculta: true }); return; }
     const counts: Record<string, number> = { ativos: 0, atrasados: 0, sem_data: 0, em_dia: 0 };
     records.forEach(record => {
       const group = groupOf(record);
@@ -358,25 +361,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       counts.ativos += 1;
       counts[group] += 1;
     });
-    const head = element("div", "ckp-triagem__cab");
-    const title = element("h3", "ckp-triagem__titulo", "Triagem por atualização no Oracle");
-    title.id = "cockpit-tickets-triage-title";
-    const resumo = element("span", "ck-chamados-triagem__resumo",
-      `${counts.ativos} de ${records.length} séries com chamado aberto no Oracle · ${records.length - counts.ativos} sem chamado aberto `);
-    resumo.append(infoTip("a contagem", "KPIs e triagem contam só as OS da sub-aba Abertas.", "cockpit-tickets-kpis-nota", { fim: true }));
-    head.append(title, resumo);
-    const buttons = element("div", "ckp-triagem__nums");
-    ticketTriageGroups.forEach(([key, label, status]) => {
-      const button = element("button", "ckp-triagem__num ck-chamados-triagem__botao");
-      button.type = "button";
-      button.dataset.triagem = key;
-      if (status) button.dataset.status = status;
-      button.setAttribute("aria-pressed", String(ticketTriage === key));
-      button.append(element("span", "ck-chamados-triagem__rotulo", label), element("span", "ck-chamados-triagem__valor", counts[key]));
-      buttons.append(button);
+    lojaOs.atualizar({
+      oculta: false,
+      versao: lojaOs.ler().versao + 1,
+      triagem: {
+        resumo: `${counts.ativos} de ${records.length} séries com chamado aberto no Oracle · ${records.length - counts.ativos} sem chamado aberto `,
+        botoes: ticketTriageGroups.map(([key, label, status]) => ({ chave: key, rotulo: label, status, pressionado: ticketTriage === key, valor: String(counts[key]) })),
+      },
     });
-    host.replaceChildren(head, buttons);
-    host.hidden = false;
   }
 
   // Busca, Relação, Atenção e Triagem só filtram as linhas já montadas pela tabela de OS (tabela-os.ts).
@@ -402,16 +394,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Números das abas: linhas que passam nos filtros em cada sub-aba, sem o limite da página (aviso de tabela-os.ts).
   function renderAbasOs() {
-    OS_ABAS.forEach(nome => {
-      const n = ticketAbasN[nome];
-      const aba = byId(`os-aba-${nome}`);
-      const contagem = byId(`os-${nome}-contagem`);
-      if (contagem) contagem.textContent = String(n);
-      if (!aba) return;
-      aba.setAttribute("aria-label", `${OS_ABA_ROTULOS[nome]}: ${n} OS`);
-      if (n) aba.removeAttribute("data-zero");
-      else aba.setAttribute("data-zero", "");
-    });
+    lojaOs.atualizar({ abas: Object.fromEntries(OS_ABAS.map(nome => [nome, { n: ticketAbasN[nome], rotulo: `${OS_ABA_ROTULOS[nome]}: ${ticketAbasN[nome]} OS` }])) });
   }
 
   /** Seleciona a sub-aba (clique, setas, Home, End); `focar` leva o foco ao botão da aba. */
