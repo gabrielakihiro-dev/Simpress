@@ -239,3 +239,10 @@ test("the panel fits the viewport and passes axe in both themes", async ({ page 
     expect(audit.violations.map(violation => violation.id), theme).toEqual([]);
   }
 });
+
+test("the clicked history row keeps the focus after the list is redrawn", async ({ page }) => {
+  await openHistory(page, fixtureHistory(12));
+  const row = page.locator("#cockpit-alias-list .ck-alias-linha").nth(2);
+  await row.click();
+  await expect(page.locator('#cockpit-alias-list .ck-alias-linha[aria-pressed="true"]')).toBeFocused();
+});

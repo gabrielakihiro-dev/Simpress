@@ -988,7 +988,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         ? { aviso: `${aliasWarningReason(event)} · ${aliasWarningValue(event)}` }
         : { antes: aliasValue(event, true) || "(vazio)", depois: aliasValue(event) || "(vazio)" },
       pressionado: event === selected, acao: Boolean(allowed.desfazer || allowed.excluir),
-      aoClicar: () => { selectedAliasId = String(event.id || ""); renderAliases(); },
+      aoClicar: () => {
+        selectedAliasId = String(event.id || "");
+        renderAliases();
+        // a lista é recriada (gravação com flushSync): o foco volta à linha marcada
+        (byId("cockpit-alias-list").querySelector('.ck-alias-linha[aria-pressed="true"]') as ElementoCockpit | null)?.focus?.();
+      },
     };
   }
 
