@@ -1,4 +1,5 @@
 import type { ApiFetchOptions } from "../../api";
+import type { LojaOs } from "./os-loja";
 import type { LojaPlanilhas } from "./planilhas-loja";
 
 // Tipos das ferramentas do Cockpit. Os dados do servidor (OS, comparações, apelidos, relatório mensal, planilhas)
@@ -27,4 +28,6 @@ export interface ContextoFerramentasCockpit {
   dataPanels?: Registro;
   /** Loja da sub-aba Planilhas; o montar cria a que o React lê (sem ela a fábrica usa uma própria). */
   lojaPlanilhas?: LojaPlanilhas;
+  /** Loja de KPIs, triagem e abas da F6 (OS); o montar cria a que o React lê. */
+  lojaOs?: LojaOs;
 }
