@@ -2,6 +2,7 @@ import type { EstadoApp } from "../../estado-app";
 import type { BuscaChamadosOsResposta } from "../../api-tipos.gerado";
 import type { ApiFetchError, ApiFetchOptions } from "../../api";
 import { ENDPOINT, painelCompartilhado } from "../paineis-dados/utilitarios.ts";
+import { criarLojaAutocomplete, linhaChamado, linhaEquipamento, linhaOs, type LojaAutocomplete } from "./autocomplete-loja.ts";
 
 interface EquipamentoPesquisa extends Record<string, unknown> {
   serial: string;
@@ -64,11 +65,6 @@ interface RecentStore {
 interface RecentEquipment {
   createStore(storage: () => Storage): RecentStore;
   describeEntry(entry: RecentEntry): string;
-}
-interface RenderersPesquisa {
-  criarLinhaAutocomplete(item: ItemLista, index: number, query: string, callbacks: { onSelect(): unknown; onHighlight(): void }): HTMLElement;
-  criarLinhaChamado(item: BuscaChamadosOsResposta["chamados"][number], index: number, query: string, callbacks: { onSelect(): unknown; onHighlight(): void }): HTMLElement;
-  criarLinhaOs(item: BuscaChamadosOsResposta["os"][number], index: number, query: string, callbacks: { onSelect(): unknown; onHighlight(): void }): HTMLElement;
 }
 interface MotionPesquisa {
   reveal(elemento: HTMLElement, efeito?: string): void;
@@ -158,9 +154,11 @@ export interface ContextoPesquisaEquipamento {
   recentEquipment: RecentEquipment | null;
   dom: {
     createTextElement(tag: string, classe: string, texto: string): HTMLElement;
-    escapeHtml(texto: string): string;
   };
-  equipmentSearchRenderer(context: ContextoPesquisaEquipamento): RenderersPesquisa;
+  /** Ninguém preenche hoje (o app.ts preenche só o próprio contexto); lido como o criarLinhaAutocomplete antigo lia. */
+  loggedUserMarkers?: { textoAmbiguo?(candidatos: unknown): string };
+  /** Montar passa a loja que autocomplete.tsx lê; sem ela (testes Node), uma loja solta. */
+  lojaAutocomplete?: LojaAutocomplete;
   apiFetch(url: string, options: ApiFetchOptions & { responseType: "response" }): Promise<Response>;
   apiFetch<T = unknown>(url: string, options?: ApiFetchOptions & { responseType?: "json" }): Promise<T>;
 }
@@ -171,8 +169,8 @@ const ehErroApi = (erro: unknown): erro is ApiErro => erro instanceof Error
 export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
   "use strict";
   const { app, appState, motion, transferUtils, recentEquipment } = context;
-  const { createTextElement, escapeHtml } = context.dom;
-  const renderers = context.equipmentSearchRenderer(context);
+  const { createTextElement } = context.dom;
+  const lojaAutocomplete = context.lojaAutocomplete ?? criarLojaAutocomplete();
   const recentStore = recentEquipment?.createStore(() => window.localStorage) || null;
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -711,6 +709,14 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
   // Chamados e OS vêm depois dos equipamentos na lista e no índice de navegação (cabeçalhos de grupo não contam).
   let autocompleteExtras: BuscaChamadosOsResposta = SEM_CHAMADOS_OS;
   const totalAutocomplete = () => autocompleteItemsList.length + autocompleteExtras.chamados.length + autocompleteExtras.os.length;
+  // Clique e passar o mouse nas opções desenhadas por autocomplete.tsx.
+  lojaAutocomplete.atualizar({
+    aoSelecionar: index => { selecionarPorIndice(index); },
+    aoDestacar: index => {
+      highlightedAutocompleteIndex = index;
+      updateAutocompleteHighlight();
+    },
+  });
 
   function handleSerialInput(val: string) {
     app.invalidarBuscasEquipamento();
@@ -899,31 +905,22 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     const box = elemento("autocomplete-box");
     const list = elemento("autocomplete-list");
     const emptyState = elemento("autocomplete-empty-state");
-    const countEl = elemento("autocomplete-count");
     const moreResults = elemento("autocomplete-more-results");
     const moreResultsLabel = moreResults.querySelector<HTMLElement>("[data-autocomplete-more-label]")!;
     const currentQuery = (elemento("input-serial").value || "").trim();
+    // A contagem, as opções e o estado vazio são desenhados por autocomplete.tsx a partir da loja (autocomplete-loja.ts).
+    const versao = lojaAutocomplete.ler().versao + 1;
 
     const temExtras = extras.chamados.length + extras.os.length > 0;
     const semEquipamentos = !items || items.length === 0;
     if (semEquipamentos) {
-      list.replaceChildren();
       list.classList.toggle("hidden", !temExtras);
       emptyState.classList.remove("hidden");
       moreResults.classList.add("hidden");
-      emptyState.innerHTML = `
-          <div class="ck-ac__vazio">
-            <svg class="ck-ico ck-ico--lg" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>
-            ${temExtras ? "" : `<p class="ck-ac__vazio-titulo" role="status" aria-live="polite">Nenhum equipamento localizado</p>`}
-            ${temExtras ? "" : `<p class="ck-ac__vazio-texto">Nenhum registro com o termo <strong class="ck-ac__vazio-termo">"${escapeHtml(currentQuery)}"</strong> foi encontrado no inventário do SEBRAE/PR.</p>`}
-            ${suggestion ? `<p class="ck-ac__vazio-sugestao">Você quis dizer <button type="button" class="ck-ac__vazio-sugestao-botao" data-on-click="aplicarSugestaoBusca" data-args='["$this"]' data-sugestao="${escapeHtml(suggestion)}">${escapeHtml(suggestion)}</button>?</p>` : ""}
-            <button type="button" data-on-click="cadastrarNovoSerialPesquisado" class="ck-btn ck-btn--primario ck-btn--sm">
-              <svg class="ck-ico ck-ico--sm" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>
-              <span>Cadastrar "${escapeHtml(currentQuery)}" como Novo Equipamento</span>
-            </button>
-          </div>
-        `;
-      countEl.innerHTML = "<strong>Equipamentos</strong> · 0";
+      lojaAutocomplete.atualizar({
+        versao, contagem: "0", lista: { consulta: currentQuery, agrupar: false, grupos: [] },
+        vazio: { consulta: currentQuery, sugestao: suggestion, comExtras: temExtras, versao },
+      });
       moreResultsLabel.textContent = "Mostrar mais";
       moreResults.querySelector("button")?.removeAttribute("aria-label");
       autocompleteItemsList = [];
@@ -941,12 +938,8 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     autocompleteItemsList = items || [];
     autocompleteExtras = extras;
     highlightedAutocompleteIndex = -1;
-    list.innerHTML = "";
     list.classList.remove("hidden");
     emptyState.classList.toggle("hidden", !semEquipamentos);
-    countEl.innerHTML = hasMore
-      ? `<strong>Equipamentos</strong> · ${items.length} de ${total}`
-      : `<strong>Equipamentos</strong> · ${total}`;
     moreResults.classList.toggle("hidden", !hasMore);
     const remainingResults = Math.max(0, Number(total) - items.length);
     moreResultsLabel.textContent = `Mostrar mais (${remainingResults})`;
@@ -958,30 +951,21 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     elemento("input-serial").removeAttribute("aria-activedescendant");
 
     // Cabeçalhos só existem com chamados ou OS; sem eles a lista fica como sempre foi (linhas direto no listbox).
-    const grupo = (id: string, titulo: string, linhas: HTMLElement[]) => {
-      if (linhas.length === 0) return;
-      if (!temExtras) return list.append(...linhas);
-      const rotulo = createTextElement("span", "", titulo);
-      rotulo.id = `autocomplete-grupo-${id}`;
-      const cabecalho = createTextElement("div", "ck-ac__grupo-cab", "");
-      cabecalho.append(rotulo, createTextElement("span", "ck-ac__grupo-n", String(linhas.length)));
-      const wrapper = createTextElement("div", "ck-ac__grupo", "");
-      wrapper.setAttribute("role", "group");
-      wrapper.setAttribute("aria-labelledby", rotulo.id);
-      wrapper.append(cabecalho, ...linhas);
-      list.append(wrapper);
-    };
-    const callbacks = (index: number) => ({
-      onSelect: () => selecionarPorIndice(index),
-      onHighlight: () => {
-        highlightedAutocompleteIndex = index;
-        updateAutocompleteHighlight();
+    const base = autocompleteItemsList.length;
+    const textoAmbiguo = (candidatos: unknown): string => context.loggedUserMarkers?.textoAmbiguo?.(candidatos) || "";
+    lojaAutocomplete.atualizar({
+      versao,
+      contagem: hasMore ? `${items.length} de ${total}` : String(total),
+      lista: {
+        consulta: currentQuery,
+        agrupar: temExtras,
+        grupos: [
+          { id: "equipamentos", titulo: "Equipamentos", linhas: autocompleteItemsList.map((item, index) => linhaEquipamento(item, index, textoAmbiguo)) },
+          { id: "chamados", titulo: "Chamados", linhas: extras.chamados.map((item, index) => linhaChamado(item, base + index)) },
+          { id: "os", titulo: "OS", linhas: extras.os.map((item, index) => linhaOs(item, base + extras.chamados.length + index)) },
+        ],
       },
     });
-    const base = autocompleteItemsList.length;
-    grupo("equipamentos", "Equipamentos", autocompleteItemsList.map((item, index) => renderers.criarLinhaAutocomplete(item, index, currentQuery, callbacks(index))));
-    grupo("chamados", "Chamados", extras.chamados.map((item, index) => renderers.criarLinhaChamado(item, base + index, currentQuery, callbacks(base + index))));
-    grupo("os", "OS", extras.os.map((item, index) => renderers.criarLinhaOs(item, base + extras.chamados.length + index, currentQuery, callbacks(base + extras.chamados.length + index))));
 
     box.classList.remove("hidden");
     ajustarAlturaAutocomplete();

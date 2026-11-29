@@ -3,6 +3,7 @@ const test = require("node:test");
 
 const { criarPesquisaEquipamento: createEquipmentSearch } = require("../../frontend/src/paineis/pesquisa-equipamento/estado.ts");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
+const { criarLojaAutocomplete } = require("../../frontend/src/paineis/pesquisa-equipamento/autocomplete-loja.ts");
 
 function fakeElement(id) {
   const classes = new Set();
@@ -38,29 +39,28 @@ test("a search without results offers the closest user name and clicking it sear
   const app = new Proxy({
     invalidarBuscasEquipamento() {}, limparSelecaoEquipamento() {}, fecharAutocomplete() {}, showToast() {},
   }, { get: (target, name) => target[name] ?? (() => {}) });
+  const lojaAutocomplete = criarLojaAutocomplete();
   const feature = createEquipmentSearch({
     app, appState: {}, motion: null, transferUtils, recentEquipment: null,
     dom: {
       createTextElement: () => fakeElement("text"),
       escapeHtml: value => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"),
     },
-    equipmentSearchRenderer: () => ({ criarLinhaAutocomplete: () => fakeElement("row") }),
+    lojaAutocomplete,
     apiFetch,
   });
 
   element("input-serial").value = "bpinheirp";
   feature.handleSerialInput("bpinheirp");
   await wait(300);
-  const html = element("autocomplete-empty-state").innerHTML;
-  assert.match(html, /Você quis dizer/);
-  assert.match(html, /data-on-click="aplicarSugestaoBusca"/);
-  assert.match(html, /data-sugestao="bpinheiro"/);
+  // O estado vazio é React (autocomplete.tsx): o botão com data-on-click e data-sugestao é conferido no e2e busca-unificada.
+  assert.deepEqual(lojaAutocomplete.ler().vazio, { consulta: "bpinheirp", sugestao: "bpinheiro", comExtras: false, versao: lojaAutocomplete.ler().versao });
 
   feature.aplicarSugestaoBusca({ dataset: { sugestao: "bpinheiro" } });
   await wait(300);
   assert.equal(element("input-serial").value, "bpinheiro");
   assert.ok(requests.some(url => url.includes("q=bpinheiro&")));
-  assert.doesNotMatch(element("autocomplete-empty-state").innerHTML, /Você quis dizer/);
+  assert.equal(lojaAutocomplete.ler().vazio.sugestao, "", "a nova busca não acha sugestão: sem \"Você quis dizer\"");
 });
 
 test("Enter na barra de pesquisa e o botão Buscar levam ao Home (F1) antes de pesquisar", async () => {
@@ -84,7 +84,6 @@ test("Enter na barra de pesquisa e o botão Buscar levam ao Home (F1) antes de p
       createTextElement: () => fakeElement("text"),
       escapeHtml: value => String(value),
     },
-    equipmentSearchRenderer: () => ({ criarLinhaAutocomplete: () => fakeElement("row") }),
     apiFetch: async () => { throw Object.assign(new Error("x"), { status: 500 }); },
   });
 
