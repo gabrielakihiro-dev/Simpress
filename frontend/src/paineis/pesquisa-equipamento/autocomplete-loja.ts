@@ -68,7 +68,9 @@ const ROTULO_CAMPO: Record<string, string> = {
   titulo: "título", descricao: "descrição", solicitante: "solicitante", os_vinculada: "OS vinculada",
   serie: "série", equipamento: "equipamento", chamado_vinculado: "chamado vinculado",
 };
-const rotuloCampo = (campo: unknown): string => ROTULO_CAMPO[String(campo)] ? `encontrado em: ${ROTULO_CAMPO[String(campo)]}` : "";
+// Object.hasOwn: um valor como "__proto__" não pode virar filho do React (o erro de render esvaziaria o autocomplete).
+const rotulo = (mapa: Record<string, string>, chave: unknown): string => Object.hasOwn(mapa, String(chave)) ? mapa[String(chave)] : "";
+const rotuloCampo = (campo: unknown): string => rotulo(ROTULO_CAMPO, campo) ? `encontrado em: ${rotulo(ROTULO_CAMPO, campo)}` : "";
 const ROTULO_ABA: Record<string, string> = { novos: "Novos", antigos: "Antigos", finalizados: "Finalizados" };
 
 interface ItemEquipamento { serial?: unknown; retirada_cidade?: unknown; modelo?: unknown; usuarios_logados?: unknown; usuarios_logados_origem?: unknown; usuarios_logados_candidatos?: unknown }
@@ -89,7 +91,7 @@ export function linhaEquipamento(item: ItemEquipamento, indice: number, textoAmb
 }
 
 export function linhaChamado(item: ItemChamado, indice: number): LinhaAutocomplete {
-  const aba = ROTULO_ABA[String(item.aba)] || String(item.aba || "");
+  const aba = rotulo(ROTULO_ABA, item.aba) || String(item.aba || "");
   const campo = rotuloCampo(item.campo);
   return {
     indice, numero: String(item.numero || ""), local: aba, modelo: "Chamado Sebrae", tituloModelo: null, semUsuario: false,

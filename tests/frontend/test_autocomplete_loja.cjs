@@ -59,6 +59,10 @@ test("linha de chamado: aba com rótulo, pílula \"encontrado em\" só para camp
   assert.equal(rotulo("os_vinculada"), "encontrado em: OS vinculada");
   assert.equal(rotulo("numero"), "", "achado pelo próprio número: sem pílula");
   assert.equal(rotulo(carga("campo")), "", "campo desconhecido: sem pílula");
+  for (const chave of ["__proto__", "constructor", "toString"]) {
+    assert.equal(rotulo(chave), "", `campo ${chave}: sem pílula`);
+    assert.equal(linhaChamado({ numero: "UTIC-1", aba: chave }, 0).local, chave, `aba ${chave} sai como texto`);
+  }
   assert.equal(linhaChamado({ numero: "UTIC-1", aba: "novos", campo: "numero" }, 0).rotulo, "UTIC-1, Novos, Chamado Sebrae");
 });
 

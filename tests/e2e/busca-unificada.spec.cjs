@@ -226,6 +226,7 @@ test("estado vazio: a consulta e a sugestão aparecem como texto e o botão da s
   await expect(botao).toHaveAttribute("data-sugestao", carga("sugestao"));
   await expect(vazio.locator(".ck-ac__vazio-termo")).toHaveText('"bpin<x>"');
   await expect(vazio.getByRole("button", { name: 'Cadastrar "bpin<x>" como Novo Equipamento' })).toBeVisible();
+  await expect(vazio.locator(".ck-ac__vazio-sugestao")).toHaveText(`Você quis dizer ${carga("sugestao")}?`);
   await expect(SEM_HTML(page)).toHaveCount(0);
   await botao.click();
   await expect(entrada).toHaveValue(carga("sugestao"));
@@ -248,4 +249,34 @@ test("nova busca recria as opções sem o destaque da anterior", async ({ page }
   await expect(page.locator("#autocomplete-list [aria-selected=true], #autocomplete-list .active")).toHaveCount(0);
   await page.keyboard.press("ArrowDown");
   await expect(entrada).toHaveAttribute("aria-activedescendant", "autocomplete-option-0");
+});
+
+// DOM exato de antes da migração (innerHTML lido na main, 29/11/2026): espaços entre as tags, ordem dos atributos,
+// title="" vazio e escape. Se o JSX de autocomplete.tsx for reformatado e mudar o DOM, este teste falha.
+const LISTA_ESPERADA = "<div class=\"ck-ac__grupo\" role=\"group\" aria-labelledby=\"autocomplete-grupo-equipamentos\"><div class=\"ck-ac__grupo-cab\"><span id=\"autocomplete-grupo-equipamentos\">Equipamentos</span><span class=\"ck-ac__grupo-n\">1</span></div><div id=\"autocomplete-option-0\" role=\"option\" aria-selected=\"false\" class=\"ck-ac__item autocomplete-row\">\n        <span class=\"ck-ac__serie\"><span class=\"ck-ac__prefixo\">BRJ</span>&lt;1&gt;</span>\n        <span class=\"ck-ac__local\">PR</span>\n        <span class=\"ck-ac__modelo\" title=\"\"></span>\n        <span class=\"ck-status\" data-status=\"info\"><svg class=\"ck-ico ck-ico--xs\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#i-user\"></use></svg>Sem usuário</span>\n      </div></div><div class=\"ck-ac__grupo\" role=\"group\" aria-labelledby=\"autocomplete-grupo-chamados\"><div class=\"ck-ac__grupo-cab\"><span id=\"autocomplete-grupo-chamados\">Chamados</span><span class=\"ck-ac__grupo-n\">1</span></div><div id=\"autocomplete-option-1\" role=\"option\" aria-selected=\"false\" class=\"ck-ac__item autocomplete-row\" aria-label=\"UTIC-&amp;1, Novos, Chamado Sebrae, encontrado em: título\">\n        <span class=\"ck-ac__serie\">UTIC-&amp;1</span>\n        <span class=\"ck-ac__local\">Novos</span>\n        <span class=\"ck-ac__modelo\">Chamado Sebrae</span>\n        <span class=\"ck-ac__campo\">encontrado em: título</span>\n      </div></div><div class=\"ck-ac__grupo\" role=\"group\" aria-labelledby=\"autocomplete-grupo-os\"><div class=\"ck-ac__grupo-cab\"><span id=\"autocomplete-grupo-os\">OS</span><span class=\"ck-ac__grupo-n\">1</span></div><div id=\"autocomplete-option-2\" role=\"option\" aria-selected=\"false\" class=\"ck-ac__item autocomplete-row\" aria-label=\"72&quot;85, Oracle, S'1 · Aberta\">\n        <span class=\"ck-ac__serie\">72\"85</span>\n        <span class=\"ck-ac__local\">Oracle</span>\n        <span class=\"ck-ac__modelo\" title=\"S'1 · Aberta\">S'1 · Aberta</span>\n        \n      </div></div>";
+const VAZIO_ESPERADO = "\n          <div class=\"ck-ac__vazio\">\n            <svg class=\"ck-ico ck-ico--lg\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#i-search\"></use></svg>\n            <p class=\"ck-ac__vazio-titulo\" role=\"status\" aria-live=\"polite\">Nenhum equipamento localizado</p>\n            <p class=\"ck-ac__vazio-texto\">Nenhum registro com o termo <strong class=\"ck-ac__vazio-termo\">\"a&lt;b\"</strong> foi encontrado no inventário do SEBRAE/PR.</p>\n            <p class=\"ck-ac__vazio-sugestao\">Você quis dizer <button type=\"button\" class=\"ck-ac__vazio-sugestao-botao\" data-on-click=\"aplicarSugestaoBusca\" data-args=\"[&quot;$this&quot;]\" data-sugestao=\"a&lt;b&gt;&amp;&quot;c'\">a&lt;b&gt;&amp;\"c'</button>?</p>\n            <button type=\"button\" data-on-click=\"cadastrarNovoSerialPesquisado\" class=\"ck-btn ck-btn--primario ck-btn--sm\">\n              <svg class=\"ck-ico ck-ico--sm\" aria-hidden=\"true\" focusable=\"false\"><use href=\"#i-plus\"></use></svg>\n              <span>Cadastrar \"a&lt;b\" como Novo Equipamento</span>\n            </button>\n          </div>\n        ";
+
+test("o DOM das opções e do estado vazio fica igual ao de antes do React", async ({ page }) => {
+  const extras = { chamados: [{ numero: "UTIC-&1", aba: "novos", campo: "titulo" }], os: [{ fonte: "oracle", os: '72"85', serie: "S'1", status: "Aberta", utic: null, campo: "os" }] };
+  await preparar(page, { equipamentos: [{ serial: "BRJ<1>", modelo: "", retirada_cidade: "" }], chamadosOs: extras });
+  await page.locator("#input-serial").fill("brj");
+  await expect(page.locator("#autocomplete-list [role=option]")).toHaveCount(3);
+  expect(await page.locator("#autocomplete-list").evaluate(no => no.innerHTML)).toBe(LISTA_ESPERADA);
+  // Mouse: passar sobre a opção destaca como as setas (evento do React dentro do portal).
+  await page.locator("#autocomplete-option-1").hover();
+  await expect(page.locator("#autocomplete-option-1")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#autocomplete-option-1")).toHaveClass(/\bactive\b/);
+  await expect(page.locator("#input-serial")).toHaveAttribute("aria-activedescendant", "autocomplete-option-1");
+  await expect(page.locator("#autocomplete-option-0")).toHaveAttribute("aria-selected", "false");
+
+  await page.route("**/api/buscar-expandida*", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("listar_todos") === "true") return route.fallback();
+    return route.fulfill({ json: { items: [], total: 0, has_more: false, sugestao: "a<b>&\"c'" } });
+  });
+  await page.route("**/api/buscar/chamados-os*", route => route.fulfill({ json: { chamados: [], os: [] } }));
+  await page.locator("#input-serial").fill("a<b");
+  await expect(page.locator(".ck-ac__vazio-sugestao-botao")).toBeVisible();
+  expect(await page.locator("#autocomplete-empty-state").evaluate(no => no.innerHTML)).toBe(VAZIO_ESPERADO);
+  expect(await page.locator("#autocomplete-count").evaluate(no => no.innerHTML)).toBe("<strong>Equipamentos</strong> · 0");
 });
