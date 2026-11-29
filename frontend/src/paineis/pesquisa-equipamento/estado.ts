@@ -3,6 +3,7 @@ import type { BuscaChamadosOsResposta } from "../../api-tipos.gerado";
 import type { ApiFetchError, ApiFetchOptions } from "../../api";
 import { ENDPOINT, painelCompartilhado } from "../paineis-dados/utilitarios.ts";
 import { criarLojaAutocomplete, linhaChamado, linhaEquipamento, linhaOs, type LojaAutocomplete } from "./autocomplete-loja.ts";
+import { criarLojaHome, type LinhaHome, type LojaHome } from "./home-loja.ts";
 
 interface EquipamentoPesquisa extends Record<string, unknown> {
   serial: string;
@@ -159,6 +160,8 @@ export interface ContextoPesquisaEquipamento {
   loggedUserMarkers?: { textoAmbiguo?(candidatos: unknown): string };
   /** Montar passa a loja que autocomplete.tsx lê; sem ela (testes Node), uma loja solta. */
   lojaAutocomplete?: LojaAutocomplete;
+  /** Idem para os recentes e a lista lateral da Home (home-lista.tsx). */
+  lojaHome?: LojaHome;
   apiFetch(url: string, options: ApiFetchOptions & { responseType: "response" }): Promise<Response>;
   apiFetch<T = unknown>(url: string, options?: ApiFetchOptions & { responseType?: "json" }): Promise<T>;
 }
@@ -171,6 +174,7 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
   const { app, appState, motion, transferUtils, recentEquipment } = context;
   const { createTextElement } = context.dom;
   const lojaAutocomplete = context.lojaAutocomplete ?? criarLojaAutocomplete();
+  const lojaHome = context.lojaHome ?? criarLojaHome();
   const recentStore = recentEquipment?.createStore(() => window.localStorage) || null;
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1118,22 +1122,13 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     const section = elemento("home-recentes");
     const list = elemento("home-recentes-lista");
     if (!section || !list) return;
-    list.replaceChildren(...entries.map(entry => {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ck-recente";
-      button.dataset.serial = entry.serial;
-      button.setAttribute("aria-label", recentEquipment?.describeEntry(entry) || entry.serial);
-      button.append(
-        createTextElement("span", "ck-recente__serie", entry.serial),
-        createTextElement("span", "ck-recente__extra", entry.apelido || "Sem apelido"),
-        createTextElement("span", "ck-recente__extra", entry.cidade || "Cidade não informada"),
-      );
-      button.addEventListener("click", () => app.abrirPesquisaRecente(entry.serial));
-      item.append(button);
-      return item;
-    }));
+    lojaHome.atualizar({ recentes: { versao: lojaHome.ler().recentes.versao + 1, itens: entries.map(entry => ({
+      serial: entry.serial,
+      rotulo: recentEquipment?.describeEntry(entry) || entry.serial,
+      apelido: entry.apelido || "Sem apelido",
+      cidade: entry.cidade || "Cidade não informada",
+      aoClicar: () => app.abrirPesquisaRecente(entry.serial),
+    })) } });
     section.hidden = entries.length === 0;
   }
 
@@ -1343,12 +1338,17 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     atualizarContagemFiltro("home-filter-sem-usuario", withoutUser);
   }
 
+  // Substitui o list.replaceChildren(): nova versão recria os nós (home-lista.tsx).
+  function esvaziarListaHome() {
+    lojaHome.atualizar({ lista: { versao: lojaHome.ler().lista.versao + 1, linhas: [] } });
+  }
+
   function limparListaHome(message: string) {
     homeListItems = new Map();
     atualizarAcoesListaHome("");
     const list = elemento("home-equipment-list");
     if (list) {
-      list.replaceChildren();
+      esvaziarListaHome();
       list.setAttribute("aria-busy", "false");
       list.removeAttribute("aria-activedescendant");
       list.dataset.estado = "vazio";
@@ -1388,9 +1388,10 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     return statuses.length ? statuses : [{ tone: "ok", icon: "i-ok", label: "Sincronizado" }];
   }
 
-  function criarStatusListaHome(status: StatusItemHome, serial: string, interativo = false) {
-    const el = document.createElement(interativo ? "button" : "span");
-    el.className = interativo ? "ck-status ck-status--link" : "ck-status";
+  // Só a barra de ações usa: a pílula da lista é desenhada em home-lista.tsx.
+  function criarStatusListaHome(status: StatusItemHome, serial: string) {
+    const el = document.createElement("button");
+    el.className = "ck-status ck-status--link";
     el.dataset.status = status.tone;
     el.append(status.label);
     const svgNs = "http://www.w3.org/2000/svg";
@@ -1402,18 +1403,16 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     use.setAttribute("href", `#${status.icon}`);
     icon.append(use);
     el.prepend(icon);
-    if (interativo) {
-      (el as HTMLButtonElement).type = "button";
-      el.dataset.destino = status.destino;
-      el.dataset.categoria = status.categoria;
-      el.title = "Abrir no Resumo";
-      el.setAttribute("aria-label", `${status.label}: abrir ${serial} no Resumo (F3)`);
-      el.addEventListener("click", (event: Event) => {
-        event.stopPropagation();
-        void abrirDestinoStatusHome(status.categoria || "", serial);
-      });
-      el.addEventListener("keydown", event => event.stopPropagation());
-    }
+    el.type = "button";
+    el.dataset.destino = status.destino;
+    el.dataset.categoria = status.categoria;
+    el.title = "Abrir no Resumo";
+    el.setAttribute("aria-label", `${status.label}: abrir ${serial} no Resumo (F3)`);
+    el.addEventListener("click", (event: Event) => {
+      event.stopPropagation();
+      void abrirDestinoStatusHome(status.categoria || "", serial);
+    });
+    el.addEventListener("keydown", event => event.stopPropagation());
     return el;
   }
 
@@ -1437,7 +1436,7 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     actions.setAttribute("aria-label", `Ações de ${homeListActiveSerial}`);
     actions.append(
       createTextElement("span", "ck-lista__info", `Ações de ${homeListActiveSerial}`),
-      ...statuses.map(status => criarStatusListaHome(status, homeListActiveSerial, true)),
+      ...statuses.map(status => criarStatusListaHome(status, homeListActiveSerial)),
     );
     if (focusedDestination) actions.querySelector(`[data-categoria="${CSS.escape(focusedDestination)}"]`)?.focus({ preventScroll: true });
   }
@@ -1447,57 +1446,52 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     await app.abrirComparacaoDaSerie?.(serial, categoria);
   }
 
-  function criarPilhaStatusHome(statuses: StatusItemHome[], serial: string) {
-    const pilha = document.createElement("span");
-    pilha.className = "ck-item__status";
-    pilha.append(...statuses.map(status => criarStatusListaHome(status, serial)));
-    return pilha;
-  }
-
-  function criarOpcaoListaHome(item: ItemLista, index: number) {
-    const li = document.createElement("li");
+  function criarLinhaListaHome(item: ItemLista, index: number): LinhaHome {
     const serial = String(item?.serial || "").trim();
     const city = String(item?.retirada_cidade || "").trim();
     const user = String(item?.usuarios_logados || item?.nome_pessoa || "").trim();
     const statuses = statusDaLinhaHome(item);
-    li.className = "ck-item";
-    li.id = `home-equipment-option-${index}`;
-    li.dataset.serial = serial.toUpperCase();
-    li.setAttribute("role", "option");
-    li.setAttribute("aria-selected", String(String(appState.currentEquipamento?.serial || "").toUpperCase() === serial.toUpperCase()));
-    li.tabIndex = -1;
     const detail = [item?.modelo, user].filter(Boolean).join(" · ");
-    li.title = [serial, detail, city, ...statuses.map((status) => status.label)].filter(Boolean).join(" · ");
-    li.append(
-      createTextElement("span", "ck-item__serie", serial || "Série não informada"),
-      createTextElement("span", "ck-item__local", city || "Sem cidade"),
-      createTextElement("span", "ck-item__sub", detail || "Sem modelo ou usuário"),
-      criarPilhaStatusHome(statuses, serial),
-    );
-    li.addEventListener("click", () => {
-      const list = elemento("home-equipment-list");
-      list.setAttribute("aria-activedescendant", li.id);
-      list.querySelectorAll('[role="option"]').forEach(option => option.classList.toggle("is-focused", option === li));
-      atualizarAcoesListaHome(serial);
-      app.selecionarItemAutocomplete(item);
-    });
-    return li;
+    return {
+      id: `home-equipment-option-${index}`,
+      serial: serial.toUpperCase(),
+      serie: serial || "Série não informada",
+      cidade: city || "Sem cidade",
+      detalhe: detail || "Sem modelo ou usuário",
+      titulo: [serial, detail, city, ...statuses.map((status) => status.label)].filter(Boolean).join(" · "),
+      selecionado: String(appState.currentEquipamento?.serial || "").toUpperCase() === serial.toUpperCase(),
+      statuses: statuses.map(({ tone, icon, label }) => ({ tone, icon, label })),
+      aoClicar: li => {
+        const list = elemento("home-equipment-list");
+        list.setAttribute("aria-activedescendant", li.id);
+        list.querySelectorAll('[role="option"]').forEach(option => option.classList.toggle("is-focused", option === li));
+        atualizarAcoesListaHome(serial);
+        app.selecionarItemAutocomplete(item);
+      },
+    };
   }
 
   function renderHomeList(items: ItemLista[], append = false) {
     const list = elemento("home-equipment-list");
     if (!list || typeof list.querySelectorAll !== "function") return;
     if (!append) {
-      list.replaceChildren();
       list.removeAttribute("aria-activedescendant");
       homeListItems = new Map();
     }
+    // Linhas já desenhadas ficam com os mesmos objetos: o React não mexe no destaque imperativo delas.
+    const linhas = append ? [...lojaHome.ler().lista.linhas] : [];
+    const series = new Set(linhas.map(linha => linha.serial));
     (Array.isArray(items) ? items : []).forEach((item, index) => {
       const serial = String(item?.serial || "").trim().toUpperCase();
-      if (serial && list.querySelector(`[data-serial="${CSS.escape(serial)}"]`)) return;
-      if (serial) homeListItems.set(serial, item);
-      list.appendChild(criarOpcaoListaHome(item, homeListOffset + index));
+      if (serial && series.has(serial)) return;
+      if (serial) {
+        homeListItems.set(serial, item);
+        series.add(serial);
+      }
+      linhas.push(criarLinhaListaHome(item, homeListOffset + index));
     });
+    const versao = lojaHome.ler().lista.versao;
+    lojaHome.atualizar({ lista: { versao: append ? versao : versao + 1, linhas } });
     const selected = String(appState.currentEquipamento?.serial || "").trim();
     if (selected) highlightHomeListItem(selected);
     else if (homeListActiveSerial && !list.querySelector(`[data-serial="${CSS.escape(homeListActiveSerial.toUpperCase())}"]`)) atualizarAcoesListaHome("");
@@ -1522,7 +1516,7 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
       homeListOffset = 0;
       homeListTotal = 0;
       homeListHasMore = false;
-      list.replaceChildren();
+      esvaziarListaHome();
       list.setAttribute("aria-busy", "true");
       list.dataset.estado = "carregando";
       list.removeAttribute("aria-activedescendant");
@@ -1567,7 +1561,8 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
       }
       renderHomeList(result.items, !reset);
       const empty = elemento("home-list-empty");
-      const hasItems = list.children.length > 0;
+      const shown = lojaHome.ler().lista.linhas.length;
+      const hasItems = shown > 0;
       list.dataset.estado = hasItems ? "pronto" : "vazio";
       if (empty) {
         empty.textContent = homeListQuery
@@ -1577,7 +1572,6 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
       }
       const count = elemento("home-list-count");
       if (count) {
-        const shown = list.children.length;
         count.textContent = homeListHasMore
           ? `Mostrando ${shown.toLocaleString("pt-BR")} de ${homeListTotal.toLocaleString("pt-BR")}`
           : `${homeListTotal.toLocaleString("pt-BR")} ${homeListTotal === 1 ? "equipamento" : "equipamentos"}`;
