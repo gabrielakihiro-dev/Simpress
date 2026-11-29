@@ -17,6 +17,7 @@ export function PainelOsResumo({ alvos, loja }: { alvos: AlvosOs; loja: LojaOs }
   useLayoutEffect(() => {
     if (!abas) return;
     for (const [aba, { botao }] of Object.entries(alvos.abas)) {
+      if (!abas[aba]) continue; // aba sem número na loja: o botão fica como estava
       const { n, rotulo } = abas[aba];
       botao.setAttribute("aria-label", rotulo);
       if (n) botao.removeAttribute("data-zero");
