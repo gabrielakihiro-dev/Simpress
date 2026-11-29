@@ -2,6 +2,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { apiFetch } from "../../api";
 import { criarFerramentasCockpit } from "./estado";
+import { PainelOsResumo, type AlvosOs } from "./os-resumo";
+import { criarLojaOs } from "./os-loja";
 import { PainelPlanilhas, type AlvosPlanilhas } from "./planilhas";
 import { criarLojaPlanilhas } from "./planilhas-loja";
 import type { ContextoFerramentasCockpit } from "./tipos";
@@ -16,8 +18,14 @@ const IDS_PLANILHAS: Record<keyof AlvosPlanilhas, string> = {
   titulo: "cockpit-sheets-detail-title", sub: "cockpit-sheets-detail-sub", selo: "cockpit-sheets-detail-badge",
 };
 
+const OS_ABAS = ["abertas", "finalizadas"];
+
 export function montar(container: HTMLElement) {
   const loja = criarLojaPlanilhas();
+  const lojaOs = criarLojaOs();
+  // Síncrono: selectTicketTriage foca o botão novo da triagem logo depois de gravar (nunca grave de dentro de render ou efeito).
+  const gravarOs = lojaOs.atualizar;
+  lojaOs.atualizar = parte => flushSync(() => gravarOs(parte));
   const app = window as unknown as ContextoFerramentasCockpit["app"];
   const acoes = criarFerramentasCockpit({
     app,
@@ -25,6 +33,7 @@ export function montar(container: HTMLElement) {
     apiFetch,
     historyFormat: window.SimpressHistoryFormat,
     lojaPlanilhas: loja,
+    lojaOs,
   });
   // Falha na Planilhas não derruba as outras ferramentas: as ações voltam sempre.
   try {
@@ -39,6 +48,25 @@ export function montar(container: HTMLElement) {
     flushSync(() => { createRoot(container).render(<PainelPlanilhas alvos={alvos} loja={loja} />); });
   } catch (erro) {
     console.error("Ferramentas do Cockpit: a sub-aba Planilhas não foi montada.", erro);
+  }
+  // KPIs, triagem e números das abas da F6 (os-resumo.tsx): outro root, para uma falha aqui não derrubar a Planilhas nem as ações.
+  try {
+    const achar = (id: string) => {
+      const alvo = document.getElementById(id);
+      if (!alvo) throw new Error(`Falta #${id} no HTML.`);
+      return alvo;
+    };
+    const alvosOs: AlvosOs = {
+      kpis: achar("cockpit-tickets-kpis"), triagem: achar("cockpit-tickets-triage"),
+      abas: Object.fromEntries(OS_ABAS.map(nome => [nome, { botao: achar(`os-aba-${nome}`), contagem: achar(`os-${nome}-contagem`) }])),
+    };
+    // Só limpa depois de achar todos; o estado inicial da loja reproduz o "0" do partial.
+    alvosOs.kpis.replaceChildren();
+    alvosOs.triagem.replaceChildren();
+    Object.values(alvosOs.abas).forEach(({ contagem }) => contagem.replaceChildren());
+    flushSync(() => { createRoot(document.createElement("div")).render(<PainelOsResumo alvos={alvosOs} loja={lojaOs} />); });
+  } catch (erro) {
+    console.error("Ferramentas do Cockpit: KPIs, triagem e abas da OS não foram montados.", erro);
   }
   return acoes;
 }
