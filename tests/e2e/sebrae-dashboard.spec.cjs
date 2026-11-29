@@ -1877,3 +1877,17 @@ test("chips da última leitura: popover aberto no F5, F6 troca de painel e o Esc
   await page.keyboard.press("Escape");
   await expect(os).toBeHidden();
 });
+
+test("chips da última leitura: popover aberto, F5 fechado sem clique e F6 aberto sem clique: o Esc fecha o F6 (não é engolido)", async ({ page, request }) => {
+  await page.route("**/api/sebrae/antigos/ler", rota => (rota.request().method() === "GET" ? rota.fulfill({ json: LEITURA_COM_FALHAS }) : rota.fallback()));
+  const { painel } = await abrirPainel(page, request);
+  await painel.locator("#btn-sebrae-falhas").click();
+  await expect(painel.locator("#sebrae-falhas-popover")).toBeVisible();
+  await page.evaluate(() => window.fecharPainelCockpit(false)); // o mesmo que Ctrl+K/F1 fazem: fecha o F5 sem clique
+  await expect(painel).toBeHidden();
+  await page.evaluate(() => window.abrirChamadoDaOs([], "SERIE-X", "OS-X")); // abre o F6 sem clique
+  const os = page.locator('[data-cockpit-tool-panel="chamados"]');
+  await expect(os).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(os).toBeHidden();
+});

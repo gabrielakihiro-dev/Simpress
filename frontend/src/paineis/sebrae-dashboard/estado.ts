@@ -2315,6 +2315,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     botao?.addEventListener("click", () => abrirFalhas(!leitura.ler().falhasAbertas));
     document.addEventListener?.("keydown", evento => {
       if (evento.key !== "Escape" || !leitura.ler().falhasAbertas) return;
+      if (!botao?.getClientRects().length) return abrirFalhas(false); // F5 escondido (fechado sem clique): o Esc segue para o painel visível
       evento.preventDefault(); // o Esc do popover não fecha também o F5: os ouvintes do painel conferem defaultPrevented
       abrirFalhas(false);
       botao?.focus();
