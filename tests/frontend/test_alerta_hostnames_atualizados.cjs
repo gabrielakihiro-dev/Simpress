@@ -5,16 +5,16 @@ const { assembledHtml } = require("./support/assembled-html.cjs");
 const { criarIndicadoresHome: createDashboard } = require("../../frontend/src/paineis/indicadores-home/estado.ts");
 const { createDomUtils } = require("../../frontend/src/comum/dom-utils.ts");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
+const { criarLojaIndicadores } = require("../../frontend/src/paineis/indicadores-home/lojas.ts");
 
 const html = assembledHtml();
 
 function criarElemento() {
   const ouvintes = {};
   return {
-    hidden: true, dataset: {}, textContent: "", children: [], ouvintes,
+    hidden: true, dataset: {}, textContent: "", ouvintes,
     querySelector() { return this; },
     addEventListener(tipo, funcao) { ouvintes[tipo] = funcao; },
-    replaceChildren(...itens) { this.children = itens; },
   };
 }
 
@@ -26,18 +26,18 @@ function montar() {
   const doc = {
     getElementById: id => elementos[id] || null,
     addEventListener: (tipo, funcao) => { ouvintes[tipo] = funcao; },
-    createElement: () => ({ textContent: "", dataset: {}, append(filho) { this.filho = filho; } }),
   };
   const anterior = global.document;
   global.document = doc;
   const aberturas = [];
+  const loja = criarLojaIndicadores();
   const dashboard = createDashboard({
     app: { abrirComparacaoDaSerie: (...args) => aberturas.push(args) },
-    transferUtils, motion: {}, dom: createDomUtils(doc),
+    transferUtils, motion: {}, dom: createDomUtils(doc), lojas: loja,
   });
   dashboard.inicializarAlertasOsDivergencias();
   const painel = detalhe => ouvintes["simpress:painel-atualizado"]({ detail: detalhe });
-  return { card, lista, aberturas, painel, restaurar: () => { global.document = anterior; } };
+  return { card, lista, loja, aberturas, painel, restaurar: () => { global.document = anterior; } };
 }
 
 test("o partial traz o cartão com título curto e a lista, escondidos", () => {
@@ -55,8 +55,9 @@ test("com total > 0 mostra uma linha por série e o clique abre a Comparação n
     ] } });
     assert.equal(cena.card.hidden, false);
     assert.match(cena.card.textContent, /^2 séries mudaram de hostname\./);
-    assert.deepEqual(cena.lista.children.map(li => li.filho.textContent), [
-      "BRJ100AAAA: PRNOTE001 → PRNOTE002", "BRJ100BBBB: PRNOTE003 → PRNOTE004",
+    assert.deepEqual(cena.loja.ler().hostnames.itens, [
+      { serie: "BRJ100AAAA", texto: "BRJ100AAAA: PRNOTE001 → PRNOTE002" },
+      { serie: "BRJ100BBBB", texto: "BRJ100BBBB: PRNOTE003 → PRNOTE004" },
     ]);
     assert.equal(cena.lista.hidden, false);
     cena.lista.ouvintes.click({ target: { closest: () => ({ dataset: { serie: "BRJ100BBBB" } }) } });
