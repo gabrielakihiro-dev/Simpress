@@ -28,7 +28,10 @@ test("Home keeps focusable status actions outside options and updates their seri
   const { harness, list, press, actions } = await createStatusHarness();
   const [first] = list.children;
   const descendants = item => item.children.flatMap(child => typeof child === "object" ? [child, ...descendants(child)] : []);
-  assert.equal(descendants(first).filter(child => child.type === "button").length, 0, "options must contain no interactive descendants");
+  // A opção é desenhada por home-lista.tsx: a loja só leva pílulas sem destino; o DOM sem botão é conferido no e2e.
+  for (const linha of harness.lojaHome.ler().lista.linhas) {
+    for (const status of linha.statuses) assert.deepEqual(Object.keys(status), ["tone", "icon", "label"], "options must contain no interactive descendants");
+  }
   press("Home");
   assert.equal(actions.attributes.get("aria-label"), "Ações de S1");
   assert.equal(actions.hidden, false);
@@ -179,7 +182,8 @@ test("Home chip Sem usuário opens the Resumo on the notebook row; other types a
   assert.equal(actions.hidden, true, "a monitor is not in the Resumo list, so its Sem usuário chip is not a link");
   press("ArrowDown");
   assert.equal(actions.hidden, true, "a series with a user has no Sem usuário action");
-  const pills = descendants(list.children[0]).filter(child => child.dataset?.status === "info");
+  const pills = harness.lojaHome.ler().lista.linhas[0].statuses.filter(status => status.tone === "info");
   assert.equal(pills.length, 1, "the list keeps the non-interactive Sem usuário badge");
-  assert.equal(pills[0].type, undefined);
+  assert.equal(pills[0].label, "Sem usuário");
+  assert.deepEqual(Object.keys(pills[0]), ["tone", "icon", "label"], "a pílula da lista não tem destino nem categoria");
 });

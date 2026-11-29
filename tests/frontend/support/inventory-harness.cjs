@@ -11,6 +11,7 @@ const annotationAutosave = require("../../../frontend/src/comum/history-annotati
 const { createAccessibleDialogs: accessibleDialogs } = require("../../../frontend/src/ui/accessible-dialogs.ts");
 const { createNotifications: notifications } = require("../../../frontend/src/ui/ui-notifications.ts");
 const { criarPesquisaEquipamento } = require("../../../frontend/src/paineis/pesquisa-equipamento/estado.ts");
+const { criarLojaHome } = require("../../../frontend/src/paineis/pesquisa-equipamento/home-loja.ts");
 const { criarFormularioTransferencia } = require("../../../frontend/src/paineis/transporte/estado.ts");
 const { criarContatosRegionais } = require("../../../frontend/src/paineis/contatos-regionais/estado.ts");
 const { criarAcoesCartaoEquipamento } = require("../../../frontend/src/paineis/cartao-equipamento/estado.ts");
@@ -243,6 +244,7 @@ function createAppHarness(fetchApi, { stubDisplay = true, confirmResult = true, 
     context,
     effects,
     localStorage,
+    lojaHome: context.lojaHome,
     element: id => document.getElementById(id),
     run(source) {
       const result = vm.runInContext(source, context);
@@ -264,6 +266,48 @@ function createAppHarness(fetchApi, { stubDisplay = true, confirmResult = true, 
 
 function apiResponse(body, { status = 200, ok = status >= 200 && status < 300 } = {}) {
   return { ok, status, json: async () => body };
+}
+
+// Espelho mínimo de home-lista.tsx no DOM falso: os testes de estado.ts (teclado, clique, destaque) precisam de li com
+// id, data-serial, role e aria-selected. O DOM exato (spans, pílulas sem botão) é conferido no e2e (react-b2.spec.cjs).
+function espelharLojaHome(loja, document) {
+  let recentes = null;
+  let lista = null;
+  loja.assinar(() => {
+    const atual = loja.ler();
+    if (atual.recentes !== recentes) {
+      recentes = atual.recentes;
+      document.getElementById("home-recentes-lista").replaceChildren(...recentes.itens.map(item => {
+        const li = new FakeElement();
+        const button = new FakeElement();
+        button.type = "button";
+        button.className = "ck-recente";
+        button.dataset.serial = item.serial;
+        button.setAttribute("aria-label", item.rotulo);
+        button.addEventListener("click", () => item.aoClicar());
+        li.append(button);
+        return li;
+      }));
+    }
+    if (atual.lista !== lista) {
+      const mesmaVersao = lista && atual.lista.versao === lista.versao;
+      const novas = (mesmaVersao ? atual.lista.linhas.slice(lista.linhas.length) : atual.lista.linhas).map(linha => {
+        const li = new FakeElement(linha.id);
+        li.className = "ck-item";
+        li.dataset.serial = linha.serial;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(linha.selecionado));
+        li.tabIndex = -1;
+        li.title = linha.titulo;
+        li.addEventListener("click", () => linha.aoClicar(li));
+        return li;
+      });
+      const ul = document.getElementById("home-equipment-list");
+      if (mesmaVersao) ul.append(...novas);
+      else ul.replaceChildren(...novas);
+      lista = atual.lista;
+    }
+  });
 }
 
 function mountReactPanels(context, document, window, effects, fetchApi) {
@@ -330,6 +374,9 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
     apiFetch: requestApi,
   });
 
+  const lojaHome = criarLojaHome();
+  espelharLojaHome(lojaHome, document);
+  context.lojaHome = lojaHome;
   const actions = criarPesquisaEquipamento({
     app,
     appState,
@@ -338,6 +385,7 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
     recentEquipment: null,
     dom: window.SimpressDomUtils(document),
     equipmentSearchRenderer: window.SimpressEquipmentSearchRenderers,
+    lojaHome,
     apiFetch: requestApi,
   });
   window.SimpressReact["pesquisa-equipamento"] = actions;
