@@ -167,6 +167,7 @@ test("the Cockpit report loads the selected month and keeps the existing XLSX do
   expect(requestedData).toContain("2026-09");
   expect(requestedWorkbook).toEqual(["2026-09"]);
   await expect(page.locator("#toast-container")).toContainText("Planilha Exportada com Sucesso!");
+  await expect(page.locator("#cockpit-monthly-export")).toBeFocused(); // o botão ficou desabilitado durante o GET: o foco volta a ele
 });
 
 test("the Cockpit report shows local API errors in its status region and in a toast", async ({ page }) => {

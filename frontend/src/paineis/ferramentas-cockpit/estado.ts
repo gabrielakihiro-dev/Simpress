@@ -1904,6 +1904,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");
+      if (document.activeElement === document.body) button.focus(); // o botão desabilitado perdeu o foco durante o GET
     }
   }
 
