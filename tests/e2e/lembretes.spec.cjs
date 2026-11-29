@@ -751,6 +751,7 @@ test("Criar lembrete: falha ao gravar mantém o diálogo aberto com o texto", as
   await expect(descricaoCriar(page)).toHaveValue(texto);
   await expect(confirmarCriar(page)).toBeEnabled();
   await expect(page.locator("#termos-status-entrega")).toHaveText("");
+  await expect(confirmarCriar(page)).toBeFocused();
   expect(await apiLembretes(page)).toEqual([]);
 });
 
