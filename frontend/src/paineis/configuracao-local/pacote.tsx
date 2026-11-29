@@ -62,7 +62,11 @@ export function SecaoPacoteLocal({ visivel, revisao, Cabecalho }: Props) {
     setOcupado("pasta"); setErroPasta("");
     try {
       aplicar(await apiFetch<Lista>(`${BASE}/pasta`, { method: "PUT", headers: JSON_H, body: JSON.stringify({ pasta: pasta.trim() }), errorMessage: "Não foi possível salvar a pasta." }));
-    } catch (err) { setErroPasta(mensagem(err, "Não foi possível salvar a pasta.")); } finally { setOcupado(""); }
+    } catch (err) { setErroPasta(mensagem(err, "Não foi possível salvar a pasta.")); } finally {
+      setOcupado("");
+      // o botão focado ficou desabilitado durante o PUT: o foco volta quando o React o redesenha
+      requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById("cfg-local-pacote-salvar-pasta")?.focus(); });
+    }
   }
 
   async function exportar() {
