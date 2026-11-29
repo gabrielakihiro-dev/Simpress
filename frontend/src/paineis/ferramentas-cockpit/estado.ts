@@ -1167,7 +1167,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         },
       };
     });
+    // cada desenho recria os botões (gravação com flushSync): quem tinha o foco numa pílula o recupera pela posição
+    const lista = byId("cockpit-monthly-periods");
+    const focada = Array.from(lista.children ?? []).indexOf(document.activeElement as Element);
     lojaRelatorio.atualizar({ pilulas, versao: lojaRelatorio.ler().versao + 1 });
+    if (focada >= 0) (lista.children[focada] as ElementoCockpit | undefined)?.focus?.();
   }
 
   // ---- Relatório mensal (F8): Novo layout (18/11/2026), em quatro sub-abas ----

@@ -783,3 +783,14 @@ test("the report top draws the month pills and the period seal in the DOM", asyn
   await expect(osCount).toHaveText("0");
   await expect(osCount).not.toHaveAttribute("data-status", /[\s\S]*/);
 });
+
+test("the month pill keeps the focus after the click redraws the pills", async ({ page }) => {
+  await routeMonthly(page);
+  await page.goto("/");
+  await openMonthlyReport(page);
+  const pills = page.locator("#cockpit-monthly-periods button.ck-pilula");
+  await expect(pills).toHaveCount(3);
+  await pills.nth(1).click();
+  await expect(pills.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(pills.nth(1)).toBeFocused();
+});
