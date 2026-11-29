@@ -81,6 +81,30 @@ test("cartão atenção: só conferir; vira urgente de novo quando aparece sem_b
   } finally { cena.restaurar(); }
 });
 
+test("cartão atenção: só usuario_endpoint (backup confirmado perdido); com sem_backup o título urgente prevalece", () => {
+  const cena = montarCartao();
+  try {
+    cena.dashboard.renderizarAlertaBackupsRegionais(painel({ sem_backup: [], conferir: [], usuario_endpoint: ["Londrina"] }));
+    assert.equal(cena.card.hidden, false);
+    assert.equal(cena.card.dataset.gravidade, "atencao");
+    assert.equal(cena.card.dataset.state, "conferir");
+    assert.equal(cena.titulo.textContent, "Backup perdeu a confirmação");
+    assert.equal(cena.selo.textContent, "Atenção");
+    assert.equal(cena.texto.textContent, "1 regional perdeu backup confirmado: usuário encontrado no Endpoint.");
+    assert.deepEqual(cena.lista.children.map(li => li.textContent), ["Londrina — backup confirmado com usuário no Endpoint"]);
+
+    cena.dashboard.renderizarAlertaBackupsRegionais(painel({ usuario_endpoint: ["Londrina", "Maringá"] }));
+    assert.equal(cena.texto.textContent, "2 regionais perderam backup confirmado: usuário encontrado no Endpoint.");
+
+    cena.dashboard.renderizarAlertaBackupsRegionais(painel({ sem_backup: ["Cascavel"], conferir: [], usuario_endpoint: ["Londrina"] }));
+    assert.equal(cena.titulo.textContent, "Sem backup disponível");
+    assert.equal(cena.card.dataset.gravidade, "urgente");
+    assert.equal(cena.texto.textContent, "1 regional está sem backup disponível. 1 regional perdeu backup confirmado: usuário encontrado no Endpoint.");
+    const visivel = [cena.texto.textContent, ...cena.lista.children.map(li => li.textContent)].join(" ");
+    assert.ok(!visivel.includes(APELIDO) && !visivel.includes("BRAAA11111"));
+  } finally { cena.restaurar(); }
+});
+
 test("sem dados, serviço desligado, indisponível ou sem pendências escondem o cartão", () => {
   const cena = montarCartao();
   try {

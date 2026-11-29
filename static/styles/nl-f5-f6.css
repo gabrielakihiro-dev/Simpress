@@ -302,16 +302,15 @@ button.sebrae-chip[aria-expanded="true"] .ck-ico { transform: rotate(180deg); }
 }
 .ck-ferr-painel[data-cockpit-tool-panel="chamados"] .ck-barra-ferr > .ckp-alternar { border-color: var(--nl-bd2); border-radius: var(--nl-raio-controle); }
 #cockpit-tickets-search, #cockpit-tickets-relation {
-  border-color: var(--nl-bd2); border-radius: var(--nl-raio-controle); background: var(--nl-card2); color: var(--nl-tx);
+  border-color: var(--nl-bd2); border-radius: var(--nl-raio-controle); background-color: var(--nl-card2); color: var(--nl-tx);
   font: 500 14px/1.2 var(--fonte-corpo);
 }
-#cockpit-tickets-search { height: 44px; padding: 0 14px; }
+/* Relação: lista suspensa fechada (mostra só a opção escolhida), na altura da busca. */
+#cockpit-tickets-search, #cockpit-tickets-relation { height: 44px; padding: 0 14px; }
+/* Espaço à direita para a seta de select.ck-entrada (background-image, por isso background-color acima). */
+#cockpit-tickets-relation { padding-right: 32px; }
 #cockpit-tickets-search:focus-visible, #cockpit-tickets-relation:focus-visible { border-color: rgba(var(--nl-i), .6); outline: 2px solid rgba(var(--nl-i), .35); outline-offset: 1px; }
-/* Relação: lista de 5 opções sempre visível (select com size), sem menu fechado. */
-#cockpit-tickets-relation { height: auto; padding: 4px; overflow-y: auto; }
-#cockpit-tickets-relation option { min-height: 30px; padding: 6px 10px; border-radius: 8px; }
-#cockpit-tickets-relation option:checked { background: rgba(var(--nl-i), .18) linear-gradient(0deg, rgba(var(--nl-i), .18), rgba(var(--nl-i), .18)); color: var(--nl-itx); }
-/* Com foco o Chrome troca o destaque da opção por um padrão do sistema; o esquema de cor do tema evita texto cinza sobre fundo claro no escuro. */
+/* O esquema de cor do tema faz o menu nativo aberto seguir o claro/escuro. */
 [data-theme="dark"] #cockpit-tickets-relation { color-scheme: dark; }
 [data-theme="light"] #cockpit-tickets-relation { color-scheme: light; }
 

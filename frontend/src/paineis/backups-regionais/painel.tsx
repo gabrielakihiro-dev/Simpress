@@ -41,6 +41,7 @@ const MOTIVOS_CONFIRMACAO: Record<string, string> = {
   cidade_mudou: "a confirmação anterior era de outra cidade",
   usuario_mudou: "o usuário do Endpoint mudou",
   usuario_vigente: "a confirmação anterior perdeu o efeito: usuário vigente",
+  usuario_endpoint: "usuário encontrado no Endpoint",
   bloqueio: "a confirmação anterior perdeu o efeito: máquina bloqueada",
 };
 const ORIGENS: Record<string, string> = { marca: "Marca no apelido", confirmacao: "Confirmado manualmente" };

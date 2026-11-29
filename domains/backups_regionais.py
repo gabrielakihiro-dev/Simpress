@@ -234,7 +234,7 @@ def build_backups_regionais(
         )
         usuario_atual = endpoint_user_for_serial(endpoint, chave).strip() if presente else ""
         usuario_pleno = bool(usuario_manual) or trava_ativa or (recente and bool(usuario_atual))
-        usuario_firme = bool(usuario_manual) or trava_ativa  # confirmação nova ignora o usuário recente do Endpoint
+        usuario_firme = bool(usuario_manual) or trava_ativa
         usuario_vigente = usuario_pleno
         bloqueio = _bloqueio(estado_cobertura, serie, hoje, manutencao)
         duplicada = bool(item.get("serie_detalhes_duplicada")) or chave in endpoint.get("duplicates", {})
@@ -250,10 +250,14 @@ def build_backups_regionais(
             usuario_mudou = nova and presente and bool(ref_atual) and ref_atual != confirmada["usuario_ref"]
             # Apelido manual + usuário real novo: a confirmação não cai, espera o Manter ou Excluir do usuário.
             decisao_pendente = usuario_mudou and chave in apelido_manual
+            # Confirmação nova ignora o Administrador (sem usuario_ref); a de 7 dias segue o usuário pleno.
+            derruba = usuario_firme or (usuario_pleno and (not nova or bool(ref_atual)))
             motivo_invalida = (
                 "expirada" if not nova and (expira is None or agora >= expira)
                 else "cidade_mudou" if normalize_reference_value(confirmada["cidade"]) != normalize_reference_value(cidade_cadastro)
-                else "usuario_vigente" if (usuario_firme if nova else usuario_pleno)
+                else "usuario_vigente" if usuario_firme
+                else "usuario_endpoint" if derruba and ref_atual  # só o usuário recente do Endpoint: derruba qualquer confirmação, inclusive Manter
+                else "usuario_vigente" if derruba  # legada com Administrador (sem usuario_ref): cai calada, sem sino
                 else "usuario_mudou" if usuario_mudou and not decisao_pendente
                 else "bloqueio" if bloqueio
                 else None
@@ -268,7 +272,7 @@ def build_backups_regionais(
                 }
                 if decisao_pendente:
                     confirmacao_vigente["decisao_pendente"] = True
-                usuario_vigente = usuario_firme if nova else usuario_pleno
+                usuario_vigente = derruba
 
         marca_valida = bool(cidade_lida) and motivo_marca is None
         mudou = confirmacao_invalidada is not None and confirmacao_invalidada["motivo"] == "usuario_mudou"
@@ -316,7 +320,7 @@ def build_backups_regionais(
 
     completo = fontes["cadastro"] and endpoint_ok and estado_cobertura is not None and not manutencao.ilegivel
     prioritarias: List[Dict[str, Any]] = []
-    pendencias: Dict[str, List[str]] = {"sem_backup": [], "conferir": []}
+    pendencias: Dict[str, List[str]] = {"sem_backup": [], "conferir": [], "usuario_endpoint": []}
     for chave, cidade in _PRIORITARIAS.items():
         grupo = grupos[chave]
         grupo["backups"].sort(key=lambda backup: backup["origem"] != "marca")  # estável: marca antes de confirmação
@@ -327,8 +331,10 @@ def build_backups_regionais(
             else "sem_backup" if completo
             else "dados_insuficientes"
         )
-        if status in pendencias:
+        if status in ("sem_backup", "conferir"):
             pendencias[status].append(cidade)
+        if any((e.get("confirmacao") or {}).get("motivo") == "usuario_endpoint" for e in grupo["excluidos"]):
+            pendencias["usuario_endpoint"].append(cidade)  # só a cidade, nunca série, apelido ou usuário
         prioritarias.append({
             "cidade": cidade, "status": status, "contados": contados, "minimo": MINIMO,
             "excedente": max(0, contados - MINIMO),
