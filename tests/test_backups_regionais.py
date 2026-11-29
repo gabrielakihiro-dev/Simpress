@@ -495,7 +495,7 @@ class StatusESobrasTests(unittest.TestCase):
             "Maringá": "sem_backup", "Ponta Grossa": "sem_backup",
         })
         self.assertEqual(resultado["pendencias"], {
-            "sem_backup": ["Pato Branco", "Maringá", "Ponta Grossa"], "conferir": ["Londrina"],
+            "sem_backup": ["Pato Branco", "Maringá", "Ponta Grossa"], "conferir": ["Londrina"], "usuario_endpoint": [],
         })
         self.assertEqual(resultado["limitacoes"], [])
 
@@ -517,7 +517,7 @@ class StatusESobrasTests(unittest.TestCase):
                 argumentos = {"equipamentos": base, "indice": indice, **extra}
                 resultado = calcular(argumentos.pop("equipamentos"), argumentos.pop("indice"), **argumentos)
                 self.assertEqual({r["status"] for r in resultado["prioritarias"]}, {"dados_insuficientes"})
-                self.assertEqual(resultado["pendencias"], {"sem_backup": [], "conferir": []})
+                self.assertEqual(resultado["pendencias"], {"sem_backup": [], "conferir": [], "usuario_endpoint": []})
                 self.assertEqual(len(resultado["limitacoes"]), 1)
 
     def test_fontes_e_limitacoes(self):
@@ -707,16 +707,32 @@ class ConfirmarBackupCalculoTests(unittest.TestCase):
         }])
         self.assertEqual(regional(resultado, "Cascavel")["backups"], [])
 
-    def test_usuario_novo_com_verificacao_recente_vira_usuario_mudou(self):
-        resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), "maria")),
-                             [novo("NB1", usuario_ref=ref("joao"))])
-        self.assertEqual([e["motivo"] for e in self.excluido(resultado)], ["usuario_mudou"])
+    def test_usuario_recente_no_endpoint_derruba_a_confirmacao_nova(self):
+        # Outro usuário ou o mesmo: o Endpoint achou a série com usuário há menos de 7 dias; nada é apagado.
+        for usuario in ("maria", "SEBRAE\\Joao "):
+            with self.subTest(usuario=usuario):
+                resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), usuario)),
+                                     [novo("NB1", usuario_ref=ref("joao"))])
+                self.assertEqual(self.excluido(resultado), [{
+                    "serie": "NB1", "motivo": "usuario_vigente",
+                    "confirmacao": {"estado": "invalidada", "motivo": "usuario_endpoint"},
+                }])
+                self.assertEqual(regional(resultado, "Cascavel")["backups"], [])
+                self.assertEqual(resultado["pendencias"]["usuario_endpoint"], ["Cascavel"])
+                self.assertIn("Cascavel", [c["cidade"] for c in resultado["prioritarias"]])
+                self.assertNotIn("NB1", json.dumps(resultado["pendencias"]))
 
-    def test_mesmo_usuario_recente_continua_backup(self):
-        resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), "SEBRAE\\Joao ")),
-                             [novo("NB1", usuario_ref=ref("joao"))])
-        self.assertEqual(series(regional(resultado, "Cascavel")["backups"]), ["NB1"])
-        self.assertEqual(self.excluido(resultado), [])
+    def test_manter_com_usuario_recente_tambem_cai(self):
+        # Manter regrava a confirmação com o usuário atual; com verificação recente ela volta a cair.
+        resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), "maria")),
+                             [novo("NB1", usuario_ref=ref("maria"))])
+        self.assertEqual(self.excluido(resultado)[0]["confirmacao"], {"estado": "invalidada", "motivo": "usuario_endpoint"})
+        self.assertEqual(resultado["pendencias"]["usuario_endpoint"], ["Cascavel"])
+
+    def test_usuario_manual_nao_usa_o_motivo_do_endpoint(self):
+        resultado = calcular([notebook("NB1")], endpoint(manual={"NB1": "joao"}), [novo("NB1", usuario_ref=ref("joao"))])
+        self.assertEqual(self.excluido(resultado)[0]["confirmacao"]["motivo"], "usuario_vigente")
+        self.assertEqual(resultado["pendencias"]["usuario_endpoint"], [])
 
     def test_sem_usuario_e_aparece_usuario_exclui(self):
         resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=30), "maria")), [novo("NB1")])
@@ -780,6 +796,13 @@ class ConfirmarBackupCalculoTests(unittest.TestCase):
     def test_confirmacao_7_dias_com_usuario_recente_continua_excluindo(self):
         resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), "joao")), [antigo("NB1")])
         self.assertEqual([e["motivo"] for e in self.excluido(resultado)], ["usuario_vigente"])
+        self.assertEqual(self.excluido(resultado)[0]["confirmacao"], {"estado": "invalidada", "motivo": "usuario_endpoint"})
+        self.assertEqual(resultado["pendencias"]["usuario_endpoint"], ["Cascavel"])
+
+    def test_confirmacao_7_dias_com_administrador_recente_cai_calada(self):
+        resultado = calcular([notebook("NB1")], endpoint(("NB1", "H1", antes(days=1), ".\\Administrador")), [antigo("NB1")])
+        self.assertEqual(self.excluido(resultado)[0]["confirmacao"], {"estado": "invalidada", "motivo": "usuario_vigente"})
+        self.assertEqual(resultado["pendencias"]["usuario_endpoint"], [])
 
     def test_payload_sem_usuario_ref(self):
         resultado = calcular(
@@ -796,7 +819,7 @@ class ConfirmarBackupCalculoTests(unittest.TestCase):
         return indice
 
     def test_apelido_manual_usuario_novo_fica_pendente(self):
-        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=1), "maria")),
+        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=30), "maria")),
                              [novo("NB1", usuario_ref=ref("joao"))])
         regiao = regional(resultado, "Cascavel")
         self.assertEqual(series(regiao["backups"]), ["NB1"])
@@ -811,25 +834,25 @@ class ConfirmarBackupCalculoTests(unittest.TestCase):
         self.assertEqual(backup["confirmacao"], {"estado": "vigente", "tipo": "backup", "expira_em": None})
 
     def test_apelido_manual_mesmo_usuario_nao_pendente(self):
-        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=1), "joao")),
+        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=30), "joao")),
                              [novo("NB1", usuario_ref=ref("joao"))])
         self.assertNotIn("decisao_pendente", regional(resultado, "Cascavel")["backups"][0]["confirmacao"])
 
     def test_sem_apelido_manual_usuario_novo_cai(self):
-        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=1), "maria"), manuais=("OUTRA",)),
+        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=30), "maria"), manuais=("OUTRA",)),
                              [novo("NB1", usuario_ref=ref("joao"))])
         self.assertEqual([e["motivo"] for e in self.excluido(resultado)], ["usuario_mudou"])
         self.assertEqual(regional(resultado, "Cascavel")["backups"], [])
 
     def test_pendente_sem_usuario_ref_no_payload(self):
-        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=1), "maria")),
+        resultado = calcular([notebook("NB1")], self.com_manual(("NB1", "H1", antes(days=30), "maria")),
                              [novo("NB1", usuario_ref=ref("joao"))])
         texto = json.dumps(resultado)
         self.assertNotIn("sha256", texto)
         self.assertNotIn("usuario_ref", texto)
 
     def test_pendente_em_sobras_traz_a_confirmacao(self):
-        resultado = calcular([notebook("NB9", "Curitiba")], self.com_manual(("NB9", "H1", antes(days=1), "maria"), manuais=("NB9",)),
+        resultado = calcular([notebook("NB9", "Curitiba")], self.com_manual(("NB9", "H1", antes(days=30), "maria"), manuais=("NB9",)),
                              [novo("NB9", "Curitiba", usuario_ref=ref("joao"))])
         self.assertTrue(resultado["sobras"][0]["itens"][0]["confirmacao"]["decisao_pendente"])
 

@@ -294,7 +294,7 @@ class BackupsRegionaisRouterTests(unittest.TestCase):
     # Manter e Excluir: NB1 confirmada por joao, apelido manual, Endpoint agora mostra maria.
     def com_pendencia(self):
         self.manuais = {"NB1"}
-        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=1), "maria"))
+        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=30), "maria"))
         self.semear({"esquema": 1, "confirmacoes": [{
             "serie": "NB1", "cidade": "Cascavel", "confirmado_em": AGORA.isoformat(timespec="seconds"),
             "tipo": "backup", "usuario_ref": usuario_ref("joao"),
@@ -308,10 +308,18 @@ class BackupsRegionaisRouterTests(unittest.TestCase):
         self.assertEqual(gravado["confirmacoes"][0]["usuario_ref"], usuario_ref("maria"))
         self.assertEqual([(d["serie"], d["cidade"], d["decisao"]) for d in gravado["decisoes"]], [("NB1", "Cascavel", "manter")])
         self.assertEqual(self.removidos, [])
-        # Mesmo usuário não pergunta de novo; outro usuário real pergunta.
+        # Mesmo usuário não pergunta de novo; outro usuário real pergunta (sempre sem verificação recente: com ela, a confirmação cai).
         self.post(MANTER, status=409)
-        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=1), "pedro"))
+        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=30), "pedro"))
         self.post(MANTER)
+
+    def test_manter_com_verificacao_recente_do_endpoint_nao_fica_vigente(self):
+        # Com usuário recente no Endpoint a confirmação cai (usuario_endpoint) e deixa de ser decisão pendente: nada é gravado.
+        self.com_pendencia()
+        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=1), "maria"))
+        antes_ = self.state.read_bytes()
+        self.assertEqual(self.post(MANTER, status=409)["detail"]["codigo"], "sem_decisao_pendente")
+        self.assertEqual(self.state.read_bytes(), antes_)
 
     def test_manter_e_excluir_sem_pendencia_409_nada_gravado(self):
         self.com_pendencia()
@@ -350,7 +358,7 @@ class BackupsRegionaisRouterTests(unittest.TestCase):
         self.equipamentos = [notebook("NB1", "Cascavel", base="Fulano (M)", apelido="Fulano (M)", _apelido_manual_override=True)]
         respostas = [self.client.post(CONFIRMAR, json={"serie": "NB1", "cidade": "Cascavel"}).text]  # 409 decisao_pendente
         respostas.append(json.dumps(self.post(MANTER)))
-        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=1), "pedro"))
+        self.endpoint = endpoint(("NB1", "PRNOTE-1", AGORA - timedelta(days=30), "pedro"))
         respostas.append(json.dumps(self.post(EXCLUIR)))
         for texto in respostas:
             self.assertNotIn("sha256", texto)

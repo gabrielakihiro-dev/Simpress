@@ -339,7 +339,7 @@ def backups_payload():
         return None
     if backups_state["modo"] == "indisponivel":
         return {"indisponivel": True, "fontes": {}, "limitacoes": ["Não foi possível calcular os backups regionais agora."]}
-    prioritarias, sobras, outras, pendencias = [], [], [], {"sem_backup": [], "conferir": []}
+    prioritarias, sobras, outras, pendencias = [], [], [], {"sem_backup": [], "conferir": [], "usuario_endpoint": []}
     for item in backups_state["cidades"].values():
         backups = sorted(item["backups"], key=lambda backup: backup["origem"] != "marca")  # estável: marca antes
         itens = [{k: backup[k] for k in ("serie", "origem", "confirmado_ate", "confirmacao")} for backup in backups]

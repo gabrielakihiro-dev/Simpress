@@ -178,7 +178,7 @@ class RegionaisMixin:
             outras.append({"cidade": g.get("cidade"), "candidatos": candidatos, "candidatos_omitidos": omitidos})
         pendencias = {
             tipo: [c for c in _dict(bruto.get("pendencias")).get(tipo) or [] if isinstance(c, str) and (not alvo or dobrar(c) == alvo)]
-            for tipo in ("sem_backup", "conferir")
+            for tipo in ("sem_backup", "conferir", "usuario_endpoint")
         }
         resultado: Dict[str, Any] = {
             "gerado_em": bruto.get("gerado_em"), "minimo": bruto.get("minimo"),

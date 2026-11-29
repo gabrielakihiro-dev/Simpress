@@ -299,7 +299,7 @@ button.ck-kpi[aria-pressed="true"] { background: var(--cor-superficie); border-b
 .ck-menu__rotulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ck-menu__item .ck-badge { height: 18px; padding: 0 6px; }
 
-.ck-sino { width: var(--largura-sino); }
+.ck-sino { width: var(--largura-sino); max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain; }
 .ck-sino__cab { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--cor-borda-suave); }
 .ck-sino__titulo { flex: 1; font-size: var(--fs-base); font-weight: var(--peso-medio); }
 .ck-sino__lista { list-style: none; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
