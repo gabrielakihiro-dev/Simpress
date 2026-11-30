@@ -114,8 +114,10 @@ async function salvarSecao(secao: Secao, tarefa: () => Promise<string>): Promise
     mudarStatus(secao, (error as Error).message || "Não foi possível salvar.", "erro");
     if (error instanceof ErroDeCampo) error.campo.focus();
   } finally {
-    mudar({ ocupado: false });
+    flushSync(() => mudar({ ocupado: false }));
     modal?.removeAttribute("aria-busy");
+    // o botão focado ficou desabilitado durante a gravação: o foco volta a ele
+    if (document.activeElement === document.body) el<HTMLElement>(`cfg-local-salvar-${secao}`)?.focus();
   }
 }
 

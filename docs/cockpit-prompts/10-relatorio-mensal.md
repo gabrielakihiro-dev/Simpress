@@ -38,7 +38,7 @@ Adaptar `Relatório mensal` para o painel da captura e acessá-lo pelo menu Ferr
 
 Sobrepõe a composição acima no painel Cockpit (`data-cockpit-tool-panel="relatorio"`); mesmos dados, endpoints, exportação e IDs.
 
-1. **Barra única:** meses recentes (`#cockpit-monthly-periods`), seletor de mês, `Copiar resumo`, `Exportar planilha` e o status, na mesma linha (quebra em telas menores).
+1. **Barra única:** meses recentes (`#cockpit-monthly-periods`), seletor de mês, `Copiar resumo`, `Exportar planilha` e o status, na mesma linha (quebra em telas menores). Foco (29/11/2026): depois de clicar numa pílula de mês, o foco fica na pílula; depois do download, `Exportar planilha` (no diálogo e em `#cockpit-monthly-export`) recebe o foco de volta.
 2. **KPIs:** mantidos (`#cockpit-monthly-kpis`).
 3. **Grade de 2 colunas (≥1200px):** esquerda = gráfico de ordens + tabela de inventário por unidade; direita = cartões compactos — `Inventário por tipo` (número grande + rótulo), `Divergências` (um número por categoria de `comparacao.contagens`, mais as linhas de detalhe quando houver) e `Ordens do mês` (abertas/concluídas/pendentes por fonte, mais as linhas de detalhe quando houver). Também na coluna direita, `Resumo da base atual`.
 4. **Dados insuficientes:** aviso curto de uma linha (`role="status"`) acima da grade, somente quando `os.dados_insuficientes` tem itens; o detalhe fica no `title`.

@@ -35,7 +35,7 @@ A lista `faltando` traz só identificadores, nunca o valor.
 
 ## Modal "Configuração local"
 
-Um modal com seções. Cada seção salva sozinha (botão `Salvar` por seção). O foco volta ao botão `Configurar` ao fechar.
+Um modal com seções. Cada seção salva sozinha (botão `Salvar` por seção). O foco volta ao botão `Configurar` ao fechar. Depois de gravar uma seção (desde 29/11/2026), o foco volta ao `Salvar` dela.
 
 ### Seção 1: Contas das automações (`config/contas_automacao.json`)
 
@@ -191,7 +191,7 @@ Exporta e restaura, num arquivo `.zip` deste computador, configurações, histó
 ### Textos aprovados da tela
 
 - Título `Pacote local`; descrição `Guarda configurações, históricos e planilhas atuais num arquivo .zip nesta máquina. Chaves de IA e senhas ficam de fora.`; aviso `Contém dados pessoais; não compartilhe.`
-- Campo `Pasta do pacote` com o botão `Salvar pasta`; ajuda `Vazio = padrão data/pacotes_locais/. Só pasta deste computador (sem OneDrive, rede ou unidade removível).`; linha `Pasta: <pasta configurada>`.
+- Campo `Pasta do pacote` com o botão `Salvar pasta`; ajuda `Vazio = padrão data/pacotes_locais/. Só pasta deste computador (sem OneDrive, rede ou unidade removível).`; linha `Pasta: <pasta configurada>`. Depois do envio (desde 29/11/2026), o foco volta ao `Salvar pasta`.
 - Botão `Exportar pacote` / `Exportando…`; status `Pacote exportado: <arquivo>` (também vai ao toast).
 - Vazio: `Nenhum pacote na pasta. Exporte um pacote ou copie um .zip para a pasta.`
 - Prévia: título `Prévia da restauração`; `<arquivo> · criado em <data> · versão <x.y.z>`; contagens `Substituir`, `Criar`, `Igual`, `Manter` e `Apagar` (só se maior que zero); `Mostrar todos (Igual e Manter)`; `Atenção: este pacote muda links e contas das automações. Confira antes de confirmar.` (só se `muda_links`); `Antes de restaurar, um pacote de desfazer do estado atual é criado automaticamente.`; botões `Confirmar restauração` / `Restaurando…` (perigo) e `Cancelar`.

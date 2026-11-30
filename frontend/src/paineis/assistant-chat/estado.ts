@@ -1236,6 +1236,7 @@ function teclaAssistente(evento: KeyboardEvent) {
     evento.preventDefault();
     if (gravando) cancelarGravacao();
     else if (lembreteApagando) cancelarApagarLembreteAssistente(lembreteApagando);
+    else if (historicoApagando) cancelarApagarConversaHistoricoAssistente(historicoApagando);
     else if (pendente && !ocupado) void cancelarPendenteAssistente();
     else alternarAssistente();
     return;

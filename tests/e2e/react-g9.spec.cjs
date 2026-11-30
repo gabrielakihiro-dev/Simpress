@@ -438,6 +438,37 @@ test.describe("Histórico de planilhas", () => {
     await expect(page.locator(`${LISTA} article`)).toHaveCount(3);
     await expect(page.locator(TOTAL)).toHaveText("3 registros");
     await expect(page.locator(`${SELECT_DATA} option`)).toHaveText(["25/10/2026"]);
+    await expect(page.getByRole("button", { name: "Fechar histórico de planilhas" })).toBeFocused();
+  });
+
+  test("excluir com falha (DELETE 500) mantém o cartão e devolve o foco ao Excluir dele", async ({ page }) => {
+    await prepararPagina(page);
+    await rotaHistorico(page);
+    await page.route("**/api/historico-comparacoes/g9-antigo", route => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { detail: "Falha simulada." } }) : route.fallback()));
+    await abrirHistorico(page);
+
+    const excluir = page.getByRole("button", { name: "Excluir atualização de 20/10/2026, 09:00:00" });
+    await excluir.click();
+    await page.getByRole("alertdialog", { name: "Excluir atualização?" }).getByRole("button", { name: "Excluir" }).click();
+
+    await expect(page.locator("#toast-container")).toContainText("Falha simulada.");
+    await expect(page.locator(`${LISTA} article`)).toHaveCount(4);
+    await expect(excluir).toBeFocused();
+  });
+
+  test("excluir com sucesso com dois cartões de mesmo horário leva o foco ao Fechar, não ao Excluir do gêmeo", async ({ page }) => {
+    await prepararPagina(page);
+    const gemeo = { ...EVENTOS[3], id: "g9-antigo-gemeo" };
+    await rotaHistorico(page, { eventos: [...EVENTOS, gemeo] });
+    await abrirHistorico(page);
+
+    const excluir = page.getByRole("button", { name: "Excluir atualização de 20/10/2026, 09:00:00" });
+    await expect(excluir).toHaveCount(2);
+    await excluir.nth(1).click();
+    await page.getByRole("alertdialog", { name: "Excluir atualização?" }).getByRole("button", { name: "Excluir" }).click();
+
+    await expect(excluir).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Fechar histórico de planilhas" })).toBeFocused();
   });
 
   test("consultar abre o resultado salvo no painel de comparação e fecha o diálogo", async ({ page }) => {

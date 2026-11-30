@@ -205,6 +205,7 @@ test("Configuração local: dados do cliente validam antes de enviar e Remover c
   await page.locator("#cfg-local-series").fill("SERIE001\nSERIE002");
   await page.locator("#cfg-local-salvar-cliente").click();
   await expect(page.locator("#cfg-local-status-cliente")).toHaveText("Dados do cliente salvos.");
+  await expect(page.locator("#cfg-local-salvar-cliente")).toBeFocused();
   expect(servidor.estado.requisicoes.at(-1)).toMatchObject({
     metodo: "PUT", url: "/api/config/cliente",
     corpo: { contrato: "10101", cnpj_faturamento: "11.222.333/0001-81", series_sebrae_fora: ["SERIE001", "SERIE002"] },
