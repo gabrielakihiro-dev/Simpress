@@ -3293,7 +3293,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         ], headers=backup_headers)
         self.comparison_history.write_text(json.dumps([{
             "id": "restore-source-event",
-            "horario": datetime.now(timezone.utc).isoformat(),
+            "horario": "2026-10-01T12:00:00-03:00",
             "comparacao": {"backup_diretorio": str(backup_dir.relative_to(self.input_dir))},
         }]), encoding="utf-8")
         self.assertTrue(main.load_database())
@@ -3369,7 +3369,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         make_details(backup_dir / "detalhes" / self.details.name, [backup_row], headers=backup_headers)
         self.comparison_history.write_text(json.dumps([{
             "id": "restore-orphans-event",
-            "horario": datetime.now(timezone.utc).isoformat(),
+            "horario": "2026-10-01T12:00:00-03:00",
             "comparacao": {"backup_diretorio": str(backup_dir.relative_to(self.input_dir))},
         }]), encoding="utf-8")
         self.assertTrue(main.load_database())
@@ -3406,7 +3406,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         ]))
         self.comparison_history.write_text(json.dumps([{
             "id": "restore-prepared-event",
-            "horario": datetime.now(timezone.utc).isoformat(),
+            "horario": "2026-10-01T12:00:00-03:00",
             "comparacao": {"backup_diretorio": str(backup_dir.relative_to(self.input_dir))},
         }]), encoding="utf-8")
         self.assertTrue(main.load_database())
