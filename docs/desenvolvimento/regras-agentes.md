@@ -84,11 +84,11 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 | Papel | Claude Code (agentes do projeto em `.claude/agents/`) | Codex | Antigravity |
 |---|---|---|---|
-| Análise: buscar e ler em volume | `batedor` (Haiku 5.5, sem Bash) ou `Explore` | GPT-6 Luna, esforço `max` | Subagente `batedor` (Hydrogen Low, plugin `simpress-maestro`) ou `research` |
-| Implementação decidida | `executor` (Sonnet 5.5) | GPT-6.1 Sol | Subagente `executor` (Hydrogen Medium/High, plugin `simpress-maestro`) ou `self` |
-| Revisão independente | `revisor` (Opus 5.5) | GPT-6.1 Terra | Subagente `revisor` (Neon High, plugin `simpress-maestro`) |
-| Segunda opinião sobre texto ou plano | `segunda-opiniao` (Sonnet 5.5) | GPT-6 Luna, esforço `max` | Subagente `segunda-opiniao` (Hydrogen Medium, plugin `simpress-maestro`) |
-| Arquitetura ou estratégia cara de errar (raramente) | `arquiteto` (Fable 5.2) | GPT-6.1 Terra | Subagente `arquiteto` (Neon High → Carbon xHigh só se Neon não resolver) |
+| Análise: buscar e ler em volume | `batedor` (Haiku 5.5, sem Bash) ou `Explore` | GPT-6 Luna, esforço `medium` | Subagente `batedor` (Hydrogen Low, plugin `simpress-maestro`) ou `research` |
+| Implementação decidida | `executor` (Sonnet 5.5) | GPT-6 Luna high; complexidade extra high: GPT-6.1 Terra medium | Subagente `executor` (Hydrogen Medium/High, plugin `simpress-maestro`) ou `self` |
+| Revisão independente | `revisor` (Opus 5.5) | GPT-6.2 Sol (medium/high) | Subagente `revisor` (Neon High, plugin `simpress-maestro`) |
+| Segunda opinião sobre texto ou plano | `segunda-opiniao` (Sonnet 5.5) | GPT-6.1 Terra | Subagente `segunda-opiniao` (Hydrogen Medium, plugin `simpress-maestro`) |
+| Arquitetura ou estratégia cara de errar (raramente) | `arquiteto` (Fable 5.2) | GPT-6.2 Astra (medium/high) | Subagente `arquiteto` (Neon High → Carbon xHigh só se Neon não resolver) |
 
 - Agentes especializados (Claude Code em `.claude/agents/` e espelhados no Antigravity pelo plugin `.agents/plugins/simpress-maestro/agents/`; nenhum tem ferramenta de delegação, para não aninhar subagentes):
   - `leitor-logs` (Haiku 5.5 / Hydrogen Low): resumir log ou saída longa de teste em erro exato e arquivo:linha.
@@ -123,8 +123,8 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 #### Maestro no Codex
 
 - Esta seção adapta para Codex o maestro do [Claude Code Super Power](https://github.com/johnnyhelder/claude-code-super-power). O plugin e os comandos `/super-power:*` do repositório são exclusivos do Claude Code e não são carregados pelo Codex.
-- Use a skill local `$maestro-superpower` para aplicar o fluxo de orquestração e as preferências de modelo no Codex. O modelo preferido para a conversa principal é GPT-6.1 Sol, com esforço médio, alto ou extra high conforme a complexidade; a skill não troca o modelo da sessão.
-- A conversa principal atua como maestro: define o escopo, toma as decisões, coordena subagentes, integra o trabalho e faz a verificação final.
+- Use a skill local `$maestro-superpower` para aplicar o fluxo de orquestração e as preferências de modelo no Codex. Os 17 perfis ficam em `.codex/agents/`; a skill não troca o modelo da conversa principal.
+- A conversa principal atua como maestro: define o escopo, toma as decisões, coordena subagentes, integra o trabalho e faz a verificação final. Antes do PR, use o `revisor` para revisão independente no formato Ponytail descrito em `.codex/agents/revisor.toml` e corrija os achados obrigatórios.
 - Para trabalho grande, use subagentes sucessivos com os papéis e modelos Codex da tabela acima, na sequência análise → implementação → revisão independente quando fizer sentido. Aguarde uma etapa terminar antes de iniciar a próxima.
 - Faça diretamente tarefas pequenas (um arquivo, uma busca, um comando ou uma edição curta). Ao delegar, forneça apenas o contexto necessário e peça uma conclusão objetiva; não delegue decisões nem a comunicação final com o usuário.
 
@@ -139,7 +139,7 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 - Autorização para commit não autoriza push. Confirme destino e autorização e informe claramente se houve commit, push e sincronização com o remoto.
 - Depois de abrir ou atualizar um PR, verifique sempre a CI e informe o resultado (aprovada, falhou ou pendente). Se não for possível ler a CI (por exemplo, `gh` sem login), diga isso explicitamente em vez de supor que passou.
-- Quem mescla os PRs é o Antigravity (regras acima). O agente que abriu o PR não para de acompanhar a CI no merge: depois dele, acompanhe também os runs do commit de merge na `main` (`gh run list --branch main`) até terminarem e informe o resultado. Falha de infraestrutura que passou no PR (ex.: `O Chrome da bancada não abriu a porta CDP.`) roda de novo com `gh run rerun <id> --failed`; falha real vira correção em branch nova com PR próprio, sem mesclar (pedido do usuário em 20/11/2026).
+- O Codex acompanha a CI do PR até terminar e corrige falhas dentro do limite de três ciclos. O Antigravity faz o merge, acompanha a CI da `main` e faz o `git pull` (pedido de 30/11/2026).
 - Revise o que vai para o commit; não reescreva histórico nem inclua dados operacionais ou confidenciais.
 - Identifique branches e worktrees reais antes de integrar trabalho. Não use `reset --hard`, `git clean` ou force push sem autorização.
 - Cada agente (Claude Code, Codex e Cursor) trabalha no próprio git worktree e não troca o branch do checkout principal. Antes de cada commit, confira o branch atual com `git branch --show-current`.

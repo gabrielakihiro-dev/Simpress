@@ -11,9 +11,15 @@ description: >-
 
 Use esta skill quando o usuário solicitar o acompanhamento de sessões ativas do Claude Code, monitoramento de PRs abertos e pipelines de integração contínua (CI) no repositório `Simpress`.
 
-Consulte o documento completo em [`Simpress/MONITORAMENTO_PR_CI.md`](file:///c:/Users/Gabriel/Desktop/Empresa/Simpress/MONITORAMENTO_PR_CI.md).
 
-## Protocolo de Execução
+
+## Codex
+
+No Codex, acompanhe os checks do PR até terminar, informe o resultado e corrija falhas do próprio PR dentro do limite do projeto. O Antigravity faz merge, acompanha a CI da `main` e faz `git pull`. Os passos abaixo são exclusivos do Antigravity; encerre este fluxo no Codex após os checks do PR.
+
+## Protocolo de Execução (Antigravity)
+
+Consulte também [MONITORAMENTO_PR_CI.md](MONITORAMENTO_PR_CI.md).
 
 ### 1. Intervalos de Polling (Economia de Tokens e Calibragem Dinâmica)
 - **A regra de tempo é flexível e pode mudar:** O usuário pode redefinir os intervalos a qualquer momento.

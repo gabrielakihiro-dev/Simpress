@@ -35,13 +35,13 @@ Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 
 
 ## Maestro no Codex
 
-- Modelo preferido para a conversa principal no Codex: GPT-6.1 Sol (esforço médio, alto ou `xhigh` conforme complexidade; a skill não troca o modelo da sessão).
-- Papéis e modelos Codex:
-  - **Batedor — GPT-6 Luna:** leitura em volume (>2 arquivos/logs); conclusão objetiva com evidências e caminhos.
-  - **Executor — GPT-6.1 Terra:** implementação delimitada; resumo de alterações e verificações; preservar alterações preexistentes.
-  - **Revisor independente — GPT-6.1 Terra:** achados concretos e limitações em mudanças relevantes.
-  - **Segunda opinião — GPT-6 Luna:** revisar plano ou texto importante.
-  - **GPT-6 Astra:** apenas decisões raras de arquitetura/estratégia com alto custo de erro.
+- Os 17 perfis em `.codex/agents/` espelham as responsabilidades de `.claude/agents/`; use o perfil adequado quando a delegação estiver autorizada.
+- **GPT-6 Luna (medium):** papéis Haiku de busca, leitura e checagens simples; executor em high.
+- **GPT-6.1 Terra (medium):** papéis Sonnet, inclusive segunda opinião, exceto executor.
+- **GPT-6.2 Sol (medium ou high conforme a complexidade):** implementador, revisor e auditor de segurança.
+- **GPT-6.2 Astra (medium ou high):** arquiteto para decisões de arquitetura e estratégia.
+- Para execução de complexidade extra high, delegue usando GPT-6.1 Terra medium e as instruções de `.codex/agents/executor.toml`; se o perfil `executor` fixar o modelo, use um agente que permita escolher o modelo e passe essas instruções. Os perfis fixam o esforço indicado em cada arquivo; quando o runtime fixar o perfil, não é possível ajustá-lo por chamada. A seleção não troca o modelo da conversa principal nem garante equivalência de capacidade.
+- Antes do PR, use o `revisor` para revisão independente no formato Ponytail descrito em `.codex/agents/revisor.toml`; corrija os achados de Corrigir antes e revise novamente. Após revisão e verificações aprovadas, faça commit, push e abra o PR; acompanhe a CI do PR até concluir e corrija falhas dentro do limite do projeto. Merge e `git pull` cabem ao Antigravity.
 
 ## Sequência de trabalho
 
@@ -49,7 +49,7 @@ Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 
 2. Faça diretamente o que for pequeno. Para tarefas maiores, delimite a pergunta do `batedor` e aguarde a conclusão antes de decidir o próximo passo.
 3. Sintetize as evidências na conversa principal. Defina arquivos, comportamento esperado, limites e critérios de conclusão antes de delegar implementação.
 4. Delegue ao `executor` ou especialista adequado uma unidade de trabalho delimitada e aguarde seu resultado. Não paralelize etapas dependentes nem tarefas que alterem os mesmos arquivos.
-5. Revise o diff e integre o resultado na conversa principal. Use `revisor` ou `auditor-seguranca` (Neon High) quando o risco e o tamanho justificarem; use `arquiteto` (Neon High → Carbon xHigh se Neon não resolver) somente no caso raro de alto custo de erro.
+5. Revise o diff e integre o resultado na conversa principal. Siga a seção do ambiente para selecionar o revisor e o arquiteto; no Codex, a revisão independente é obrigatória antes do PR.
 6. Verifique o estado final e comunique o que foi alterado, o que foi verificado e o que ficou sem verificar. Não apresente trabalho delegado como concluído até revisar a integração.
 7. No Antigravity, após `npm run verify` verde (e `npm run test:ui:e2e` se mexeu em UI) e revisão pelo `revisor`, faça commit, push e abra `#PR` automaticamente, acompanhe a `#CI` da `#PR` até ficar verde, faça `gh pr merge` (respeitando a ordem numérica de PRs abertos), acompanhe a CI da `main` e execute `git pull` na `main` do checkout principal.
 
