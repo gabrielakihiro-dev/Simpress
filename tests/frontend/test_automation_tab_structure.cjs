@@ -33,7 +33,7 @@ const {
 const AGORA = new Date(2026, 10, 12, 10, 0, 0); // 12/11/2026 10:00, hora local
 
 // ---- Regras puras ----
-test("regras: as rotinas têm os nomes aprovados; os quatro cartões vêm na ordem dos botões e a trilha soma o SharePoint e o SoftExpert", () => {
+test("regras: as rotinas têm os nomes aprovados; os quatro cartões vêm na ordem dos botões e a trilha usa as execuções das rotinas", () => {
   assert.equal(ROTINAS.os, "Rotina de OS");
   assert.equal(ROTINAS.inventarios, "Inventários");
   assert.equal(ROTINAS.usuarios, "Verificar usuários");
@@ -50,9 +50,9 @@ test("regras: as rotinas têm os nomes aprovados; os quatro cartões vêm na ord
 });
 
 test("regras: as quatro abas, a aba de cada rotina, a trilha e a barra de etapas", () => {
-  assert.deepEqual(ABAS_ROTINA.map(aba => aba.nome), ["SharePoint", "SoftExpert", "Rotina Completa", "Inventários"]);
+  assert.deepEqual(ABAS_ROTINA.map(aba => aba.nome), ["SoftExpert", "Rotina Endpoint", "Rotina OS", "Rotina Completa"]);
   assert.equal(ABA_PADRAO, "softexpert");
-  assert.deepEqual(["dashboard", "sebrae", "os", "usuarios", "ambas", "inventarios", "login", undefined].map(abaDaRotina), ["softexpert", "softexpert", "completa", "completa", "completa", "inventarios", "", ""]);
+  assert.deepEqual(["dashboard", "sebrae", "os", "usuarios", "ambas", "inventarios", "login", undefined].map(abaDaRotina), ["softexpert", "softexpert", "os", "inventarios", "completa", "inventarios", "", ""]);
   const antiga = { id: "a", rotina: "sebrae", status: "concluido", inicio: "2026-11-11T09:00:00" };
   const nova = { id: "b", rotina: "dashboard", status: "falha", inicio: "2026-11-12T08:00:00" };
   assert.equal(execucaoMaisRecente(antiga, nova), nova);

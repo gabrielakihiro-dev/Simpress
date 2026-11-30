@@ -1,4 +1,4 @@
-/* Novo layout (NL) · Automação (F4), visual B: cabeçalho do Chrome, trilha de 3 etapas, abas de rotina,
+/* Novo layout (NL) · Automação (F4), visual B: cabeçalho do Chrome, trilha de 4 etapas, abas de rotina,
    Últimas execuções e Console lado a lado.
    Carrega depois de nl-base.css e só reveste o que está dentro de #tab-panel-automacao (a janela de log também vive ali).
    Só tokens --nl-* e --ck-*. Contrato de movimento: docs/ui-motion/contrato-bento.md (keyframes só opacity/transform,
@@ -97,9 +97,9 @@
   #tab-panel-automacao .ck-chrome .ck-espaco { display: none; }
 }
 
-/* ---------- 7. Trilha de 3 bolinhas (SharePoint, SoftExpert, Rotina Completa) ---------- */
+/* ---------- 7. Trilha de 4 bolinhas (SoftExpert, Rotina Endpoint, Rotina OS, Rotina Completa) ---------- */
 section[data-automacao-regiao="rotinas"] { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.nl-f4-trilha { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.nl-f4-trilha { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .nl-f4-passo { position: relative; display: flex; justify-content: center; }
 /* Fio entre duas bolinhas: o cinza é a pista; o verde cresce por scaleX quando a etapa da esquerda está ok. */
 .nl-f4-passo:not(:last-child)::before, .nl-f4-passo:not(:last-child)::after {
@@ -145,6 +145,8 @@ section[data-automacao-regiao="rotinas"] { display: flex; flex-direction: column
 .nl-f4-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: rgba(var(--nl-i), .14); color: var(--nl-itx); }
 .nl-f4-ico .ck-ico { width: 16px; height: 16px; }
 .nl-f4-itens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nl-f4-itens--unico { grid-template-columns: minmax(0, 1fr); }
+.nl-f4-itens--tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .nl-f4-item {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--nl-bd); border-radius: var(--nl-raio-controle); background: var(--nl-card2);
 }
@@ -160,7 +162,7 @@ section[data-automacao-regiao="rotinas"] { display: flex; flex-direction: column
 }
 #tab-panel-automacao .info-tip-trigger { min-height: 0; color: var(--nl-mut); }
 @media (max-width: 767.98px) {
-  .nl-f4-itens { grid-template-columns: minmax(0, 1fr); }
+  .nl-f4-itens, .nl-f4-itens--tres { grid-template-columns: minmax(0, 1fr); }
   #tab-panel-automacao .ck-cartao { padding: 16px; }
 }
 
@@ -325,7 +327,8 @@ section[data-automacao-regiao="rotinas"] { display: flex; flex-direction: column
 
 /* ---------- 14. Movimento (150 a 300 ms; nada anima com movimento reduzido) ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  .nl-f4-painel:not([hidden]) { animation: nl-sobe 260ms var(--nl-curva) both; }
+  /* backwards (não both): ao terminar a entrada, o painel deixa de prender position:fixed (balão ⓘ no celular). */
+  .nl-f4-painel:not([hidden]) { animation: nl-sobe 260ms var(--nl-curva) backwards; }
   .nl-f4-periodo[open] .nl-f4-periodo__caixa { animation: nl-sobe 200ms var(--nl-curva) both; }
   .nl-f4-passo:not(:last-child)::after { transition: transform 300ms var(--nl-curva); }
   .nl-f4-bolinha { transition: border-color 200ms var(--nl-curva), background-color 200ms var(--nl-curva), box-shadow 200ms var(--nl-curva), color 200ms var(--nl-curva); }

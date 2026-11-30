@@ -141,13 +141,17 @@ const TELAS = [
     abrir: page => abrirAutomacao(page, "softexpert"),
   },
   {
-    nome: "Automação, aba Rotina Completa", minimo: 3,
-    rotulos: ["Sobre Rotina de OS", "Sobre Verificar usuários", "Sobre Rotina Completa"],
-    abrir: page => abrirAutomacao(page, "completa"),
+    nome: "Automação, aba Rotina Endpoint", minimo: 2,
+    rotulos: ["Sobre Rotina Endpoint", "Sobre Verificar usuários"],
+    abrir: page => abrirAutomacao(page, "inventarios"),
   },
   {
-    nome: "Automação, aba Inventários", minimo: 1, rotulos: ["Sobre Inventários"],
-    abrir: page => abrirAutomacao(page, "inventarios"),
+    nome: "Automação, aba Rotina OS", minimo: 1, rotulos: ["Sobre Rotina OS"],
+    abrir: page => abrirAutomacao(page, "os"),
+  },
+  {
+    nome: "Automação, aba Rotina Completa", minimo: 1, rotulos: ["Sobre Rotina Completa"],
+    abrir: page => abrirAutomacao(page, "completa"),
   },
   {
     nome: "Home: códigos prontos do PowerShell", minimo: 1, rotulos: ["Sobre Códigos prontos"],
