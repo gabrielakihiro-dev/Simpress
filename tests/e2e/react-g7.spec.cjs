@@ -1240,7 +1240,7 @@ test.describe("Outlook em React: casos do módulo antigo (1366 px)", () => {
 const emAndamento = (rotina, extra = {}) => ({ estado: "em_andamento", rotina, inicio: "2026-11-10T11:59:00-03:00", log: { linhas: [], offset: 0 }, ...extra });
 const terminou = (rotina, status) => ({ estado: "livre", ultima: { id: `${rotina}-${status}`, rotina, status }, log: { linhas: [], offset: 0 } });
 
-async function abrirAutomacao(page, request, executar = () => ({ status: 202, json: emAndamento("os") })) {
+async function abrirAutomacao(page, request, executar = () => ({ status: 202, json: emAndamento("os") }), aba = "Rotina OS") {
   await request.get("/__fixture_automacao?quantidade=0&sebrae=padrao&run=");
   const servidor = { chamadas: [], estado: null, executar };
   await page.route(url => url.pathname === "/api/automacao/executar", async route => {
@@ -1255,8 +1255,8 @@ async function abrirAutomacao(page, request, executar = () => ({ status: 202, js
   await expect(painel).toBeVisible();
   await expect(painel.locator("#automacao-estado-detalhe")).toContainText("Última execução"); // a fixture traz um histórico: o primeiro estado real chegou
   await expect(painel.locator("#automacao-estado")).toContainText("Livre");
-  // Os botões de OS e Verificar usuários ficam na aba "Rotina Completa" do seletor (só o painel da aba escolhida aparece).
-  await painel.getByRole("tab", { name: "Rotina Completa", exact: true }).click();
+  // Os botões de Rotina OS e Verificar usuários ficam nas suas respectivas abas do seletor.
+  if (aba) await painel.getByRole("tab", { name: aba, exact: true }).click();
   return { painel, servidor };
 }
 
@@ -1301,7 +1301,7 @@ test.describe("Automação em React: casos do módulo antigo (1366 px)", () => {
   });
 
   test("Verificar usuários envia só { rotina: \"usuarios\" } e avisa que foi iniciada", async ({ page, request }) => {
-    const { painel, servidor } = await abrirAutomacao(page, request, () => ({ status: 202, json: emAndamento("usuarios") }));
+    const { painel, servidor } = await abrirAutomacao(page, request, () => ({ status: 202, json: emAndamento("usuarios") }), "Rotina Endpoint");
     servidor.estado = emAndamento("usuarios");
     await expect(painel.locator("#btn-automacao-usuarios")).toContainText("Executar");
     await painel.locator("#btn-automacao-usuarios").click();
