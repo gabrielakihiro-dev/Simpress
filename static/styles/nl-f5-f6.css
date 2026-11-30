@@ -213,6 +213,7 @@ button.sebrae-chip[aria-expanded="true"] .ck-ico { transform: rotate(180deg); }
 .sebrae-final__contador { align-self: flex-end; color: var(--nl-mut); font: 500 12px/1 var(--fonte-mono); }
 @media (min-width: 768px) {
   :is(#sebrae-novos, #sebrae-antigos) .sebrae-final__corpo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "pend pend" "texto texto" "anexo rodape"; align-items: center; }
+  :is(#sebrae-novos, #sebrae-antigos) .sebrae-final__corpo:has(.sebrae-final__orientacao:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :is(#sebrae-novos, #sebrae-antigos) .sebrae-final__rodape { justify-content: flex-end; }
 }
 
