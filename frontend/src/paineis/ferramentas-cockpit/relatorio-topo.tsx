@@ -27,7 +27,7 @@ export function PainelRelatorioTopo({ alvos, loja }: { alvos: AlvosRelatorio; lo
   }, [alvos, selo]);
   return (
     <>
-      {/* key nova a cada desenho: os nós são recriados, como o replaceChildren (o foco da pílula clicada cai no body) */}
+      {/* key nova a cada desenho: os nós são recriados, como o replaceChildren (renderMonthlyPeriods devolve o foco à pílula) */}
       {pilulas && createPortal(
         <Fragment key={versao}>
           {pilulas.map(p => (

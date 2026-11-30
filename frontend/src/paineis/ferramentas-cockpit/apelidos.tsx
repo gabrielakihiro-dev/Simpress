@@ -14,7 +14,7 @@ export function PainelApelidos({ alvos, loja }: { alvos: AlvosApelidos; loja: Lo
       {kpis && createPortal(kpis.map(([rotulo, valor]) => (
         <div className="ck-kpi" key={rotulo}><span className="ck-kpi__rotulo">{rotulo}</span><strong className="ck-kpi__valor">{valor}</strong></div>
       )), alvos.kpis)}
-      {/* key nova a cada escrita: os nós são recriados, como o replaceChildren (o foco do botão clicado cai no body) */}
+      {/* key nova a cada escrita: os nós são recriados, como o replaceChildren (o foco cai no body; a linha selecionada o recupera ao clicar) */}
       {lista && createPortal(
         <Fragment key={versao}>
           {lista.tipo === "vazio" && <p className="ck-lista__vazio" role={papel}>{lista.texto}</p>}

@@ -268,14 +268,23 @@ export async function excluirHistoricoComparacao(evento: EventoHistorico) {
 
   const chave = chaveAcao(evento.id, "excluir");
   marcarOcupado(chave, "Excluindo...");
+  let falhou = false;
   try {
     await apiFetch(`/api/historico-comparacoes/${encodeURIComponent(evento.id)}`, { method: "DELETE", errorMessage: "Não foi possível excluir esta atualização." });
     await carregarHistoricoComparacoes();
     app().showToast("Atualização excluída do histórico.", "success");
   } catch (erro) {
+    falhou = true;
     console.error("Erro ao excluir atualização do histórico:", erro);
     app().showToast(mensagemDe(erro, "Não foi possível excluir esta atualização."), "error");
   } finally {
     marcarOcupado(chave, null);
+    // o botão Excluir ficou desabilitado: na falha o foco volta a ele; no sucesso o cartão saiu e o foco vai ao Fechar, como na restauração
+    // shortcut: com dois cartões de mesmo rótulo, o foco vai ao primeiro; guardar o botão se isso incomodar
+    if (document.activeElement === document.body) {
+      const modal = document.getElementById("modal-historico-comparacoes");
+      const excluir = falhou ? modal?.querySelector<HTMLElement>(`button[aria-label="Excluir atualização de ${CSS.escape(dataHora)}"]`) : null;
+      (excluir ?? modal?.querySelector<HTMLElement>('[aria-label="Fechar histórico de planilhas"]'))?.focus({ preventScroll: true });
+    }
   }
 }

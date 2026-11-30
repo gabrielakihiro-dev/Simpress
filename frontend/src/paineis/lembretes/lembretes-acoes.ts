@@ -328,10 +328,13 @@ export async function confirmarCriar(): Promise<void> {
     avisarErro(erro, "Não foi possível criar o lembrete.");
   } finally {
     interno.ocupado = false;
-    mudar({ criarEnviando: false });
+    mudarAgora({ criarEnviando: false });
   }
-  // Em erro o diálogo continua aberto, com o texto, para tentar de novo.
-  if (!criado) return;
+  // Em erro o diálogo continua aberto, com o texto, para tentar de novo; o botão desabilitado derrubou o foco para o body.
+  if (!criado) {
+    if (document.activeElement === document.body) document.getElementById("lembretes-criar-ok")?.focus();
+    return;
+  }
   avisarSino();
   interno.criando = null;
   interno.copiaTermo = null;

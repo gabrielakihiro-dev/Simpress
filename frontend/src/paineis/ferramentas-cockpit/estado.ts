@@ -415,10 +415,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function selectTicketTriage(event: Qualquer) {
     const button = event.target.closest?.("[data-triagem]");
     if (!button) return;
-    ticketTriage = ticketTriage === button.dataset.triagem ? "" : button.dataset.triagem;
+    const clicado = button.dataset.triagem; // o grupo clicado, não o ativo: ao desmarcar o ativo é "" e o foco caía no body
+    ticketTriage = ticketTriage === clicado ? "" : clicado;
     renderTicketTriage();
     filterTicketTable();
-    (byId("cockpit-tickets-triage").querySelector(`[data-triagem="${ticketTriage}"]`) as ElementoCockpit | null)?.focus();
+    (byId("cockpit-tickets-triage").querySelector(`[data-triagem="${clicado}"]`) as ElementoCockpit | null)?.focus();
   }
 
   // Busca: espera 150 ms sem digitar antes de filtrar (a contagem com aria-live não é anunciada a cada letra).
@@ -987,7 +988,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         ? { aviso: `${aliasWarningReason(event)} · ${aliasWarningValue(event)}` }
         : { antes: aliasValue(event, true) || "(vazio)", depois: aliasValue(event) || "(vazio)" },
       pressionado: event === selected, acao: Boolean(allowed.desfazer || allowed.excluir),
-      aoClicar: () => { selectedAliasId = String(event.id || ""); renderAliases(); },
+      aoClicar: () => {
+        selectedAliasId = String(event.id || "");
+        renderAliases();
+        // a lista é recriada (gravação com flushSync): o foco volta à linha marcada
+        (byId("cockpit-alias-list").querySelector('.ck-alias-linha[aria-pressed="true"]') as ElementoCockpit | null)?.focus?.();
+      },
     };
   }
 
@@ -1166,7 +1172,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         },
       };
     });
+    // cada desenho recria os botões (gravação com flushSync): quem tinha o foco numa pílula o recupera pela posição
+    const lista = byId("cockpit-monthly-periods");
+    const focada = Array.from(lista.children ?? []).indexOf(document.activeElement as Element);
     lojaRelatorio.atualizar({ pilulas, versao: lojaRelatorio.ler().versao + 1 });
+    if (focada >= 0) (lista.children[focada] as ElementoCockpit | undefined)?.focus?.();
   }
 
   // ---- Relatório mensal (F8): Novo layout (18/11/2026), em quatro sub-abas ----
@@ -1894,6 +1904,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");
+      if (document.activeElement === document.body) button.focus(); // o botão desabilitado perdeu o foco durante o GET
     }
   }
 
