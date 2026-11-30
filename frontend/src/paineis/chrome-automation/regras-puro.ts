@@ -29,20 +29,25 @@ export const POLL_LIVRE_MS = 5000;
 export const MAX_LINHAS = 500;
 export const MAX_EVENTOS = 200;
 
-// Rotinas com selo "última execução" nos cartões da aba (dashboard e sebrae alimentam a trilha SharePoint / SoftExpert).
+// Rotinas com selo "última execução" nos cartões da aba (dashboard e sebrae alimentam a trilha SoftExpert).
 export const ROTINAS_DOS_CARTOES: readonly string[] = ["os", "inventarios", "ambas", "usuarios", "dashboard", "sebrae"];
 
 // Abas do seletor de rotinas e a aba de cada rotina (login não tem aba).
 export const ABAS_ROTINA: readonly { id: string; nome: string }[] = [
-  { id: "sharepoint", nome: "SharePoint" },
   { id: "softexpert", nome: "SoftExpert" },
+  { id: "inventarios", nome: "Rotina Endpoint" },
+  { id: "os", nome: "Rotina OS" },
   { id: "completa", nome: "Rotina Completa" },
-  { id: "inventarios", nome: "Inventários" },
 ];
 export const ABA_PADRAO = "softexpert";
-// "dashboard" parte do cartão do SoftExpert: abrir a aba SharePoint esconderia o botão e o andamento dela.
+// "dashboard" parte do cartão do SoftExpert; "usuarios" fica em Rotina Endpoint.
 const ABA_DA_ROTINA: Readonly<Record<string, string>> = Object.freeze({
-  dashboard: "softexpert", sebrae: "softexpert", os: "completa", usuarios: "completa", ambas: "completa", inventarios: "inventarios",
+  dashboard: "softexpert",
+  sebrae: "softexpert",
+  inventarios: "inventarios",
+  usuarios: "inventarios",
+  os: "os",
+  ambas: "completa",
 });
 export const abaDaRotina = (rotina: string | undefined): string => (rotina ? ABA_DA_ROTINA[rotina] || "" : "");
 // A mais recente de duas execuções (a trilha do SoftExpert mostra a última entre "sebrae" e "dashboard").

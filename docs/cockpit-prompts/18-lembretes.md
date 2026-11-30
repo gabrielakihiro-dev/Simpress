@@ -114,6 +114,7 @@ Pedido do usuário (12/11/2026). Só leitura: nenhum endpoint novo, nada é grav
 - Sem `Nome do colaborador` ou sem número de série, aparece `Preencha o número de série e o nome do colaborador.` e nada abre.
 - Com os dois preenchidos, abre o diálogo `Criar lembrete` com o campo `Descrição` já montado; a dica `Texto montado com os dados do termo. Revise antes de criar.` fica num ⓘ ao lado do rótulo `Descrição` (`aria-label="Sobre a descrição"`, balão `#lembretes-criar-dica`, que o campo continua referenciando em `aria-describedby`; desde 14/11/2026). Botões `Cancelar` e `Criar lembrete`. Esc cancela. Nada é criado sem o clique.
 - Depois de criar: `Lembrete criado.` com o link `Ver em Lembretes`.
+- Se a gravação de um lembrete novo falhar (desde 29/11/2026), o diálogo segue aberto com o texto e o foco volta ao botão `Criar lembrete` (teste `tests/e2e/lembretes.spec.cjs`, "Criar lembrete: falha ao gravar mantém o diálogo aberto com o texto").
 - Modelo da descrição (as partes vazias ficam de fora):
   - Entrada: `Entrada: <Nome> (<Unidade>) recebeu <Modelo>, série <Série> em <dd/mm/aaaa>. Itens: <itens marcados Sim>. Anterior: <Modelo>, série <Série>. Obs.: <Observações>`
   - Saída: `Saída: <Nome> (<Unidade>) devolveu <Modelo>, série <Série> em <dd/mm/aaaa>. Itens: <itens marcados Sim>. Obs.: <Observações>`

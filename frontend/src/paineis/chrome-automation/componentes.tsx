@@ -19,10 +19,10 @@ function Icone({ nome, classe = "ck-ico" }: { nome: string; classe?: string }) {
 }
 
 const CARTOES = [
-  { id: "os", icone: "i-clipboard", nome: "Rotina de OS", idTitulo: "ck-rotina-os-titulo", idDica: "tip-rotina-os", fim: false, dica: "Oracle Service Cloud + UX Simpress (Acompanhamento de pedidos)." },
-  { id: "inventarios", icone: "i-laptop", nome: "Inventários", idTitulo: "ck-rotina-inventarios-titulo", idDica: "tip-rotina-inventarios", fim: false, dica: "UX Simpress (Meus equipamentos) + Endpoint Central." },
+  { id: "os", icone: "i-clipboard", nome: "Rotina OS", idTitulo: "ck-rotina-os-titulo", idDica: "tip-rotina-os", fim: true, dica: "Oracle Service Cloud + UX Simpress (Acompanhamento de pedidos)." },
+  { id: "inventarios", icone: "i-laptop", nome: "Rotina Endpoint", idTitulo: "ck-rotina-inventarios-titulo", idDica: "tip-rotina-inventarios", fim: true, dica: "UX Simpress (Meus equipamentos) + Endpoint Central." },
   { id: "usuarios", icone: "i-users", nome: "Verificar usuários", idTitulo: "ck-verificacao-titulo", idDica: "tip-verificar-usuarios", fim: false, dica: "Verificação manual · confere no Endpoint Central as pendências de usuário logado." },
-  { id: "ambas", icone: "i-layers", nome: "Rotina Completa", idTitulo: "ck-rotina-ambas-titulo", idDica: "tip-rotina-ambas", fim: true, dica: "Rotina de OS e, em seguida, a de inventários." },
+  { id: "ambas", icone: "i-layers", nome: "Rotina Completa", idTitulo: "ck-rotina-ambas-titulo", idDica: "tip-rotina-ambas", fim: true, dica: "Rotina OS, Rotina Endpoint e Verificar usuários em sequência." },
 ] as const;
 
 const ROTINAS_DO_FILTRO = ["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "antigos", "dashboard"] as const;
@@ -198,15 +198,18 @@ export function Rotinas() {
     if (aba) mudar({ abaRotina: aba });
   }, [emAndamento, rotinaAtiva]);
   const etapas = [
-    { aba: "sharepoint", nome: "SharePoint", selo: situacaoDaEtapa(ativa("dashboard"), ultimas.dashboard) },
     { aba: "softexpert", nome: "SoftExpert", selo: situacaoDaEtapa(ativa("sebrae", "dashboard"), execucaoMaisRecente(ultimas.sebrae, ultimas.dashboard)) },
+    { aba: "inventarios", nome: "Rotina Endpoint", selo: situacaoDaEtapa(ativa("inventarios", "usuarios"), execucaoMaisRecente(ultimas.inventarios, ultimas.usuarios)) },
+    { aba: "os", nome: "Rotina OS", selo: situacaoDaEtapa(ativa("os"), ultimas.os) },
     { aba: "completa", nome: "Rotina Completa", selo: situacaoDaEtapa(ativa("ambas"), ultimas.ambas) },
   ];
   const inventarios = cartaoDe("inventarios");
   const ativoInventarios = ativa("inventarios");
   const seloInventarios = situacaoDoSelo(ativoInventarios, ultimas.inventarios);
   const percentual = percentualDaRotina(ativoInventarios, ultimas.inventarios, e.linhasAoVivo);
-  const seloDashboard = situacaoDoSelo(ativa("dashboard"), ultimas.dashboard);
+  const rotinaOs = cartaoDe("os");
+  const ativoOs = ativa("os");
+  const seloOs = situacaoDoSelo(ativoOs, ultimas.os);
   const completa = cartaoDe("ambas");
   const seloCompleta = situacaoDoSelo(ativa("ambas"), ultimas.ambas);
   return (
@@ -242,29 +245,8 @@ export function Rotinas() {
           );
         })}
       </div>
-      <PainelRotina id="sharepoint" icone="i-download" titulo="SharePoint" selo={<SeloRotina selo={seloDashboard} ativo={ativa("dashboard")} pronto={botoesProntos} />}>
-        <ul className="nl-f4-itens" aria-label="Etapas do SharePoint">
-          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-download" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Baixar Dashboard</span></span></li>
-          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-upload" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Importar aba CHAMADOS</span></span></li>
-        </ul>
-        <div className="nl-f4-acoes">
-          <button type="button" className="ck-btn ck-btn--secundario ck-btn--sm nl-f4-btn" onClick={() => mudar({ abaRotina: "softexpert" })}>
-            <Icone nome="i-arrow-right" classe="ck-ico ck-ico--xs" /><span>Ir para SoftExpert</span>
-          </button>
-        </div>
-      </PainelRotina>
       <PainelRotina
-        id="completa" icone="i-layers" titulo="Rotina Completa" idTitulo={completa.idTitulo}
-        selo={<><SeloRotina selo={seloCompleta} ativo={ativa("ambas")} pronto={botoesProntos} rotina="ambas" /><Dica rotulo={`Sobre ${completa.nome}`} idDica={completa.idDica} fim>{completa.dica}</Dica></>}
-      >
-        <ul className="nl-f4-itens" aria-label="Rotinas incluídas">
-          <ItemRotina cartao={cartaoDe("os")} />
-          <ItemRotina cartao={cartaoDe("usuarios")} />
-        </ul>
-        <div className="nl-f4-acoes"><BotaoRotina cartao={completa} primario /></div>
-      </PainelRotina>
-      <PainelRotina
-        id="inventarios" icone="i-laptop" titulo="Inventários" idTitulo={inventarios.idTitulo}
+        id="inventarios" icone="i-laptop" titulo="Rotina Endpoint" idTitulo={inventarios.idTitulo}
         selo={<><SeloRotina selo={seloInventarios} ativo={ativoInventarios} pronto={botoesProntos} rotina="inventarios" /><Dica rotulo={`Sobre ${inventarios.nome}`} idDica={inventarios.idDica} fim>{inventarios.dica}</Dica></>}
       >
         <ol className="nl-f4-etapas" aria-label="Etapas do inventário">
@@ -285,6 +267,30 @@ export function Rotinas() {
           <p className="nl-f4-msg" role="status" aria-live="polite">{botoesProntos ? seloInventarios.texto : "Consultando…"}</p>
         </div>
         <div className="nl-f4-acoes"><BotaoRotina cartao={inventarios} primario /></div>
+        <ul className="nl-f4-itens nl-f4-itens--unico" aria-label="Verificação manual">
+          <ItemRotina cartao={cartaoDe("usuarios")} />
+        </ul>
+      </PainelRotina>
+      <PainelRotina
+        id="os" icone="i-clipboard" titulo="Rotina OS" idTitulo={rotinaOs.idTitulo}
+        selo={<><SeloRotina selo={seloOs} ativo={ativoOs} pronto={botoesProntos} rotina="os" /><Dica rotulo={`Sobre ${rotinaOs.nome}`} idDica={rotinaOs.idDica} fim>{rotinaOs.dica}</Dica></>}
+      >
+        <ul className="nl-f4-itens" aria-label="Etapas da Rotina OS">
+          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-clipboard" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Oracle Service Cloud</span></span></li>
+          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-file-check" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">UX Simpress · Acompanhamento de pedidos</span></span></li>
+        </ul>
+        <div className="nl-f4-acoes"><BotaoRotina cartao={rotinaOs} primario /></div>
+      </PainelRotina>
+      <PainelRotina
+        id="completa" icone="i-layers" titulo="Rotina Completa" idTitulo={completa.idTitulo}
+        selo={<><SeloRotina selo={seloCompleta} ativo={ativa("ambas")} pronto={botoesProntos} rotina="ambas" /><Dica rotulo={`Sobre ${completa.nome}`} idDica={completa.idDica} fim>{completa.dica}</Dica></>}
+      >
+        <ul className="nl-f4-itens nl-f4-itens--tres" aria-label="Rotinas incluídas">
+          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-clipboard" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Rotina OS</span></span></li>
+          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-laptop" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Rotina Endpoint</span></span></li>
+          <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-users" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Verificar usuários</span></span></li>
+        </ul>
+        <div className="nl-f4-acoes"><BotaoRotina cartao={completa} primario /></div>
       </PainelRotina>
     </>
   );

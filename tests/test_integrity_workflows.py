@@ -11,7 +11,7 @@ import time
 import unittest
 import warnings
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
@@ -3293,7 +3293,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         ], headers=backup_headers)
         self.comparison_history.write_text(json.dumps([{
             "id": "restore-source-event",
-            "horario": "2026-10-01T12:00:00-03:00",
+            "horario": (datetime.now().astimezone() - timedelta(days=1)).isoformat(timespec="seconds"),
             "comparacao": {"backup_diretorio": str(backup_dir.relative_to(self.input_dir))},
         }]), encoding="utf-8")
         self.assertTrue(main.load_database())
@@ -3369,7 +3369,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         make_details(backup_dir / "detalhes" / self.details.name, [backup_row], headers=backup_headers)
         self.comparison_history.write_text(json.dumps([{
             "id": "restore-orphans-event",
-            "horario": "2026-10-01T12:00:00-03:00",
+            "horario": (datetime.now().astimezone() - timedelta(days=1)).isoformat(timespec="seconds"),
             "comparacao": {"backup_diretorio": str(backup_dir.relative_to(self.input_dir))},
         }]), encoding="utf-8")
         self.assertTrue(main.load_database())

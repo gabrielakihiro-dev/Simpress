@@ -68,7 +68,7 @@ test("Automação starts a routine, shows the login warning and the live log, th
   await expect(cancel).toBeDisabled();
   await expect(panel.locator("#automacao-aviso-login")).toBeHidden();
 
-  await selectRoutineTab(panel, "Rotina Completa");
+  await selectRoutineTab(panel, "Rotina OS");
   const started = page.waitForRequest(req => req.url().endsWith("/api/automacao/executar") && req.method() === "POST");
   await panel.locator("#btn-automacao-os").click();
   expect((await started).postDataJSON()).toEqual({ rotina: "os" });
@@ -174,23 +174,28 @@ test("Automação passes the accessibility audit without horizontal overflow in 
   await expect(panel.locator("#automacao-historico")).toBeVisible();
 });
 
-test("Automação shows the three-step track and switches routine tabs with the keyboard", async ({ page, request }) => {
+test("Automação shows the four-step track and switches routine tabs with the keyboard", async ({ page, request }) => {
   const panel = await openAutomation(page, request);
   const tabs = panel.getByRole("tablist", { name: "Rotinas" });
-  await expect(tabs.getByRole("tab")).toHaveText(["SharePoint", "SoftExpert", "Rotina Completa", "Inventários"]);
+  await expect(tabs.getByRole("tab")).toHaveText(["SoftExpert", "Rotina Endpoint", "Rotina OS", "Rotina Completa"]);
+  await expect(panel.locator("#tab-rotina-sharepoint")).toHaveCount(0);
+  await expect(panel.locator("#painel-rotina-sharepoint")).toHaveCount(0);
   await expect(panel.locator("#tab-rotina-softexpert")).toHaveAttribute("aria-selected", "true");
   await expect(panel.locator("#sebrae-novos-painel")).toBeVisible();
-  await expect(panel.getByRole("list", { name: "Etapas das rotinas" }).getByRole("button")).toHaveCount(3);
+  await expect(panel.getByRole("list", { name: "Etapas das rotinas" }).getByRole("button")).toHaveCount(4);
 
   await panel.locator("#tab-rotina-softexpert").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(panel.locator("#tab-rotina-completa")).toBeFocused();
-  await expect(panel.locator("#painel-rotina-completa")).toBeVisible();
-  await expect(panel.locator("#sebrae-novos-painel")).toBeHidden();
-  await page.keyboard.press("End");
+  await expect(panel.locator("#tab-rotina-inventarios")).toBeFocused();
   await expect(panel.locator("#painel-rotina-inventarios")).toBeVisible();
+  await expect(panel.locator("#sebrae-novos-painel")).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.locator("#tab-rotina-os")).toBeFocused();
+  await expect(panel.locator("#painel-rotina-os")).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(panel.locator("#painel-rotina-completa")).toBeVisible();
   await page.keyboard.press("Home");
-  await expect(panel.locator("#painel-rotina-sharepoint")).toBeVisible();
+  await expect(panel.locator("#sebrae-novos-painel")).toBeVisible();
 });
 
 // "dashboard" parte do cartão do SoftExpert: a troca automática de aba não pode escondê-lo.

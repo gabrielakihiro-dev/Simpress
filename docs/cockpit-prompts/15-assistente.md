@@ -33,7 +33,7 @@ O Assistente deixou de ser aba/painel de página inteira (F9, dentro de `#cockpi
 - A aba `Assistente` (`ck-aba--painel`) e o item `Assistente` do menu Ferramentas (`#btn-assistente-menu`) foram removidos.
 - Atalho `F9` continua e aciona o mesmo `#btn-assistente`.
 - Clicar no ícone (ou `F9`) alterna abrir/fechar. Não fecha ao clicar fora: o chat fica aberto enquanto o usuário usa o resto do sistema.
-- Fecha também com `Esc` (quando não há gravação, lembrete em confirmação nem ação pendente que o próprio `Esc` trataria antes) e com o botão `X` do cabeçalho (`#assistente-fechar`, ícone `#i-x`, `aria-label="Fechar Assistente"`). Ao fechar por qualquer caminho, o foco volta ao `#btn-assistente`.
+- Fecha também com `Esc` (quando não há gravação, lembrete em confirmação nem ação pendente que o próprio `Esc` trataria antes) e com o botão `X` do cabeçalho (`#assistente-fechar`, ícone `#i-x`, `aria-label="Fechar Assistente"`). Ao fechar por qualquer caminho, o foco volta ao `#btn-assistente`. No histórico (desde 29/11/2026), com `Apagar esta conversa?` aberto, o Esc cancela só essa confirmação e o chat continua aberto (teste `tests/e2e/assistente.spec.cjs`, "histórico: Esc com 'Apagar esta conversa?' aberto").
 - Ao fechar, a fala (`Voz`) para e uma gravação em andamento é cancelada (nada é enviado nem transcrito). A conversa persiste: fica no DOM e no servidor, e reabrir mostra o mesmo histórico, instruções, lembretes e anexos. Ao abrir, consulta o estado e põe o foco no campo `Mensagem`.
 
 ## Widget (`#assistente-widget`)

@@ -8,7 +8,7 @@ export interface ContagemRel { texto: string | null; status: string | null }
 export interface EstadoRelatorio {
   /** null = renderMonthlyPeriods nunca rodou (o partial fica vazio). */
   pilulas: PilulaMes[] | null;
-  /** Conta os desenhos das pílulas: cada um recria os nós, como o replaceChildren (o foco da pílula clicada cai no body). */
+  /** Conta os desenhos das pílulas: cada um recria os nós, como o replaceChildren (renderMonthlyPeriods devolve o foco à pílula). */
   versao: number;
   /** null = renderMonthlyTabCounts nunca rodou (o hidden do partial não é tocado). */
   contagens: Record<string, ContagemRel> | null;

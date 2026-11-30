@@ -1481,14 +1481,14 @@ export function criarPesquisaEquipamento(context: ContextoPesquisaEquipamento) {
     // Linhas já desenhadas ficam com os mesmos objetos: o React não mexe no destaque imperativo delas.
     const linhas = append ? [...lojaHome.ler().lista.linhas] : [];
     const series = new Set(linhas.map(linha => linha.serial));
-    (Array.isArray(items) ? items : []).forEach((item, index) => {
+    (Array.isArray(items) ? items : []).forEach(item => {
       const serial = String(item?.serial || "").trim().toUpperCase();
       if (serial && series.has(serial)) return;
       if (serial) {
         homeListItems.set(serial, item);
         series.add(serial);
       }
-      linhas.push(criarLinhaListaHome(item, homeListOffset + index));
+      linhas.push(criarLinhaListaHome(item, linhas.length)); // posição na lista final: única mesmo com página menor ou duplicadas puladas
     });
     const versao = lojaHome.ler().lista.versao;
     lojaHome.atualizar({ lista: { versao: append ? versao : versao + 1, linhas } });

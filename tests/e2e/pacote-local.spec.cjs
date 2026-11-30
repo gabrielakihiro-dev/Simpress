@@ -247,6 +247,7 @@ test("Pacote local: pasta inválida mostra o erro do servidor e pasta válida en
   await expect(erro).toHaveText(MSG_PASTA);
   await expect(erro).toHaveAttribute("role", "alert");
   await expect(page.locator("#cfg-local-pacote-pasta")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#cfg-local-pacote-salvar-pasta")).toBeFocused();
   const puts = s.requisicoes.filter(r => r.metodo === "PUT");
   expect(puts[0].corpo).toEqual({ pasta: "C:\\pasta-inexistente" });
 
@@ -254,6 +255,7 @@ test("Pacote local: pasta inválida mostra o erro do servidor e pasta válida en
   await page.locator("#cfg-local-pacote-salvar-pasta").click();
   await expect(erro).toBeHidden();
   await expect(page.locator("#cfg-local-pacote-pasta-atual")).toHaveText("Pasta: C:\\pacotes");
+  await expect(page.locator("#cfg-local-pacote-salvar-pasta")).toBeFocused();
 });
 
 test("Pacote local: Cancelar fecha a prévia sem enviar restauração", async ({ page }) => {

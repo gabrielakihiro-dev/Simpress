@@ -29,7 +29,7 @@ export function PainelOsResumo({ alvos, loja }: { alvos: AlvosOs; loja: LojaOs }
       {kpis && createPortal(kpis.map(([rotulo, valor]) => (
         <div className="ck-kpi" key={rotulo}><span className="ck-kpi__rotulo">{rotulo}</span><strong className="ck-kpi__valor">{valor}</strong></div>
       )), alvos.kpis)}
-      {/* key nova a cada desenho: os nós são recriados, como o replaceChildren (o foco do botão clicado cai no body ao desmarcar) */}
+      {/* key nova a cada desenho: os nós são recriados, como o replaceChildren (selectTicketTriage devolve o foco ao botão clicado) */}
       {triagem && createPortal(
         <Fragment key={versao}>
           <div className="ckp-triagem__cab">

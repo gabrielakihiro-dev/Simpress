@@ -95,5 +95,7 @@ export async function exportarRelatorioMensal() {
   } finally {
     mudar({ ocupado: false });
     form?.removeAttribute("aria-busy");
+    // o botão focado ficou desabilitado durante o GET: o foco volta a ele
+    if (document.activeElement === document.body) document.getElementById("btn-exportar-relatorio-mensal")?.focus();
   }
 }

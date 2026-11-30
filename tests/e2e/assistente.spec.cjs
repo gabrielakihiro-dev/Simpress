@@ -190,6 +190,23 @@ test("lateral do expandido: lista as conversas guardadas, abre a leitura e some 
   await expect(page.locator("#assistente-lateral-conversas")).toBeHidden();
 });
 
+test("histórico: Esc com 'Apagar esta conversa?' aberto cancela só a confirmação e o chat continua aberto", async ({ page }) => {
+  const conversas = [{ id: "bbb222", titulo: "Resumo do mês", atualizada_em: "2026-10-29T09:00:00-03:00", mensagens: 4 }];
+  const chamadas = await mockAssistente(page, { estado: PRONTO, conversas: () => ({ conversas }) });
+  await page.goto("/");
+  await abrirAssistente(page);
+  await page.getByRole("button", { name: "Histórico de conversas", exact: true }).click();
+  const painel = page.locator("#assistente-historico");
+  await painel.getByRole("button", { name: "Apagar conversa: Resumo do mês" }).click();
+  await expect(page.getByText("Apagar esta conversa?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Apagar esta conversa?")).toHaveCount(0);
+  await expect(page.locator("#assistente-widget")).toBeVisible();
+  await expect(painel).toBeVisible();
+  await expect(painel.getByRole("button", { name: "Apagar conversa: Resumo do mês" })).toBeFocused();
+  expect(chamadas.some(c => c.metodo === "DELETE")).toBe(false);
+});
+
 test("histórico: exportar PDF monta o documento Cockpit na lista e na leitura", async ({ page }) => {
   const conversas = [{ id: "aaa111", titulo: "Quantos notebooks temos?", atualizada_em: "2026-10-30T10:15:00-03:00", mensagens: 2 }];
   // O navegador sem tela dispara "afterprint" na hora e o iframe some; o stub só conta as chamadas a print().
