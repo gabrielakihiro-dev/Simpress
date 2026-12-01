@@ -67,6 +67,37 @@ class ManterLoginAoFecharTest(unittest.TestCase):
             automacao.garantir_chrome()
         manter.assert_called_once_with()
 
+    def test_aguarda_encerramento_de_processos_antigos_do_perfil_antes_de_iniciar(self):
+        eventos = []
+
+        def encerrar():
+            eventos.append("encerrar")
+            return 1 if eventos.count("encerrar") < 3 else 0
+
+        with patch.object(automacao, "cdp_ativo", side_effect=[False, True]), \
+                patch.object(automacao, "encerrar_chrome_do_perfil", side_effect=encerrar), \
+                patch.object(automacao.time, "sleep"), \
+                patch.object(automacao, "localizar_chrome", return_value=Path("chrome.exe")), \
+                patch.object(automacao.subprocess, "Popen", side_effect=lambda *a, **k: eventos.append("popen")), \
+                patch.object(automacao, "manter_login_ao_fechar"), \
+                patch.object(automacao, "log"):
+            automacao.garantir_chrome()
+        self.assertEqual(eventos, ["encerrar", "encerrar", "encerrar", "popen"])
+
+    def test_respeita_teto_de_espera_se_processo_antigo_nao_sair(self):
+        tempos = iter([0.0, 2.0, 8.5, 8.5, 8.5])
+        with patch.object(automacao, "cdp_ativo", side_effect=[False, True]), \
+                patch.object(automacao, "encerrar_chrome_do_perfil", return_value=1) as encerrar, \
+                patch.object(automacao.time, "time", side_effect=lambda: next(tempos, 8.5)), \
+                patch.object(automacao.time, "sleep"), \
+                patch.object(automacao, "localizar_chrome", return_value=Path("chrome.exe")), \
+                patch.object(automacao.subprocess, "Popen") as popen, \
+                patch.object(automacao, "manter_login_ao_fechar"), \
+                patch.object(automacao, "log"):
+            automacao.garantir_chrome()
+        self.assertEqual(encerrar.call_count, 2)
+        popen.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
