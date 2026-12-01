@@ -1,5 +1,7 @@
 # Simpress — Transferência e Inventário de Equipamentos
 
+Índice da documentação: veja a seção "Índice da documentação" no fim deste README.
+
 Aplicação web local para consultar equipamentos, preparar transferências Simpress, comparar inventários e exportar uma planilha de equipamentos atualizada. O servidor usa FastAPI; a interface e os dados operacionais ficam no computador em que o projeto está instalado.
 
 ## Recursos

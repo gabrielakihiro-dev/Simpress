@@ -15,8 +15,7 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 ## OS (F6) — doc `docs/cockpit-prompts/07-chamados-operacional.md`
 
 - Marca de OS finalizada é anotação em `data/state/os_marcas_finalizacao.json`; desfazer nunca reabre o chamado (`os_marcas_finalizacao.py`).
-- Marca ativa ou selo `Entregue` da Simpress (com ou sem vínculo UTIC) leva a OS a `Finalizadas`, senão `Abertas`; KPIs, triagem e `Atenção · 3+ dias` contam só `Abertas`; `Exportar Excel` leva só a sub-aba visível.
-- Marca ativa gera vínculo UTIC automático (`origem: "finalizacao"`) só na leitura de `GET /api/operacoes/chamados/vinculos-os`, prioridade manual > finalizacao > dashboard, nunca gravado em `os_chamados_vinculos.json`; `Desfazer` remove o vínculo e devolve a OS a `Abertas`, salvo com selo `Entregue` (`sebrae_vinculos.py`, `routers/operations.py`).
+- Estado, KPIs, triagem, exportação e vínculo automático: `docs/cockpit-prompts/07-chamados-operacional.md`. Vínculo: prioridade manual > finalizacao > dashboard.
 - Observação de OS só em `data/state/os_observacoes.json`, fora de busca, filtros e exportação (`os_observacoes.py`).
 - Série sem OS vinculada some da aba OS (só a exibição); `envio_tecnico` e `dias_aberta` são calculados na leitura, nunca gravados (`ticket_reporting.py`).
 
@@ -37,15 +36,15 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 
 ## Backups regionais (Resumo F3) — docs `docs/cockpit-prompts/05-resumo-kpis.md` e `docs/arquitetura/CONTRATOS_API_BACKEND.md`
 
-- Cálculo puro em `backups_regionais.py` (só Notebook, sem MacBook nem Sebrae; mínimo 1 por regional prioritária); o resto é só leitura. `Confirmar Backup` (sem prazo) só em `data/state/backups_regionais.json`, com `usuario_ref` (hash do usuário, nunca fora do arquivo); usuário com verificação recente no Endpoint derruba qualquer confirmação, até `Manter`, e avisa no sino; sem verificação recente, usuário novo derruba, e com apelido manual pergunta `Manter`/`Excluir`. `apelido` (pode ser nome de pessoa): só na tela local, nunca no Assistente, toast ou log.
+- Cálculo, contagem e confirmações: `docs/cockpit-prompts/05-resumo-kpis.md` e `docs/arquitetura/CONTRATOS_API_BACKEND.md`; gravação só em `data/state/backups_regionais.json`, `usuario_ref` (hash) só nesse arquivo; `apelido` (pode ser nome de pessoa) só na tela local, nunca no Assistente, toast ou log.
 
 ## Transporte e representantes (F2) — doc `docs/arquitetura/CONTRATOS_API_BACKEND.md`
 
-- Padrão = código (`REGIONAL_REPRESENTATIVE_DEFAULTS` em `local_setup.py`: só cidades e horários) + arquivo local `data/state/representantes_regionais_padrao.json` (dados pessoais, fora do Git; modelo em `config/representantes_regionais_padrao.exemplo.json`); só a alteração por cidade vai a `config/representantes_regionais.json`; arquivo local inválido: PUT recusado (503), nada gravado.
+- Padrões e alterações: `docs/arquitetura/CONTRATOS_API_BACKEND.md`; o arquivo local com dados pessoais fica fora do Git, só mudanças por cidade vão ao config e PUT inválido não grava.
 
 ## E-mail por modelo (Outlook, Home F1) — doc `docs/cockpit-prompts/03-home-split-view.md`
 
-- Modelo 1 no código é genérico (sem nome de terceiro nem assinatura), mesclado com o local opcional `data/state/outlook_modelo_cabo_padrao.json` (só leitura, fora do Git; modelo em `config/outlook_modelo_cabo_padrao.exemplo.json`); ausente ou inválido vale o código, sem log de valores; única escrita: `outlook_email_modelos.json` (`outlook_mail.py`).
+- Modelo genérico e arquivo local são só leitura; valores não vão ao log e a única escrita é `data/state/outlook_email_modelos.json` (`outlook_mail.py`). Detalhes: `docs/cockpit-prompts/03-home-split-view.md`.
 
 ## UX (chamado e ticket) — doc `docs/operacao/automacao-chrome.md`
 

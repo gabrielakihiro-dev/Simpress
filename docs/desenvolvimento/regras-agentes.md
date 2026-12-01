@@ -128,7 +128,27 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 - Para trabalho grande, use subagentes sucessivos com os papéis e modelos Codex da tabela acima, na sequência análise → implementação → revisão independente quando fizer sentido. Aguarde uma etapa terminar antes de iniciar a próxima.
 - Faça diretamente tarefas pequenas (um arquivo, uma busca, um comando ou uma edição curta). Ao delegar, forneça apenas o contexto necessário e peça uma conclusão objetiva; não delegue decisões nem a comunicação final com o usuário.
 
+#### Graphify
+
+- Em pergunta de arquitetura ou relação entre arquivos, leia `graphify-out/GRAPH_REPORT.md` e use `graphify query "<pergunta>" --budget 1500`, `graphify path "A" "B"` ou `graphify explain "X"`; abra só os arquivos do `source_location`.
+- Depois de mudar código, `graphify update .`; depois de mudar `.md`, `/graphify --update`. `graphify-out/` é local e fora do Git (exclusões em `.graphifyignore`).
+
 #### Regras de Monitoramento, Merge e CI (Antigravity)
+
+##### Modelos e agentes
+
+- **Hydrogen (Low):** `batedor`, `leitor-logs`, `conferente-glossario`, `auditor-dependencias`, `testador-acessibilidade` (busca, leitura e checagens simples).
+- **Hydrogen (Medium):** `executor`, `testador`, `testador-e2e`, `front-react`, `refatorador`, `documentador`, `segunda-opiniao` (execução padrão).
+- **Hydrogen (High):** `depurador` (causa raiz) e `executor` em tarefa multiarquivo/complexa.
+- **Neon (Medium / High):** `/advisor` (Medium em revisão padrão; High em revisão complexa, LGPD ou código crítico); `revisor`, `implementador`, `auditor-seguranca` e primeira passagem do `arquiteto` (High).
+- **Carbon (High / xHigh):** `arquiteto` e escalonamentos de `implementador`/`depurador`, só se Neon (High) não resolver.
+
+##### Branch, PR e CI do PR no Antigravity (autorização de 25/11/2026)
+
+- Antes do envio, confira o branch e o estado do Git; não inclua `data/planilhas_entrada`, `data/state`, `.transactions` nem segredos.
+- Depois da revisão e de `npm run verify` verde (e `npm run test:ui:e2e` para interface), faça commit, `git push -u origin <branch>` e abra o PR com `gh pr create`.
+- Acompanhe `gh pr checks <numero> --watch` até concluir; reexecute falha de infraestrutura conhecida com `gh run rerun <id> --failed` e corrija falhas reais em até três ciclos.
+- As regras abaixo cobrem a ordem de merge, CI da `main` e `git pull` após cada PR.
 
 - **Ordem Numérica Rigorosa de #PR (NUNCA fure a ordem):** Siga sempre e rigorosamente a ordem crescente de numeração das #PRs (ex.: #166 antes de #167, #168, etc.). **NUNCA faça o merge de uma #PR sem antes ter feito o das anteriores de numeração menor**, mesmo que a PR de numeração maior já esteja com checks verdes ou não possua checks. PRs de numeração maior devem aguardar na fila até que todas as PRs anteriores tenham sido aprovadas e mescladas.
 - **Merge estritamente sequencial (NUNCA ao mesmo tempo):** Nunca efetue o merge de mais de um PR simultaneamente ou em sequência imediata. Havendo múltiplos PRs aprovados, mescle rigorosamente **um por vez**, sempre respeitando a ordem numérica.

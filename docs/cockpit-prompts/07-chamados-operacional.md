@@ -225,6 +225,9 @@ Informe os arquivos alterados, o mapeamento de dados usado, quais indicadores fi
 
 ## Regras movidas do AGENTS.md (10/11/2026)
 
+- Marca ativa ou selo `Entregue` da Simpress (com ou sem vínculo UTIC) leva a OS a `Finalizadas`, senão `Abertas`; KPIs, triagem e `Atenção · 3+ dias` contam só `Abertas`; `Exportar Excel` leva só a sub-aba visível.
+- Marca ativa gera vínculo UTIC automático (`origem: "finalizacao"`) só na leitura de `GET /api/operacoes/chamados/vinculos-os`, prioridade manual > finalizacao > dashboard, nunca gravado em `os_chamados_vinculos.json`; `Desfazer` remove o vínculo e devolve a OS a `Abertas`, salvo com selo `Entregue` (`sebrae_vinculos.py`, `routers/operations.py`).
+
 Texto integral das seções que ficavam no `AGENTS.md` da raiz até 10/11/2026. O resumo e o índice continuam no `AGENTS.md`.
 
 ### Aba OS (acompanhamento de OS)
