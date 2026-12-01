@@ -1,5 +1,7 @@
 # Plano: migração da interface para TypeScript + React com Vite
 
+Seções: Decisões; Contratos entre arquivos; Bloco 1 — TypeScript em `shared/` e `ui/` (sem build); Bloco 2 — Infraestrutura Vite + React (sem mudança visível); Bloco 3 — Piloto em React; Modo rápido (escolha do usuário, 14/11/2026); Dia 4 — revisão geral e correção (pedido do usuário, 15/11/2026); Blocos 4 em diante — um painel por bloco (modo normal); Bloco final — remoção do código antigo; Execução.
+
 Pedido do usuário (14/11/2026): migrar o site para TypeScript + React. Escolha do usuário na mesma data: **Vite + React**, não Next.js (o app é local, o FastAPI já é o servidor; Next.js exigiria exportação estática e não traria ganho). Substitui a "Etapa 3" citada em `docs/planos/visual-bento.md:7`.
 
 ## Decisões

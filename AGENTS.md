@@ -6,9 +6,9 @@ Fonte única das regras para agentes (Claude Code, Codex, Cursor e Antigravity);
 
 ## Stack e arquitetura
 
-- FastAPI local: `main.py`, `routers/` (HTTP), `domains/` (regras), `core/`, `security/`, `scripts/` (rotinas e automação); front em `static/` (JS antigo) e React em migração (`frontend/src/`, gerado em `static/dist/`; plano `docs/planos/migracao-react-vite.md`).
-- Só local (exceção opt-in: `iniciar_servidor_celular.bat`, `docs/guias/acesso-celular.md`), dados em `data/`, sem backend remoto nem Supabase; migrar para serviço externo começa por análise que não altera código nem dados; preserve auditoria, sincronização, restauração e reversibilidade.
-- `/api/*` exige cookie `simpress_sessao_<porta>` e cabeçalho `X-Simpress-Sessao` (`GET /bootstrap?t=<segredo>`, `security/sessao_local.py`); sem eles, 401. Cliente interno: `cabecalhos_sessao`; front: só `apiFetch`.
+- FastAPI local: `main.py`; HTTP `routers/`, regras `domains/`, suporte `core/`/`security/`, automações `scripts/`; UI `static/` + React/Vite `frontend/src/` → `static/dist/` (plano `docs/planos/migracao-react-vite.md`).
+- Local, salvo celular opt-in (`iniciar_servidor_celular.bat`, `docs/guias/acesso-celular.md`); sem backend remoto/Supabase. Serviço externo exige análise sem alteração; preserve auditoria, sincronização, restauração e reversibilidade.
+- `/api/*`: cookie `simpress_sessao_<porta>` e `X-Simpress-Sessao` (`GET /bootstrap?t=<segredo>`); sem ambos, 401. Cliente `cabecalhos_sessao`; front só `apiFetch`.
 
 ## Regras gerais
 
@@ -58,16 +58,14 @@ O usuário é leigo em back-end e front-end, mas conhece Git: ao explicar, anali
 
 ## Git
 
-- Commit não autoriza push; informe se houve commit, push e sincronização. Depois de abrir ou atualizar um PR, leia a CI e diga se passou, falhou ou está pendente.
-- Fim de toda execução que muda o repositório (regra do usuário, 26/11/2026): depois de corrigir tudo o que as revisões apontaram e de a verificação passar, faça commit, push e abra o PR contra `main`, sem perguntar; nunca mescle.
-- Cada agente usa o próprio worktree: confira `git branch --show-current` antes de commitar. Sem `reset --hard`, `git clean` nem force push sem autorização.
-- Ao remover worktree, delegar a subagentes, planejar ou mesclar PRs em sequência (inclui Codex `$maestro-superpower`): leia `docs/desenvolvimento/regras-agentes.md`.
+- Commit não autoriza push; informe commit, push e sincronização. Após PR, informe a CI (passou/falhou/pendente).
+- Regra do usuário (26/11/2026): corrigida a revisão e verdes as verificações, faça commit, push e PR contra `main`; nunca mescle.
+- Use seu worktree; confira `git branch --show-current` antes do commit. Sem `reset --hard`, `git clean` ou force push sem autorização.
+- Para remover worktree, delegar, planejar ou tratar PRs em sequência, siga `docs/desenvolvimento/regras-agentes.md` (Codex `$maestro-superpower`).
 
 ## Índice
 
-- `domains/AGENTS.md` (cada tema com seu doc): Sebrae e Chamados (F5), OS (F6), UX, Assistente (F9), Histórico e cadastro, Cobertura (F10), Backups (F3), Transporte (F2), Outlook.
-- `scripts/AGENTS.md`: Endpoint, Chrome de automação, SharePoint, SoftExpert, rotinas de OS e inventário. `routers/AGENTS.md`: contratos de API. `tests/AGENTS.md`: testes e verificação.
-- `frontend/AGENTS.md`: interface (`frontend/` e `static/`), responsividade, atalhos, Playwright e docs de cada tela.
-- Configuração local pelo site (contas, links, chaves): `docs/cockpit-prompts/19-configuracao-local.md`.
-- Alertas e manual: `docs/operacao/alertas-os-divergencias.md`, `docs/guias/manual_usuario.md`.
-- Revisão de back-end ou front-end: skills `code-review-and-quality`, `security-and-hardening`, `performance-optimization`, `vercel-react-best-practices` (quando usar: `docs/desenvolvimento/regras-agentes.md`, "Skills de revisão").
+- `domains/AGENTS.md`: Sebrae/chamados (F5), OS (F6), UX, Assistente (F9), cadastro/histórico, Cobertura (F10), Backups (F3), Transporte (F2), Outlook. `scripts/AGENTS.md`: Endpoint, Chrome, SharePoint, SoftExpert, OS/inventário; APIs `routers/AGENTS.md`; testes `tests/AGENTS.md`; UI `frontend/AGENTS.md` (atalhos, responsividade, Playwright/docs).
+- Configuração local: `docs/cockpit-prompts/19-configuracao-local.md`; alertas: `docs/operacao/alertas-os-divergencias.md`; manual: `docs/guias/manual_usuario.md`.
+- Skills de revisão: gatilhos em `docs/desenvolvimento/regras-agentes.md`, seção "Skills de revisão".
+- Antes de abrir `.md` grande de `docs/`, localize a seção com `rg -n "^#{1,3} " <arquivo>` ou `graphify query` e leia só ela.

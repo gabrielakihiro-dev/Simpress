@@ -1,5 +1,8 @@
 # Tela Automação (rotinas do Chrome pelo site)
 
+Seções: Abrir chamado no UX (06/11/2026); Gerar ticket de Atualização Cadastral no UX (Transporte F2, 07/11/2026); Consulta do Endpoint na Home; Remover mais antigo no Endpoint Central (27/11/2026); F7: atualizar apelidos e id no UX; Contrato com o script; Concorrência com as pastas de entrada; API; Tela; Critérios de aceite; Porta CDP 9333 sem autenticação (risco aceito, 25/11/2026); Rotina `login` (Abrir Chrome para login).
+Fechamento do Chrome ocioso (08/11/2026; desligado por padrão desde 09/11/2026); Aviso "New Hotfix Available" do Endpoint; Janela pequena e downloads; Clique acidental: voltar ao mesmo link e retomar (07/11/2026); Ajustes depois de integrar os branches da automação; Consulta compacta de logs e execuções; Verificar usuários (`--rotina usuarios`); Agendamento do Dashboard (03/11/2026); Regras movidas do AGENTS.md (10/11/2026).
+
 ## Abrir chamado no UX (06/11/2026)
 
 A Home e o Assistente usam o Chrome de automação (CDP) e `automacao_chrome.lock`.

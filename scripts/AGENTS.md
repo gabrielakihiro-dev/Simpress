@@ -4,7 +4,7 @@ Rotinas e automação do Chrome. Valem junto com o `AGENTS.md` da raiz; texto in
 
 ## Chrome de automação
 
-- Toda rotina usa o Chrome CDP 9333 e a trava `data/state/automacao_chrome.lock`; nenhuma automação fecha abas anteriores nem o Chrome por ociosidade (`SIMPRESS_CHROME_OCIOSO_S`, desligado por padrão). Doc: `docs/operacao/automacao-chrome.md`.
+- Nenhuma automação fecha abas anteriores nem o Chrome por ociosidade (`SIMPRESS_CHROME_OCIOSO_S`, desligado por padrão). CDP e trava: invariante da raiz. Doc: `docs/operacao/automacao-chrome.md`.
 - Porta CDP 9333 sem autenticação: risco aceito (decisão do usuário, 25/11/2026); nunca use `--remote-allow-origins` (`tests/test_cdp_sem_remote_allow_origins.py`); reavalie se a máquina tiver outros usuários. Doc: `docs/operacao/automacao-chrome.md`, seção "Porta CDP 9333".
 - Login, senha e MFA são do usuário; a rotina espera o login. A rotina `login` nunca digita senha nem o código do autenticador (doc acima, seção "Rotina `login`").
 - Clique acidental: se a página sair do lugar, volte ao mesmo link com `goto`, nunca `reload` no Oracle e no UX, e retome até 3 vezes (doc acima, seção "Clique acidental").
@@ -13,7 +13,7 @@ Rotinas e automação do Chrome. Valem junto com o `AGENTS.md` da raiz; texto in
 
 ## Endpoint
 
-- PowerShell no Endpoint insere o comando e NUNCA envia Enter (só `locator.fill()` em `#remotePowershellInputField`); comando vazio, com mais de 2000 caracteres ou com caractere de controle é rejeitado; o retorno traz `enter_enviado: false`; o log guarda só tamanho e modo, nunca o texto. Doc: `docs/operacao/automacao-chrome.md`.
+- Detalhe do invariante da raiz: só `locator.fill()` em `#remotePowershellInputField`; recusa vazio, mais de 2000 caracteres ou caractere de controle; retorna `enter_enviado: false`; loga só tamanho e modo, nunca o texto. Doc: `docs/operacao/automacao-chrome.md`.
 - Consulta ao vivo lê só `Usuário do último logon` do equipamento selecionado; sem escrita no Endpoint.
 - Remover no Endpoint (`domains/endpoint_remocao.py`, autorizado em 27/11/2026): só com `confirmado: true`; `SIMPRESS_ENDPOINT_SEM_REMOCAO=1` recusa; exige linha única e exata; clique final nunca se repete (`incerto` fica pendente); `goto`, nunca `reload`; timeout = `incerto`; grava local só depois de `removido`. Doc: `docs/operacao/automacao-chrome.md`.
 - `staged_computers_endpoint.py` só lê, em aba própria, e o resultado vira só anotação da linha. Doc: `docs/operacao/alertas-os-divergencias.md`.
@@ -21,7 +21,7 @@ Rotinas e automação do Chrome. Valem junto com o `AGENTS.md` da raiz; texto in
 ## SharePoint e SoftExpert
 
 - `enviar` guarda cópia `Duplicata` antes de sobrepor, recusa `Keep both`, não faz `Retry` em `Save Conflict` e confirma pelo aviso de envio concluído ou, sem ele e sem andamento, baixando de novo e comparando os valores (25/11/2026). Espera pelo Dashboard aberto no Excel: até 15 min, sem `Retry`, retomada só com os mesmos valores em todas as abas, CHAMADOS inclusive, fora das tabelas dinâmicas (27/11/2026). Doc: `docs/operacao/sincronizar-chamados-sebrae.md`.
-- SoftExpert é só leitura; a única escrita é `finalizar_chamado` em `sebrae_softexpert.py`, a pedido do usuário, com `Finalizar` e o `Enviar` do anexo liberados só dentro dela.
+- SoftExpert é só leitura, exceto `finalizar_chamado` em `sebrae_softexpert.py`, a pedido do usuário; `Finalizar` e `Enviar` do anexo só são liberados nesse fluxo.
 - `fechar`, `enviar`, `antigos` e `ux_apelidos` ficam fora de `ROTINAS_VALIDAS`.
 
 ## Rotinas de OS e inventário

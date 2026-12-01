@@ -346,3 +346,6 @@ Pedido do usuário (14/11/2026, plano `docs/planos/limpeza-textos-explicativos.m
 - Modais de configuração (`#modal-importar-modelo`, `#modal-cliente-config`, contato de origem, representante regional, editar equipamento): ver `docs/cockpit-prompts/11-modais-ajustes-finais.md`.
 - Visível de propósito (regras E e D): a nota do PowerShell, `Campos bloqueados.` (cabeçalho curto, com o ⓘ explicando as variáveis de ambiente), `#cliente-config-modelo-ausente`, os avisos `#aviso-*`, os estados e as mensagens de erro.
 - Testes: `tests/e2e/info-tips-todos.spec.cjs` cobre Home com e sem equipamento, PowerShell, modal `E-mail pelo Outlook`, `Atualizar planilhas` e os modais de configuração; os testes de e-mail existentes (`outlook-email.spec.cjs`, `test_outlook_email_ui.cjs`; este agora testa regras puras, ponte e TSX) não liam o texto das ajudas e seguem verdes.
+## Regras movidas do AGENTS.md (10/11/2026)
+
+- Modelo 1 no código é genérico (sem nome de terceiro nem assinatura), mesclado com o local opcional `data/state/outlook_modelo_cabo_padrao.json` (só leitura, fora do Git; modelo em `config/outlook_modelo_cabo_padrao.exemplo.json`); ausente ou inválido vale o código, sem log de valores; única escrita: `outlook_email_modelos.json` (`outlook_mail.py`).

@@ -1,5 +1,8 @@
 # 15 — Chat flutuante do Assistente
 
+Seções: Abrir chamado no UX pela Home (06/11/2026); Desvio do artefato do Cockpit; Acesso; Widget (`#assistente-widget`); Widget em React (Migração React, Dia 3, G7b, 15/11/2026); Provedor, chaves e privacidade; Contrato (`routers/assistant.py`); Comportamento; Segurança; Relatórios para baixar; Por que aparece divergente; Lembretes e notas; Rascostar e-mail ou texto; Busca na web; Autonomia: consultas encadeadas; Automação e Sebrae pelo chat; Cobertura pelo chat (07/11/2026); Backups regionais pelo chat (12/11/2026); PDF do chat no chamado do Sebrae (08/11/2026); Primeiro nome visível na máscara (08/11/2026); Solicitantes do Sebrae na máscara (08/11/2026); Sugestão de Responsável (A) nos chamados novos (13/11/2026); Sugestão de Categoria (B) e Tipo (J) nos chamados novos (09/11/2026); E-mails por modelo pelo Outlook (10/11/2026); Sub-abas Abertas e Finalizadas e vínculo automático da aba OS (12/11/2026); Dossiê do equipamento (11/11/2026); Termos e Lembretes (Ferramentas, 12/11/2026).
+Telas de 13/11/2026 e estilo de escrita (13/11/2026); Contagens da última comparação (24/11/2026); Pacote local (26/11/2026); Limites conhecidos; Testes e verificação; Regras movidas do AGENTS.md (10/11/2026); ⓘ dos títulos do painel (Bloco 4 da limpeza de textos, 14/11/2026); Alinhamento geral das abas e economia de roteamento (26/11/2026); Saúde local pelo chat (26/11/2026).
+
 ## Abrir chamado no UX pela Home (06/11/2026)
 
 Selecione o equipamento e complete a descrição na aba de chamado ativa da Home. No

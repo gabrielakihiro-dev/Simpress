@@ -1,5 +1,7 @@
 # Sincronizar chamados Sebrae (SoftExpert → Dashboard Operacional_SEBRAE)
 
+Seções: Modelo atual: Dashboard importado → cópia atualizada → `enviar` (28/10/2026); Princípios; Fluxo antigo removido (26/11/2026); Estado e arquivos (todos fora do Git); API; Interface (Fase D); Regras movidas do AGENTS.md (10/11/2026); Textos curtos do cartão `Chamados novos do SoftExpert` (14/11/2026).
+
 Objetivo: levar os chamados novos do SoftExpert do Sebrae para a aba `CHAMADOS` do Dashboard Operacional_SEBRAE (Excel no SharePoint), de segunda a sexta, a cada 30 minutos, pela tela **Automação** da Simpress. A rotina é uma execução do mesmo `scripts/automacao_rotinas_chrome.py` (`--rotina sebrae`), com a mesma trava, cancelamento, logs e histórico das rotinas de OS e inventários. Funciona sem este chat e sem as Automações do Codex.
 
 Status: o fluxo antigo (gravação no Excel Online, orquestração, modo sombra) foi **removido em 26/11/2026**; ver "Fluxo antigo removido". Valem a leitura do SoftExpert (Fase B, `scripts/sebrae_softexpert.py`, `scripts/sebrae_leitura.py`), o Dashboard importado e a cópia gerada (Fase D) e o `enviar`. Em 23/10/2026 houve leitura assistida real do chamado no SoftExpert; `ROTINA_PRONTA` do agendador antigo permanece `False`.
