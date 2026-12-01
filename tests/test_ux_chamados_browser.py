@@ -441,7 +441,7 @@ class ConexaoChromeTests(unittest.TestCase):
                 self.assertLogs(ux_browser.logger, level="WARNING") as logs:
             with ux_browser.contexto_chrome_ux() as contexto:
                 self.assertEqual(contexto, "ctx")
-        self.assertEqual(ordem, ["garantir", "garantir"])
+        self.assertEqual(ordem, ["garantir"])
         self.assertEqual(timeouts, [ux_browser.CDP_CONNECT_TIMEOUT_MS, ux_browser.CDP_CONNECT_TIMEOUT_MS])
         self.assertEqual(ux_browser.CDP_CONNECT_TIMEOUT_MS, 15_000)
         saida = "\n".join(logs.output)
@@ -462,7 +462,7 @@ class ConexaoChromeTests(unittest.TestCase):
                 mock.patch("playwright.sync_api.sync_playwright", return_value=playwright):
             with self.assertRaises(ErroUX) as erro, ux_browser.contexto_chrome_ux():
                 pass
-        self.assertEqual(erro.exception.codigo, "chrome_indisponivel")
+        self.assertEqual(erro.exception.status, 409)
         self.assertEqual(len(tentativas), 1)
 
 

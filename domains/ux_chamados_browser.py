@@ -65,19 +65,18 @@ def ler_opcoes_rolaveis(
 
 
 def _conectar_cdp_ux(pw: Any) -> Any:
-    """Connect to the automation Chrome over CDP, tolerating hibernated tabs or transient restarts."""
-    try:
-        return pw.chromium.connect_over_cdp(automation.CDP_URL, timeout=CDP_CONNECT_TIMEOUT_MS)
-    except Exception as primeiro_erro:
-        logger.warning("Primeira tentativa de conexão CDP com o Chrome falhou (%s).", type(primeiro_erro).__name__)
-        if automation.cancelamento_pedido():
-            raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
+    """Connect to the automation Chrome over CDP, tolerating hibernated tabs."""
+    for tentativa in range(2):
         try:
-            automation.garantir_chrome()
             return pw.chromium.connect_over_cdp(automation.CDP_URL, timeout=CDP_CONNECT_TIMEOUT_MS)
         except Exception as erro:
+            automation.verificar_cancelamento()
+            if tentativa == 0:
+                logger.warning("Primeira tentativa de conexão CDP com o Chrome falhou (%s).", type(erro).__name__)
+                continue
             logger.warning("Não foi possível conectar ao Chrome de automação (%s).", type(erro).__name__)
             raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
+    raise AssertionError("inacessível")
 
 
 @contextmanager
