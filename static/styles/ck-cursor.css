@@ -9,9 +9,11 @@
 .ck-cursor--abraco .ck-cursor__anel { border-color: color-mix(in srgb, var(--ck-cursor-cor) 80%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ck-cursor-cor) 10%, transparent); }
 .ck-cursor__onda { width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid color-mix(in srgb, var(--ck-cursor-cor) 45%, transparent); opacity: 0; }
 
-/* !important de propósito: com o cursor próprio na tela, regras como .ck-btn:hover { cursor: pointer } mostrariam dois cursores.
-   A classe só existe enquanto o cursor próprio está visível; campo de texto, Assistente e modal a retiram (cursor.ts). */
+/* !important de propósito: oculta o cursor nativo enquanto o próprio está ativo; controles preservam o cursor do sistema sem recalcular a página toda. */
 html.ck-cursor-on, html.ck-cursor-on * { cursor: none !important; }
+html.ck-cursor-on :is(input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image]),textarea,select,[contenteditable]:not([contenteditable=false])) { cursor: auto !important; }
+html.ck-cursor-on :is(:disabled,[aria-disabled=true]) { cursor: not-allowed !important; }
+html.ck-cursor-on [aria-busy=true] { cursor: progress !important; }
 
 @media print { .ck-cursor { display: none; } }
 

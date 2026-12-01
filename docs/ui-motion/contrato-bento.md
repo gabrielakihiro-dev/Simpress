@@ -30,7 +30,7 @@ Vale para todo o Simpress, exceto o Assistente (`#assistente-widget`). Neste pro
 - Nunca `overflow:hidden` no cartão real (cortaria menus, ⓘ, cabeçalhos fixos e tabelas roláveis); as camadas de brilho ficam em pseudo-elementos ou filhos `aria-hidden`.
 - Sem dado inventado: o pulso e as contagens só mostram estado e números reais.
 - Assistente (`#assistente-widget`, `.ck-assist*`) fica fora: não recebe brilho, entrada nem contagem do bento.
-- Cursor próprio só com `(pointer: fine) and (hover: hover)` e sem movimento reduzido (troca de preferência vale na hora). O cursor nativo volta em campo de texto, `select`, Assistente, diálogo modal, popover, `iframe` e fora da janela.
+- Cursor próprio só com `(pointer: fine) and (hover: hover)` e sem movimento reduzido (troca de preferência vale na hora). O cursor nativo volta em campo de texto, `select`, controles desabilitados, Assistente, diálogo modal, popover, `iframe` e fora da janela; nas janelas abertas, inclusive os véus `.ck-veu`, `.ckp-veu` e `.nl-veu`, o cursor próprio fica oculto. Campos e controles nativos não alternam a classe global do cursor.
 
 ## Onde ficam
 

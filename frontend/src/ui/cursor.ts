@@ -6,7 +6,8 @@
 
 const CAMPO = "input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image]),textarea,select,[contenteditable]:not([contenteditable=false])";
 // Desabilitado e ocupado também: o cursor nativo mostra not-allowed, wait e progress.
-const NATIVO = `${CAMPO},#assistente-widget,:popover-open,iframe,dialog:modal,:disabled,[aria-disabled=true],[aria-busy=true]`;
+const JANELA = ".ck-veu:not(.hidden),.ckp-veu,.nl-veu,#assistente-widget,:popover-open,iframe,dialog:modal";
+const NATIVO = `${CAMPO},:disabled,[aria-disabled=true],[aria-busy=true]`;
 const CLICAVEL = "a[href],button,[role=button],[role=tab],[role=menuitem],[role=option],summary,label[for],input[type=checkbox],input[type=radio],input[type=button],input[type=submit]";
 const CARTAO = ".ck-bento-cartao, .ck-regionais";
 const ANEL = 30; // px, diâmetro livre
@@ -57,13 +58,13 @@ export function createCursor(win: Window & typeof globalThis) {
   function mostrar(sim: boolean): void {
     if (visivel === sim) return;
     visivel = sim;
-    raiz?.classList.toggle("ck-cursor--visivel", sim);
-    // Sem o cursor próprio na tela, o nativo volta (inclusive se o script falhar antes de chegar aqui).
+    if (sim) montar();
+    raiz?.classList.toggle("ck-cursor--visivel", sim && !nativoEm(alvoEl));
+    // A classe global muda só ao ativar/desativar o cursor próprio, nunca ao passar por controles.
     doc.documentElement.classList.toggle("ck-cursor-on", sim);
   }
 
-  // Modal aberto fica na camada de cima, acima de qualquer z-index: o cursor próprio sumiria atrás dele.
-  // Com modal aberto, todo alvo é o dialog ou um filho (o ::backdrop aponta para o dialog), então closest basta.
+  const modalEm = (el: Element | null): boolean => Boolean(el?.closest(JANELA));
   const nativoEm = (el: Element | null): boolean => !el || Boolean(el.closest(NATIVO));
 
   function medir(): void {
@@ -132,7 +133,7 @@ export function createCursor(win: Window & typeof globalThis) {
     px = evento.clientX;
     py = evento.clientY;
     alvoEl = evento.target instanceof Element ? evento.target : null;
-    if (nativoEm(alvoEl)) {
+    if (modalEm(alvoEl)) {
       mostrar(false);
       return;
     }
@@ -144,6 +145,7 @@ export function createCursor(win: Window & typeof globalThis) {
       Object.assign(atual, destino);
       mostrar(true);
     }
+    raiz?.classList.toggle("ck-cursor--visivel", !nativoEm(alvoEl));
     desenhar();
     animar();
   }
@@ -165,9 +167,14 @@ export function createCursor(win: Window & typeof globalThis) {
   }
 
   function rolar(): void {
-    if (!visivel) return;
+    if (!permitido()) return;
     alvoEl = doc.elementFromPoint(px, py);
-    if (nativoEm(alvoEl)) return mostrar(false);
+    if (modalEm(alvoEl)) return mostrar(false);
+    if (!visivel) {
+      Object.assign(atual, destino);
+      mostrar(true);
+    }
+    raiz?.classList.toggle("ck-cursor--visivel", !nativoEm(alvoEl));
     pintarCor(alvoEl);
     medir();
     animar();
