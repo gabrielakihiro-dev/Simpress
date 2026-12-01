@@ -10,8 +10,11 @@ async function palco(page) {
     area.innerHTML = `
       <button type="button" id="palco-botao">Atualizar base</button>
       <input id="palco-campo" placeholder="Série ou hostname">
+      <select id="palco-select"><option>Opção</option></select>
+      <button type="button" id="palco-desabilitado" disabled>Indisponível</button>
+      <button type="button" id="palco-ocupado" aria-busy="true">Em andamento</button>
       <section class="ck-bento-cartao" data-tom="ciano" id="palco-cartao"><div class="ck-bento-face">Cartão ciano</div></section>`;
-    const posicoes = { "palco-botao": ["40px", "40px"], "palco-campo": ["40px", "140px"], "palco-cartao": ["400px", "40px"] };
+    const posicoes = { "palco-botao": ["40px", "40px"], "palco-campo": ["40px", "140px"], "palco-select": ["40px", "200px"], "palco-desabilitado": ["40px", "260px"], "palco-ocupado": ["40px", "320px"], "palco-cartao": ["400px", "40px"] };
     for (const [id, [left, top]] of Object.entries(posicoes)) {
       const el = area.querySelector(`#${id}`);
       el.style.setProperty("position", "absolute");
@@ -76,16 +79,56 @@ test.describe("cursor com mouse", () => {
     await expect.poll(() => page.locator(".ck-cursor").evaluate(el => el.style.getPropertyValue("--ck-cursor-cor"))).toBe("");
   });
 
-  test("some no campo de texto, no Assistente e com modal aberto; o cursor nativo volta", async ({ page }) => {
+  test("campos nativos não alternam a classe global e mantêm o cursor do sistema", async ({ page }) => {
     await page.mouse.move(700, 450);
     expect(await ligado(page)).toBe(true);
+    await page.evaluate(() => {
+      window.__cursorToggles = 0;
+      const toggle = DOMTokenList.prototype.toggle;
+      DOMTokenList.prototype.toggle = function (nome, ...args) {
+        if (nome === "ck-cursor-on" && this === document.documentElement.classList) window.__cursorToggles++;
+        return toggle.call(this, nome, ...args);
+      };
+    });
 
-    const campo = await centro(page.locator("#palco-campo"));
-    await page.mouse.move(campo.x, campo.y, { steps: 4 });
-    await expect(page.locator(".ck-cursor")).not.toHaveClass(/ck-cursor--visivel/);
-    expect(await ligado(page)).toBe(false);
-    expect(await page.locator("#palco-campo").evaluate(el => getComputedStyle(el).cursor)).not.toBe("none");
+    for (const seletor of ["#palco-campo", "#palco-select", "#palco-desabilitado", "#palco-ocupado"]) {
+      const campo = await centro(page.locator(seletor));
+      await page.mouse.move(campo.x, campo.y, { steps: 4 });
+      await expect(page.locator(".ck-cursor")).not.toHaveClass(/ck-cursor--visivel/);
+      expect(await ligado(page)).toBe(true);
+      const cursor = await page.locator(seletor).evaluate(el => getComputedStyle(el).cursor);
+      const esperado = seletor === "#palco-desabilitado" ? "not-allowed" : seletor === "#palco-ocupado" ? "progress" : "auto";
+      expect(cursor).toBe(esperado);
+    }
+    expect(await page.evaluate(() => window.__cursorToggles)).toBe(0);
 
+    await page.mouse.move(700, 450);
+    await expect(page.locator(".ck-cursor")).toHaveClass(/ck-cursor--visivel/);
+    expect(await page.evaluate(() => window.__cursorToggles)).toBe(0);
+  });
+
+  test("cursor próprio some em cada janela aberta e volta ao fechar", async ({ page }) => {
+    await page.mouse.move(700, 450);
+    for (const classe of ["ck-veu", "ckp-veu", "nl-veu"]) {
+      await page.evaluate(classe => {
+        const el = document.createElement("div");
+        el.className = classe + (classe === "ck-veu" ? "" : " hidden");
+        el.dataset.cursorTest = "janela";
+        Object.assign(el.style, { position: "fixed", inset: "0", zIndex: "2147482500" });
+        document.body.append(el);
+        el.classList.remove("hidden");
+      }, classe);
+      await page.mouse.move(700, 450);
+      await expect(page.locator(".ck-cursor")).not.toHaveClass(/ck-cursor--visivel/);
+      expect(await ligado(page)).toBe(false);
+      await page.locator('[data-cursor-test="janela"]').evaluate(el => el.remove());
+      await page.dispatchEvent("body", "focusin");
+      await expect(page.locator(".ck-cursor")).toHaveClass(/ck-cursor--visivel/);
+      expect(await ligado(page)).toBe(true);
+    }
+  });
+
+  test("some no Assistente e em dialog modal nativo", async ({ page }) => {
     await page.mouse.move(700, 450);
     expect(await ligado(page)).toBe(true);
     await page.evaluate(() => document.querySelector("#palco-cursor").remove());
