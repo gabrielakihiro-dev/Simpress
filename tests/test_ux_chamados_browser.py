@@ -422,6 +422,49 @@ class ConexaoChromeTests(unittest.TestCase):
                 pass
         self.assertEqual(erro.exception.codigo, "chrome_indisponivel")
 
+    def test_retries_cdp_connection_after_initial_timeout_and_logs_only_type(self):
+        ordem = []
+        timeouts = []
+        browser = SimpleNamespace(contexts=["ctx"])
+
+        def conectar(*_args, **kwargs):
+            timeouts.append(kwargs.get("timeout"))
+            if len(timeouts) == 1:
+                raise TimeoutError("Target.setAutoAttach segredo-interno")
+            return browser
+
+        playwright = mock.MagicMock()
+        playwright.__enter__.return_value = SimpleNamespace(chromium=SimpleNamespace(connect_over_cdp=conectar))
+        with mock.patch.object(ux_browser.automation, "garantir_chrome", lambda: ordem.append("garantir")), \
+                mock.patch.object(ux_browser.automation, "cancelamento_pedido", return_value=False), \
+                mock.patch("playwright.sync_api.sync_playwright", return_value=playwright), \
+                self.assertLogs(ux_browser.logger, level="WARNING") as logs:
+            with ux_browser.contexto_chrome_ux() as contexto:
+                self.assertEqual(contexto, "ctx")
+        self.assertEqual(ordem, ["garantir", "garantir"])
+        self.assertEqual(timeouts, [ux_browser.CDP_CONNECT_TIMEOUT_MS, ux_browser.CDP_CONNECT_TIMEOUT_MS])
+        self.assertEqual(ux_browser.CDP_CONNECT_TIMEOUT_MS, 15_000)
+        saida = "\n".join(logs.output)
+        self.assertIn("TimeoutError", saida)
+        self.assertNotIn("segredo-interno", saida)
+
+    def test_does_not_retry_cdp_connection_when_cancellation_was_requested(self):
+        tentativas = []
+
+        def conectar(*_args, **_kwargs):
+            tentativas.append(1)
+            raise TimeoutError("driver encerrado")
+
+        playwright = mock.MagicMock()
+        playwright.__enter__.return_value = SimpleNamespace(chromium=SimpleNamespace(connect_over_cdp=conectar))
+        with mock.patch.object(ux_browser.automation, "garantir_chrome"), \
+                mock.patch.object(ux_browser.automation, "cancelamento_pedido", return_value=True), \
+                mock.patch("playwright.sync_api.sync_playwright", return_value=playwright):
+            with self.assertRaises(ErroUX) as erro, ux_browser.contexto_chrome_ux():
+                pass
+        self.assertEqual(erro.exception.codigo, "chrome_indisponivel")
+        self.assertEqual(len(tentativas), 1)
+
 
 class PortalUXChromeTests(unittest.TestCase):
     def setUp(self):

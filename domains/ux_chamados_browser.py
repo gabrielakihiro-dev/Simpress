@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 LeituraLista = tuple[list[tuple[int, str, int]], int, int, int]
 LISTA_INCOMPLETA = "Não foi possível confirmar a lista completa de problemas no UX."
 MSG_CHROME = "Não foi possível abrir ou conectar o Chrome de automação. Feche as janelas desse Chrome e tente de novo."
+CDP_CONNECT_TIMEOUT_MS = 15_000
 
 
 def ler_opcoes_rolaveis(
@@ -63,6 +64,22 @@ def ler_opcoes_rolaveis(
     raise ErroUX(409, LISTA_INCOMPLETA)
 
 
+def _conectar_cdp_ux(pw: Any) -> Any:
+    """Connect to the automation Chrome over CDP, tolerating hibernated tabs or transient restarts."""
+    try:
+        return pw.chromium.connect_over_cdp(automation.CDP_URL, timeout=CDP_CONNECT_TIMEOUT_MS)
+    except Exception as primeiro_erro:
+        logger.warning("Primeira tentativa de conexão CDP com o Chrome falhou (%s).", type(primeiro_erro).__name__)
+        if automation.cancelamento_pedido():
+            raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
+        try:
+            automation.garantir_chrome()
+            return pw.chromium.connect_over_cdp(automation.CDP_URL, timeout=CDP_CONNECT_TIMEOUT_MS)
+        except Exception as erro:
+            logger.warning("Não foi possível conectar ao Chrome de automação (%s).", type(erro).__name__)
+            raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
+
+
 @contextmanager
 def contexto_chrome_ux() -> Iterator[Any]:
     """Each request owns its CDP connection; no Playwright objects cross threads."""
@@ -74,14 +91,12 @@ def contexto_chrome_ux() -> Iterator[Any]:
             setattr(automation, "_inicio_execucao", automation.time.time())
             try:
                 automation.garantir_chrome()  # opens the automation Chrome when it was closed
-            except Exception:
+            except Exception as erro:
+                logger.warning("Não foi possível abrir o Chrome de automação (%s).", type(erro).__name__)
                 raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
             with sync_playwright() as pw:
                 automation.registrar_driver(pw)  # Cancelar ends this driver if the page hangs
-                try:
-                    browser = pw.chromium.connect_over_cdp(automation.CDP_URL, timeout=10_000)
-                except Exception:
-                    raise ErroUX(503, MSG_CHROME, codigo="chrome_indisponivel") from None
+                browser = _conectar_cdp_ux(pw)
                 if not browser.contexts:
                     raise ErroUX(503, "Abra o Chrome de automação antes de preparar o chamado.")
                 yield browser.contexts[0]

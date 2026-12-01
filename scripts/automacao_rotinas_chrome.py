@@ -572,7 +572,10 @@ def garantir_chrome() -> None:
     # Uma janela antiga do perfil sem a porta (por exemplo, da versão anterior) bloqueia o perfil.
     if encerrar_chrome_do_perfil():
         log("Chrome", "Janela antiga do perfil de automação fechada para liberar o perfil.")
+        limite_perfil = time.time() + 8
         time.sleep(2)
+        while time.time() < limite_perfil and encerrar_chrome_do_perfil():
+            time.sleep(0.5)
     CHROME_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
     flags = 0
     if os.name == "nt":

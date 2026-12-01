@@ -67,6 +67,23 @@ class ManterLoginAoFecharTest(unittest.TestCase):
             automacao.garantir_chrome()
         manter.assert_called_once_with()
 
+    def test_aguarda_encerramento_de_processos_antigos_do_perfil_antes_de_iniciar(self):
+        eventos = []
+
+        def encerrar():
+            eventos.append("encerrar")
+            return 1 if eventos.count("encerrar") < 3 else 0
+
+        with patch.object(automacao, "cdp_ativo", side_effect=[False, True]), \
+                patch.object(automacao, "encerrar_chrome_do_perfil", side_effect=encerrar), \
+                patch.object(automacao.time, "sleep"), \
+                patch.object(automacao, "localizar_chrome", return_value=Path("chrome.exe")), \
+                patch.object(automacao.subprocess, "Popen", side_effect=lambda *a, **k: eventos.append("popen")), \
+                patch.object(automacao, "manter_login_ao_fechar"), \
+                patch.object(automacao, "log"):
+            automacao.garantir_chrome()
+        self.assertEqual(eventos, ["encerrar", "encerrar", "encerrar", "popen"])
+
 
 if __name__ == "__main__":
     unittest.main()
