@@ -2,8 +2,8 @@ export interface NotificationsOptions {
   document: Document;
   window: Window & typeof globalThis;
   lucide: { createIcons: (opts?: { root?: ParentNode }) => void };
-  motion?: { reveal: (el: Element) => void; dismiss: (el: Element, done: () => void) => void } | null;
-  createIcon: (name: string, className?: string) => Element;
+  motion?: { reveal: (el: HTMLElement) => void; dismiss: (el: HTMLElement, done: () => void) => void } | null;
+  createIcon: (name: string, className: string) => Element;
 }
 
 export function createNotifications(options: NotificationsOptions) {
