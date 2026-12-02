@@ -134,7 +134,8 @@ async function imprimirTermo(termo: string, lerAgora: () => DadosTermo | null, a
   mudarAgora({ folha: { dados, assinatura } });
   // O [hidden] !important do Tailwind (em @layer) vence o CSS de impressão; por isso o atributo sai.
   alvo.hidden = false;
-  document.title = termosNomeArquivo(serie, dados.campos.nome);
+  const nomeArquivo = termosNomeArquivo(serie, dados.campos.nome);
+  if (nomeArquivo) document.title = nomeArquivo;
   document.documentElement.classList.add("termos-imprimindo");
   window.addEventListener("afterprint", encerrar);
   try {

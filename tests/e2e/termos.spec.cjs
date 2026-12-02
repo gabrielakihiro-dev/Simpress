@@ -135,6 +135,59 @@ test("Termo Entrega nomeia o arquivo com a série do equipamento entregue", asyn
   expect(await page.evaluate(() => document.getElementById("termos-impressao").childElementCount)).toBe(0);
 });
 
+test("gerarPdfDoLembrete define título para Entrega e Devolução e preserva o original quando série e nome estão vazios", async ({ page }) => {
+  const lembretesFalsos = [
+    {
+      id: "e2e-entrega",
+      descricao: "Entrega teste",
+      criado_em: "2026-11-12T10:00:00",
+      origem: "entrega",
+      termo: { campos: { nome: "Maria Teste", serie_entregue: "nova456" }, itens: [], obs: "" },
+    },
+    {
+      id: "e2e-devolucao",
+      descricao: "Devolução teste",
+      criado_em: "2026-11-12T10:01:00",
+      origem: "devolucao",
+      termo: { campos: { nome: "Carlos Teste", serie: "brj123" }, itens: [], obs: "" },
+    },
+    {
+      id: "e2e-vazio",
+      descricao: "Lembrete sem série e nome",
+      criado_em: "2026-11-12T10:02:00",
+      origem: "entrega",
+      termo: { campos: { nome: "", serie_entregue: "" }, itens: [], obs: "" },
+    },
+  ];
+  await page.route("**/api/lembretes", route => route.fulfill({ json: { lembretes: lembretesFalsos } }));
+  await page.goto("/");
+  await page.locator("#cockpit-tools-trigger").click();
+  await page.locator("#btn-lembretes").click();
+  await expect(page.locator("#termos-painel-lembretes")).toBeVisible();
+
+  const tituloOriginal = await page.title();
+  await interceptarImpressao(page);
+
+  const cenarios = [
+    ["Entrega teste", "NOVA456 - Maria Teste"],
+    ["Devolução teste", "BRJ123 - Carlos Teste"],
+    ["Lembrete sem série e nome", tituloOriginal],
+  ];
+
+  for (let i = 0; i < cenarios.length; i += 1) {
+    const [descricao, tituloEsperado] = cenarios[i];
+    const item = page.locator("#lembretes-lista li", { hasText: descricao });
+    const bloco = item.locator("details.lembretes__termo");
+    await bloco.locator("summary").click();
+    await bloco.getByRole("button", { name: "Gerar PDF" }).click();
+    await esperarImpressao(page, i + 1);
+    const lista = await impressoes(page);
+    expect(lista[i].titulo, descricao).toBe(tituloEsperado);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    expect(await page.title(), `${descricao} após afterprint`).toBe(tituloOriginal);
+  }
+});
+
 // Assinatura do técnico: a folha mostra a imagem só no bloco do técnico; sem ela, sai como antes (linha em branco).
 const SVG_FALSO = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><path d="M10 60 L190 20" stroke="#000"/></svg>';
 
