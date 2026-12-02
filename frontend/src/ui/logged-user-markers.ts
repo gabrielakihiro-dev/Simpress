@@ -10,13 +10,13 @@ interface UsuarioLogadoInfo {
   nome_pessoa_origem?: unknown;
 }
 
-interface EquipamentoAtualizado {
-  serial?: unknown;
-  usuarios_logados?: unknown;
-  nome_pessoa?: unknown;
-  nome_pessoa_origem?: unknown;
-  usuarios_logados_origem?: unknown;
-  usuarios_logados_informado_em?: unknown;
+export interface EquipamentoAtualizado extends Record<string, unknown> {
+  serial?: string;
+  usuarios_logados?: string;
+  nome_pessoa?: string;
+  nome_pessoa_origem?: string;
+  usuarios_logados_origem?: string;
+  usuarios_logados_informado_em?: string;
   usuarios_logados_candidatos?: unknown;
 }
 
@@ -33,6 +33,7 @@ export interface LoggedUserMarkersContext {
   dom: {
     escapeHtml: (value: unknown) => string;
   };
+  [chave: string]: unknown;
 }
 
 export function createLoggedUserMarkers(context: LoggedUserMarkersContext) {

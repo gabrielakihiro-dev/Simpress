@@ -34,3 +34,9 @@ Os estilos de tela e componente ficam em `static/styles/`. Antes de mover regras
 ## Verificação
 
 Os testes de frontend usam a ordem de `frontend/src/arranque/entrada.ts` para avaliar as fábricas no harness Node. A verificação completa do projeto continua centralizada em `npm run verify`; as mudanças visuais também dependem da suíte Playwright de interface.
+
+### Regra de tipagem (sem `any`)
+
+- Código novo ou alterado em `frontend/src/` e `frontend/types/` não usa `any`, `Qualquer` nem `as unknown as`; entradas externas e respostas sem contrato estático devem usar `unknown` com validação/narrowing na fronteira, `Rotas[R]["resposta"]` (`frontend/src/api-tipos.gerado.d.ts`) ou tipos explícitos de domínio/DOM.
+- Os globais em `frontend/types/globais.d.ts` devem referenciar diretamente os tipos dos módulos fornecedores (via `typeof import(...)` ou `ReturnType<typeof import(...)>`), sem recorrer a `any`.
+- A catraca AST em `tests/frontend/test_any_ratchet.cjs` (base em `tests/frontend/any_ratchet_baseline.json`, atualizada apenas com `node tests/frontend/support/any_ratchet.cjs --update` ao reduzir ocorrências) bloqueia qualquer regressão de `any`, `Qualquer` ou `as unknown as`, em conjunto com `npx tsc --noEmit -p tsconfig.json` e `npx tsc --noEmit -p tsconfig.ui.json` (`static/js/shared/*.js`).

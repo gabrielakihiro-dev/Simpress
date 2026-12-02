@@ -96,7 +96,9 @@ export function iniciar(app: typeof globalThis | Record<string, Acao> = globalTh
       || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
   };
   // Logged user next to a series in the Histórico de Planilhas rows and the equipment dialogs.
-  context.loggedUserMarkers = window.SimpressLoggedUserMarkers(context);
+  context.loggedUserMarkers = window.SimpressLoggedUserMarkers(
+    context as import("../ui/logged-user-markers.ts").LoggedUserMarkersContext,
+  );
 
   // Panels migrated to React (frontend/src/paineis/<panel>/, plan docs/planos/migracao-react-vite.md).
   // react-entry.js runs this file first and then publishes each panel's actions in window.SimpressReact, so the

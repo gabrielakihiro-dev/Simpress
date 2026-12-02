@@ -1,4 +1,5 @@
 import type { ApiFetchError, ApiFetchOptions } from "../../api";
+import type { AutosaveResponse } from "../../comum/history-annotation-autosave";
 import { criarRenderizadorResultado, type ContextoRenderizador } from "./renderizador";
 import { escreverNumeroCartao } from "./numeros-bento";
 
@@ -44,6 +45,7 @@ interface TipoResumo {
   rotulo: string;
 }
 interface AppResultado {
+  apiFetch<T = Record<string, unknown>>(url: string, options?: ApiFetchOptions): Promise<T>;
   confirmarAcao(opcoes: { titulo: string; mensagem: string; confirmar: string; destrutiva?: boolean }): Promise<boolean>;
   showToast(mensagem: string, tipo: string): unknown;
   atualizarIndicadoresPosSalvamento(): unknown;
@@ -60,15 +62,15 @@ interface PedidoAnotacao {
 }
 interface OpcoesAutosave {
   textarea: HTMLTextAreaElement;
-  status: Element | null;
-  retryButton: Element | null;
-  eventId: string | number | undefined;
-  itemId: string | undefined;
-  send(pedido: PedidoAnotacao): Promise<unknown>;
+  status: HTMLElement;
+  retryButton: HTMLButtonElement | null;
+  eventId: string | number;
+  itemId: string;
+  send(pedido: PedidoAnotacao): Promise<AutosaveResponse>;
 }
 export interface ContextoResultadoComparacao {
   app: AppResultado & ContextoRenderizador["app"];
-  appState: { currentEquipamento?: { serial?: unknown } | null };
+  appState: { currentEquipamento?: { serial?: string } | null };
   motion: { reveal(elemento: Element): void } | null | undefined;
   dom: ContextoRenderizador["dom"];
   historyFormat: ContextoRenderizador["historyFormat"];
@@ -107,7 +109,7 @@ export function criarResultadoComparacao(context: ContextoResultadoComparacao) {
   // e a falha de rede passa intacta, sem status, para a repetição automática do autosave.
   async function enviarAnotacao(
     { eventId, itemId, annotation, revisionId, baseRevisions, resolveConflict }: PedidoAnotacao,
-  ): Promise<unknown> {
+  ): Promise<AutosaveResponse> {
     try {
       return await context.apiFetch<Response>(
         `/api/historico-comparacoes/${encodeURIComponent(eventId)}/anotacoes/${encodeURIComponent(itemId)}`,
@@ -418,14 +420,14 @@ export function criarResultadoComparacao(context: ContextoResultadoComparacao) {
   function conectarAnotacoesComparacao(comparison: Comparacao): void {
     const annotationsById = new Map<string, HTMLTextAreaElement[]>();
     document.querySelectorAll<HTMLTextAreaElement>("[data-comparison-annotation]").forEach(textarea => {
-      const itemId = textarea.dataset.annotationId;
-      const status = textarea.parentElement!.querySelector("[data-annotation-status]");
-      const retryButton = textarea.parentElement!.querySelector("[data-annotation-retry]");
+      const itemId = textarea.dataset.annotationId!;
+      const status = textarea.parentElement!.querySelector<HTMLElement>("[data-annotation-status]")!;
+      const retryButton = textarea.parentElement!.querySelector<HTMLButtonElement>("[data-annotation-retry]");
       context.annotationAutosave.attachAnnotationAutosave({
         textarea,
         status,
         retryButton,
-        eventId: comparison.evento_id,
+        eventId: comparison.evento_id!,
         itemId,
         send: enviarAnotacao,
       });
@@ -1055,10 +1057,10 @@ export function criarResultadoComparacao(context: ContextoResultadoComparacao) {
 
   function conectarAnotacoesOperacionais(root: ParentNode, fallbackEventId: string | number | undefined): void {
     root.querySelectorAll<HTMLTextAreaElement>("[data-operational-annotation]").forEach(textarea => {
-      const eventId = textarea.dataset.eventId || fallbackEventId;
-      const itemId = textarea.dataset.annotationId;
-      const status = textarea.parentElement!.querySelector("[data-annotation-status]");
-      const retryButton = textarea.parentElement!.querySelector("[data-annotation-retry]");
+      const eventId = (textarea.dataset.eventId || fallbackEventId)!;
+      const itemId = textarea.dataset.annotationId!;
+      const status = textarea.parentElement!.querySelector<HTMLElement>("[data-annotation-status]")!;
+      const retryButton = textarea.parentElement!.querySelector<HTMLButtonElement>("[data-annotation-retry]");
       context.annotationAutosave.attachAnnotationAutosave({
         textarea,
         status,
