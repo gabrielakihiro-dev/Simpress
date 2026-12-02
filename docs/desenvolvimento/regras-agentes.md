@@ -84,26 +84,23 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 | Papel | Claude Code (agentes do projeto em `.claude/agents/`) | Codex | Antigravity |
 |---|---|---|---|
-| Análise: buscar e ler em volume | `batedor` (Haiku 5.5, sem Bash) ou `Explore` | GPT-6 Luna, esforço `medium` | Subagente `batedor` (Hydrogen Low, plugin `simpress-maestro`) ou `research` |
-| Implementação decidida | `executor` (Sonnet 5.5) | GPT-6 Luna high; complexidade extra high: GPT-6.1 Terra medium | Subagente `executor` (Hydrogen Medium/High, plugin `simpress-maestro`) ou `self` |
-| Revisão independente | `revisor` (Opus 5.5) | GPT-6.2 Sol (medium/high) | Subagente `revisor` (Neon High, plugin `simpress-maestro`) |
-| Segunda opinião sobre texto ou plano | `segunda-opiniao` (Sonnet 5.5) | GPT-6.1 Terra | Subagente `segunda-opiniao` (Hydrogen Medium, plugin `simpress-maestro`) |
+| Análise: buscar, ler em volume e resumir logs | `batedor` (Haiku 5.5, sem Bash) ou `Explore` | GPT-6 Luna, esforço `medium` | Subagente `batedor` (Hydrogen Low, plugin `simpress-maestro`) |
+| Implementação decidida e refatoração | `executor` (Sonnet 5.5) | GPT-6 Luna high; complexidade extra high: GPT-6.1 Terra medium | Subagente `executor` (Hydrogen Medium/High, plugin `simpress-maestro`) ou `self` |
+| Revisão independente, segurança e segunda opinião | `revisor` (Opus 5.5) | GPT-6.2 Sol (medium/high) | Subagente `revisor` (Neon Medium/High, plugin `simpress-maestro`) |
 | Arquitetura ou estratégia cara de errar (raramente) | `arquiteto` (Fable 5.2) | GPT-6.2 Astra (medium/high) | Subagente `arquiteto` (Neon High → Carbon xHigh só se Neon não resolver) |
 
-- Agentes especializados (Claude Code em `.claude/agents/` e espelhados no Antigravity pelo plugin `.agents/plugins/simpress-maestro/agents/`; nenhum tem ferramenta de delegação, para não aninhar subagentes):
-  - `leitor-logs` (Haiku 5.5 / Hydrogen Low): resumir log ou saída longa de teste em erro exato e arquivo:linha.
-  - `documentador` (Haiku 5.5 / Hydrogen Medium): alinhar os `.md` de aba e doc depois de uma mudança pronta; só edita `.md`.
-  - `conferente-glossario` (Haiku 5.5 / Hydrogen Low): conferir termos contra o `GLOSSARY.md`; só aponta.
-  - `testador` (Sonnet 5.5 / Hydrogen Medium): escrever e rodar testes Python com TDD, um arquivo ou shard por vez.
-  - `testador-e2e` (Sonnet 5.5 / Hydrogen Medium): specs Playwright em `tests/e2e/` pela fixture `ui-fixture`, um spec por vez.
-  - `depurador` (Sonnet 5.5 / Hydrogen High): achar a causa raiz de bug ou teste que falha e corrigir só ela.
+- Agentes especializados (consolidados em **10 papéis** no Antigravity em `.agents/plugins/simpress-maestro/agents/` e mantidos em `.claude/agents/`; nenhum tem ferramenta de delegação, para não aninhar subagentes):
+  - `batedor` (Haiku 5.5 / Hydrogen Low): busca em volume e resumo de log ou saída longa de teste em erro exato com `arquivo:linha` (absorveu `leitor-logs`).
+  - `executor` (Sonnet 5.5 / Hydrogen Medium–High): execução direta e refatoração em passos pequenos sem mudar comportamento quando pedido (absorveu `refatorador`).
   - `front-react` (Sonnet 5.5 / Hydrogen Medium): telas e componentes da migração React/Vite em `frontend/src/`.
+  - `depurador` (Sonnet 5.5 / Hydrogen High): achar a causa raiz de bug ou teste que falha e corrigir só ela (teto de 3 ciclos).
+  - `testador` (Sonnet 5.5 / Hydrogen Medium): escrever e rodar testes Python (`pytest`/`unittest`) com TDD, um arquivo ou shard por vez.
+  - `testador-e2e` (Sonnet 5.5 / Hydrogen Medium): specs Playwright em `tests/e2e/` pela fixture `ui-fixture` e checagem WCAG 2.2 AA (absorveu `testador-acessibilidade`).
+  - `documentador` (Haiku 5.5 / Hydrogen Low–Medium): alinhar os `.md` de aba/doc e conferir termos contra `GLOSSARY.md` (absorveu `conferente-glossario`).
   - `implementador` (Opus 5.5 / Neon High): código delicado (portal, SharePoint, OS, Endpoint) que o `executor` não deve fazer.
-  - `auditor-seguranca` (Opus 5.5 / Neon High): auditoria de segurança e LGPD só leitura, com severidade e arquivo:linha.
-  - `auditor-dependencias` (Haiku 5.5 / Hydrogen Low): `pip-audit` e `npm audit` só leitura, sem `--fix` nem instalar nada.
-  - `refatorador` (Sonnet 5.5 / Hydrogen Medium): refatoração sem mudar comportamento, em passos pequenos com testes verdes antes e depois.
-  - `testador-acessibilidade` (Haiku 5.5 / Hydrogen Low): WCAG 2.2 AA na fixture `ui-fixture`; só aponta.
-  - No Antigravity (25/11/2026, plano AI Pro): o plugin de workspace `.agents/plugins/simpress-maestro/` entrega os 17 subagentes acima usando **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (sem Flash nem 3.1 Pro): Hydrogen (Low) para leitura/auditorias baratas, Hydrogen (Medium/High) para execuções diretas (mesmo papel do Sonnet), Neon (High) para revisão, segurança e código crítico, e Carbon (High/xHigh) só quando o Neon não resolver. Traz `rules/AGENTS.md`, `hooks.json` (`SessionStart` para perguntar o par esforço/modelo via `ask_question`, revisar antes do PR e seguir o ciclo automático autorizado pelo usuário em 25/11/2026: abrir `#PR`, acompanhar a `#CI` da `#PR`, fazer `gh pr merge` após verde respeitando a ordem numérica e executar `git pull` na `main` após a CI da `main`; e `PreToolUse` para bloquear edição direta de dados operacionais). As skills em `.agents/skills/` acompanham `.claude/skills/`, e a skill `swarm-simpress` orquestra execuções paralelas via `/swarm` com modelos por faixa e `workspace: share` para autores.
+  - `revisor` (Opus 5.5 / Neon Medium–High): revisão Ponytail `/review`, auditoria de segurança/LGPD com severidade e `arquivo:linha`, e segunda opinião crítica (absorveu `auditor-seguranca` e `segunda-opiniao`).
+  - `arquiteto` (Fable 5.2 / Neon High → Carbon xHigh): arquitetura ou estratégia crítica (Carbon só se Neon não resolver).
+  - No Antigravity (plano AI Pro): o plugin de workspace `.agents/plugins/simpress-maestro/` entrega os **10 subagentes consolidados** usando **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (sem Flash nem 3.1 Pro). Traz `rules/AGENTS.md` com **Roteamento Híbrido (Opção A)**: tarefas triviais (1–3 passos) ficam na conversa principal (proibido abrir subagente); tarefas no mesmo modelo/esforço do chat usam `invoke_subagent(..., Model="inherit")` (reaproveitando subagente ocioso via `send_message`); tarefas que exigem modelo/esforço diferente do chat disparam 1 worker pontual via `swarm(action="add", model="...", workspace="inherit"|"share")` com `kill` ao concluir. Traz `hooks.json` (`SessionStart` para perguntar o par esforço/modelo via `ask_question` apenas em tarefas médias/grandes ou ambíguas — pulando pedidos diretos/triviais —, revisar antes do PR e seguir o ciclo automático autorizado pelo usuário em 25/11/2026: abrir `#PR`, acompanhar a `#CI` da `#PR`, fazer `gh pr merge` após verde respeitando a ordem numérica e executar `git pull` na `main` após a CI da `main`; e `PreToolUse` para bloquear edição direta de dados operacionais). As skills em `.agents/skills/` acompanham `.claude/skills/`, e `swarm-simpress` orquestra tanto workers pontuais quanto execuções paralelas (3+ frentes) via `/swarm`.
   - Depois de criar ou alterar skill ou agente, rode `python scripts/conferir_ferramentas_ia.py` (sem `--instalado` confere só o repositório).
 
 - Os agentes do Claude Code são adaptados do [model-super-power](https://github.com/johnnyhelder/claude-model-super-power) (MIT), versionados em `.claude/agents/` sem instalar o plugin; numa máquina nova, o `git clone` já os traz e o `instalar_primeira_vez.bat` roda `scripts/conferir_ferramentas_ia.py --instalado`, que confere skills, agentes, plugins, MCP, hooks e instruções, e o próprio `.bat` (não o script) avisa se o plugin externo `model-super-power` estiver instalado (ele duplicaria os agentes com outros modelos). Em sessão de worktree, o app desktop lê `.claude/agents/` da pasta principal do repositório, não a do worktree: agente novo ou alterado só aparece depois do merge e do `git pull` na pasta principal (testado em 20/11/2026); a segunda opinião usa Sonnet 5.5 e o arquiteto, Fable 5.2 (escolha do usuário, 20/11/2026). Se um modelo não estiver no plano, troque o `model` do arquivo.
@@ -113,7 +110,7 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 - Sessão nova para execução (regra do usuário, 24/11/2026; substitui a de 20/11): depois do planejamento, a execução sempre vai para uma sessão nova (`start_session`) na pasta Simpress, com brief completo (plano, arquivos, critérios de pronto) e `effort` pela dificuldade, em vez de executar na mesma conversa.
 - Chat lotado com pendências (regra do usuário, 24/11/2026): se numa sessão (inclusive uma aberta pelo Claude) sobrar algo a alterar, como opcionais da revisão, ou algo a revisar, e o chat já estiver lotado ou gastando muitos tokens, abra uma sessão nova (`start_session`, `fresh`) com brief completo (pendências, branch e PR, estado atual) para fazer isso. Não peça `/clear` ao usuário nem use `hand_off_to_session`.
 - Blocos em sessões (regra do usuário, 20/11/2026): trabalho dividido em blocos que mexem em código diferente vai, cada bloco, para uma sessão nova no seu worktree. Bloco que depende de outro roda em sequência: espere um terminar e comece o próximo sozinho, sem perguntar ao usuário.
-- O agente principal define o escopo, integra os resultados e verifica o estado final; faz na própria conversa o que for pequeno (um arquivo, uma busca, um comando, uma edição). No Antigravity, o maestro dispara subagentes via `invoke_subagent` com o `Model` correspondente e `Workspace: branch` quando isolamento for necessário. Cada subagente recebe só o seu bloco e entrega só a conclusão. Evite `fork`, que herda o contexto todo.
+- O agente principal define o escopo, integra os resultados e verifica o estado final; faz na própria conversa o que for trivial (1–3 passos, sem abrir subagente). No Antigravity (Roteamento Híbrido Opção A), o maestro usa `invoke_subagent(..., Model="inherit")` para papéis no mesmo modelo/esforço do chat (reaproveitando subagente ocioso via `send_message`) e `swarm(action="add", model="...", workspace="inherit"|"share")` para 1 worker pontual em modelo/esforço diferente, chamando `kill` ao concluir. Cada subagente recebe só o seu bloco e entrega só a conclusão. Evite `fork`, que herda o contexto todo.
 - Trabalho independente que termina em algo próprio (branch, PR) vai para uma sessão separada, em seu próprio worktree.
 - Compactação que atrapalha o fluxo (regra do usuário, 09/11/2026): se a conversa compactar e perder o fio (resumo incompleto, passo repetido ou esquecido, contexto trocado), não insista nela. Abra uma sessão nova com brief completo (tarefa, restrições, estado atual, worktree e branch, commits feitos, próximo passo) e continue o trabalho lá; a conversa antiga só acompanha e confere o resultado.
 - Plano enxuto: cada passo traz Objetivo, Arquivos, Critérios de aceite e Verificar (o comando ou a checagem que prova o critério, por exemplo `npm run verify`). Sem código pronto no plano, exceto assinaturas e contratos entre arquivos. Quando houver risco de sair do escopo, o passo traz também Proibidos: os arquivos que ele não pode tocar. Plano acima de ~150 linhas é dividido em blocos. O pedido do agente principal ao executor segue o mesmo formato.
@@ -135,13 +132,14 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 #### Regras de Monitoramento, Merge e CI (Antigravity)
 
-##### Modelos e agentes
+##### Modelos e agentes (10 papéis consolidados)
 
-- **Hydrogen (Low):** `batedor`, `leitor-logs`, `conferente-glossario`, `auditor-dependencias`, `testador-acessibilidade` (busca, leitura e checagens simples).
-- **Hydrogen (Medium):** `executor`, `testador`, `testador-e2e`, `front-react`, `refatorador`, `documentador`, `segunda-opiniao` (execução padrão).
-- **Hydrogen (High):** `depurador` (causa raiz) e `executor` em tarefa multiarquivo/complexa.
-- **Neon (Medium / High):** `/advisor` (Medium em revisão padrão; High em revisão complexa, LGPD ou código crítico); `revisor`, `implementador`, `auditor-seguranca` e primeira passagem do `arquiteto` (High).
+- **Hydrogen (Low):** `batedor` (busca/leitura em volume e resumo de logs/erros com `arquivo:linha`), `documentador` (leitura/glossário ou ajuste simples de `.md`).
+- **Hydrogen (Medium):** `executor` (execução e refatoração), `testador` (TDD Python), `testador-e2e` (Playwright e WCAG 2.2 AA), `front-react`, `documentador`.
+- **Hydrogen (High):** `depurador` (causa raiz, teto de 3 ciclos) e `executor` em tarefa multiarquivo/complexa.
+- **Neon (Medium / High):** `revisor` (Medium em revisão padrão; High em revisão complexa, segurança/LGPD e segunda opinião), `implementador` (High) e primeira passagem do `arquiteto` (High).
 - **Carbon (High / xHigh):** `arquiteto` e escalonamentos de `implementador`/`depurador`, só se Neon (High) não resolver.
+- **Roteamento Híbrido (Opção A):** tarefas de 1–3 passos ficam no chat principal (proibido subagente); mesmo modelo/esforço usa `invoke_subagent(..., Model="inherit")` + reuso via `send_message`; modelo/esforço diferente usa 1 worker pontual via `swarm(action="add", ...)` + `kill` ao concluir.
 
 ##### Branch, PR e CI do PR no Antigravity (autorização de 25/11/2026)
 
