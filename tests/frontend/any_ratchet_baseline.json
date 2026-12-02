@@ -269,26 +269,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/ui/ck-cockpit-visual.ts": {
-      "anyKeyword": 1,
-      "qualquer": 21,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/logged-user-markers.ts": {
-      "anyKeyword": 1,
-      "qualquer": 19,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/ui-motion.ts": {
-      "anyKeyword": 1,
-      "qualquer": 18,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/ux-enhancements.ts": {
-      "anyKeyword": 1,
-      "qualquer": 52,
-      "asUnknownAs": 0
-    },
     "frontend/types/globais.d.ts": {
       "anyKeyword": 22,
       "qualquer": 0,

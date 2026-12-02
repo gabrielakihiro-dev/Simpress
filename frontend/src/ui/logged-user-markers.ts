@@ -1,23 +1,56 @@
 /** Logged user shown next to a series (Histórico de Planilhas rows, ticket cards), with the Home rule. */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
 
-export function createLoggedUserMarkers(context: Qualquer) {
+interface UsuarioLogadoInfo {
+  usuario?: unknown;
+  serial_cadastro?: unknown;
+  origem?: unknown;
+  informado_em?: unknown;
+  candidatos?: unknown;
+  nome_pessoa?: unknown;
+  nome_pessoa_origem?: unknown;
+}
+
+interface EquipamentoAtualizado {
+  serial?: unknown;
+  usuarios_logados?: unknown;
+  nome_pessoa?: unknown;
+  nome_pessoa_origem?: unknown;
+  usuarios_logados_origem?: unknown;
+  usuarios_logados_informado_em?: unknown;
+  usuarios_logados_candidatos?: unknown;
+}
+
+export interface LoggedUserMarkersContext {
+  app: {
+    apiFetch: <T = Record<string, unknown>>(url: string, options: RequestInit & { errorMessage?: string }) => Promise<T>;
+    showToast: (message: string, type: string) => void;
+    definirEquipamentoAtual: (equipamento: EquipamentoAtualizado) => void;
+    atualizarUsuarioLogadoCard?: (equipamento: EquipamentoAtualizado) => void;
+  };
+  appState: {
+    currentEquipamento?: EquipamentoAtualizado | null;
+  };
+  dom: {
+    escapeHtml: (value: unknown) => string;
+  };
+}
+
+export function createLoggedUserMarkers(context: LoggedUserMarkersContext) {
   const { app, appState } = context;
   const { escapeHtml } = context.dom;
 
   // "2026-10-20T09:15:00-03:00" -> "20/10/2026", read as written so the time zone never shifts the day.
-  const dataInformada = (valor: Qualquer): string => {
+  const dataInformada = (valor: unknown): string => {
     const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(valor || "").trim());
     return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : "";
   };
   // Manual users saved before the date was recorded have none.
-  const tituloManual = (informadoEm: Qualquer): string => {
+  const tituloManual = (informadoEm: unknown): string => {
     const data = dataInformada(informadoEm);
     return data ? `Informado manualmente em ${data}` : "Informado manualmente (data não registrada)";
   };
   // A series repeated in the Endpoint: its users are shown, none is chosen as the logged user.
-  const textoAmbiguo = (candidatos: Qualquer): string => {
+  const textoAmbiguo = (candidatos: unknown): string => {
     const lista = (Array.isArray(candidatos) ? candidatos : []).map(item => String(item || "").trim()).filter(Boolean);
     return lista.length ? `Endpoint ambíguo: ${lista.join(" / ")}` : "";
   };
@@ -25,7 +58,7 @@ export function createLoggedUserMarkers(context: Qualquer) {
 
   // Empty placeholder filled by conectar(); a row without a series gets none. `sugestao` is a manual user
   // archived when the Endpoint informed one: it only pre-fills the field, and nothing is saved until confirmed.
-  const marcador = (serie: Qualquer, { sugestao = "" }: { sugestao?: Qualquer } = {}): string => String(serie || "").trim()
+  const marcador = (serie: unknown, { sugestao = "" }: { sugestao?: unknown } = {}): string => String(serie || "").trim()
     ? `<span class="logged-user" data-logged-user data-logged-user-serie="${escapeHtml(String(serie).trim())}"${String(sugestao || "").trim()
       ? ` data-logged-user-sugestao="${escapeHtml(String(sugestao).trim())}"`
       : ""}></span>`
@@ -33,14 +66,14 @@ export function createLoggedUserMarkers(context: Qualquer) {
 
   // The Endpoint user wins and a manual user (M) fills the gap. Equipment in the Simpress base without a
   // user gets a field; the value saved here is the same one the Home search uses.
-  function conectar(container: Qualquer): void {
+  function conectar(container: ParentNode | null | undefined): void {
     if (typeof container?.querySelectorAll !== "function") return;
-    const marcadores = (): Qualquer[] => Array.from(container.querySelectorAll("[data-logged-user]"));
-    const series = [...new Set(marcadores().map(item => item.dataset.loggedUserSerie).filter(Boolean))];
+    const marcadores = (): HTMLElement[] => Array.from(container.querySelectorAll<HTMLElement>("[data-logged-user]"));
+    const series = [...new Set(marcadores().map(item => item.dataset.loggedUserSerie).filter(Boolean) as string[])];
     if (!series.length) return;
-    const usuarios: Record<string, Qualquer> = {};
+    const usuarios: Record<string, UsuarioLogadoInfo> = {};
 
-    const mostrar = (serie: Qualquer): void => {
+    const mostrar = (serie: string): void => {
       const info = usuarios[serie] || {};
       marcadores().filter(item => item.dataset.loggedUserSerie === serie).forEach(item => {
         const usuario = String(info.usuario || "").trim();
@@ -79,19 +112,19 @@ export function createLoggedUserMarkers(context: Qualquer) {
       });
     };
 
-    const formularioUsuario = (serie: Qualquer, valor: Qualquer, rotuloBotao: string = "Salvar usuário"): string => `
+    const formularioUsuario = (serie: string, valor: string, rotuloBotao: string = "Salvar usuário"): string => `
       <form class="logged-user-form" data-logged-user-form autocomplete="off">
         <input type="text" maxlength="160" class="equipment-user-input" value="${escapeHtml(valor)}" placeholder="Digite o usuário" aria-label="${escapeHtml(`Usuário logado da série ${serie}`)}">
         <button type="submit" class="btn btn-secondary equipment-user-button">${escapeHtml(rotuloBotao)}</button>
       </form>`;
 
-    const conectarFormulario = (item: Qualquer, serie: Qualquer): void => {
-      const form = item.querySelector("[data-logged-user-form]");
+    const conectarFormulario = (item: HTMLElement, serie: string): void => {
+      const form = item.querySelector<HTMLFormElement>("[data-logged-user-form]");
       if (!form) return;
-      form.addEventListener("submit", async (event: Qualquer) => {
+      form.addEventListener("submit", async (event: SubmitEvent) => {
         event.preventDefault();
-        const campo = form.querySelector("input");
-        const botao = form.querySelector("button");
+        const campo = form.querySelector<HTMLInputElement>("input")!;
+        const botao = form.querySelector<HTMLButtonElement>("button")!;
         const usuario = campo.value.trim();
         if (!usuario) {
           app.showToast("Digite o usuário antes de salvar.", "warning");
@@ -102,7 +135,7 @@ export function createLoggedUserMarkers(context: Qualquer) {
         botao.disabled = true;
         botao.setAttribute("aria-busy", "true");
         try {
-          const data = await app.apiFetch("/api/equipamento/atualizar-usuario", {
+          const data = await app.apiFetch<{ equipamento?: EquipamentoAtualizado }>("/api/equipamento/atualizar-usuario", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ serial: serialCadastro, usuario }),
@@ -129,26 +162,26 @@ export function createLoggedUserMarkers(context: Qualquer) {
           app.showToast("Usuário salvo e registrado no histórico de alterações.", "success");
           const EventConstructor = document.defaultView?.CustomEvent;
           if (EventConstructor) document.dispatchEvent(new EventConstructor("simpress:usuarios-equipamento-atualizados"));
-        } catch (error: Qualquer) {
+        } catch (error: unknown) {
           console.error("Erro ao salvar usuário logado:", error);
-          app.showToast(error.message || "Falha ao salvar o usuário.", "error");
+          app.showToast((error as { message?: string }).message || "Falha ao salvar o usuário.", "error");
           botao.disabled = false;
           botao.removeAttribute("aria-busy");
         }
       });
     };
 
-    app.apiFetch("/api/equipamentos/usuarios-logados", {
+    app.apiFetch<{ usuarios?: Record<string, UsuarioLogadoInfo> }>("/api/equipamentos/usuarios-logados", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ series }),
       errorMessage: "Não foi possível consultar os usuários logados.",
     })
-      .then((data: Qualquer) => {
+      .then((data: { usuarios?: Record<string, UsuarioLogadoInfo> } | null | undefined) => {
         Object.assign(usuarios, data?.usuarios || {});
         series.forEach(mostrar);
       })
-      .catch((error: Qualquer) => console.error("Erro ao consultar usuários logados:", error));
+      .catch((error: unknown) => console.error("Erro ao consultar usuários logados:", error));
   }
 
   return { marcador, conectar, tituloManual, textoAmbiguo, TITULO_AMBIGUO };
