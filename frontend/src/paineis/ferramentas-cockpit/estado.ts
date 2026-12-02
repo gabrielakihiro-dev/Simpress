@@ -42,7 +42,7 @@ interface EtapaPedidoSimpress {
 }
 
 interface RegistroSimpressOs {
-  ordens_servico?: unknown[];
+  ordens_servico?: unknown[] | null;
   status?: unknown[];
   pedidos?: unknown[];
   pedido_em_andamento?: boolean;
@@ -53,13 +53,13 @@ interface RegistroSimpressOs {
 
 interface RegistroChamadoOs {
   serie?: unknown;
-  relacao?: string;
-  oracle?: RegistroOracleOs[];
-  simpress?: RegistroSimpressOs;
+  relacao?: unknown;
+  oracle?: RegistroOracleOs[] | null;
+  simpress?: RegistroSimpressOs | null;
 }
 
 interface RelatorioOsDados {
-  chamados?: RegistroChamadoOs[];
+  chamados?: RegistroChamadoOs[] | null;
 }
 
 interface ContagemAbertasOs {
@@ -527,7 +527,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // Campos do Andamento da série: fila, fase, endereço, atendimento, etapa e previsão do pedido.
   // Os helpers vêm de SimpressTicketRules (publicados em app); sem eles o campo simplesmente não aparece.
   function ticketExtraFields(record: RegistroChamadoOs): EntradaDetalhe[] {
-    const rules = <K extends keyof RegrasChamadosApp>(name: K): RegrasChamadosApp[K] | null => (typeof app?.[name] === "function" ? app[name] : null);
+    const rules = <K extends keyof RegrasChamadosApp>(name: K): RegrasChamadosApp[K] | null => (typeof app?.[name] === "function" ? (app[name] as RegrasChamadosApp[K]) : null);
     const list = (values: unknown) => (Array.isArray(values) ? values : []).filter(Boolean).join(", ");
     const compare = rules("compararOrdensServicoDecrescente");
     const oracle = [...(Array.isArray(record.oracle) ? record.oracle : [])];
@@ -1036,7 +1036,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       copy.addEventListener("click", async () => {
         copy!.disabled = true;
         try {
-          await app.copiarTextoParaAreaTransferencia(equipment.apelido);
+          await app.copiarTextoParaAreaTransferencia(equipment.apelido!);
           app.showToast("Apelido copiado.", "success");
         } catch (error: unknown) {
           app.showToast((error as ErroComMensagem).message || "Não foi possível copiar o apelido.", "error");
