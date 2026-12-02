@@ -269,39 +269,9 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/ui/accessible-dialogs.ts": {
-      "anyKeyword": 1,
-      "qualquer": 21,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/action-dispatcher.ts": {
-      "anyKeyword": 1,
-      "qualquer": 22,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/bento.ts": {
-      "anyKeyword": 1,
-      "qualquer": 17,
-      "asUnknownAs": 0
-    },
     "frontend/src/ui/ck-cockpit-visual.ts": {
       "anyKeyword": 1,
       "qualquer": 21,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/cromo-marca.ts": {
-      "anyKeyword": 1,
-      "qualquer": 4,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/equipment-search-renderers.ts": {
-      "anyKeyword": 1,
-      "qualquer": 9,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/file-picker.ts": {
-      "anyKeyword": 1,
-      "qualquer": 8,
       "asUnknownAs": 0
     },
     "frontend/src/ui/logged-user-markers.ts": {
@@ -312,11 +282,6 @@
     "frontend/src/ui/ui-motion.ts": {
       "anyKeyword": 1,
       "qualquer": 18,
-      "asUnknownAs": 0
-    },
-    "frontend/src/ui/ui-notifications.ts": {
-      "anyKeyword": 1,
-      "qualquer": 3,
       "asUnknownAs": 0
     },
     "frontend/src/ui/ux-enhancements.ts": {

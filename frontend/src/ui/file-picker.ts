@@ -1,6 +1,4 @@
 /** Seletor de arquivo do Cockpit (label.ckp-arquivo): estado, arrastar e soltar, remover e botões [data-requer]. */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
 
 const tamanho = (bytes: number): string => bytes > 1048576
   ? `${(bytes / 1048576).toFixed(1).replace(".", ",")} MB`
@@ -15,58 +13,58 @@ function validarRequisitos(): void {
 }
 
 // Redesenha o rótulo a partir do input; chame após mudar input.files/value por código.
-export function atualizar(rotulo: Qualquer): void {
-  const input = rotulo.querySelector("input[type=file]");
-  const nome = rotulo.querySelector(".ckp-arquivo__nome");
-  const meta = rotulo.querySelector(".ckp-arquivo__meta");
+export function atualizar(rotulo: HTMLElement): void {
+  const input = rotulo.querySelector("input[type=file]") as HTMLInputElement;
+  const nome = rotulo.querySelector(".ckp-arquivo__nome") as HTMLElement;
+  const meta = rotulo.querySelector(".ckp-arquivo__meta") as HTMLElement;
   const trocar = rotulo.querySelector(".ckp-arquivo__trocar");
   const arquivo = input.files?.[0];
   rotulo.dataset.estado = arquivo ? "selecionado" : "vazio";
-  nome.textContent = arquivo ? arquivo.name : nome.dataset.vazio;
+  nome.textContent = arquivo ? arquivo.name : nome.dataset.vazio!;
   nome.title = arquivo ? arquivo.name : "";
-  meta.textContent = arquivo ? `${tamanho(arquivo.size)} · pronto para importar` : meta.dataset.vazio;
+  meta.textContent = arquivo ? `${tamanho(arquivo.size)} · pronto para importar` : meta.dataset.vazio!;
   if (trocar) trocar.textContent = arquivo ? "Trocar" : "Escolher";
-  const secao = rotulo.closest(".ckp-secao");
+  const secao = rotulo.closest<HTMLElement>(".ckp-secao");
   if (secao) secao.dataset.pronta = String(Boolean(arquivo));
   validarRequisitos();
 }
 
-export function atualizarTodos(raiz: Qualquer = document): void {
-  raiz.querySelectorAll(".ckp-arquivo").forEach(atualizar);
+export function atualizarTodos(raiz: ParentNode = document): void {
+  raiz.querySelectorAll<HTMLElement>(".ckp-arquivo").forEach(atualizar);
 }
 
 // Efeitos no carregamento (frontend/src/arranque/entrada.ts importa este módulo): ouvintes delegados no document e o desenho inicial dos seletores.
 if (typeof window !== "undefined") {
-  document.addEventListener("change", (event: Qualquer) => {
-    const rotulo = event.target.closest?.(".ckp-arquivo");
-    if (rotulo && event.target.matches("input[type=file]")) atualizar(rotulo);
+  document.addEventListener("change", (event) => {
+    const rotulo = (event.target as Element).closest?.<HTMLElement>(".ckp-arquivo");
+    if (rotulo && (event.target as Element).matches("input[type=file]")) atualizar(rotulo);
   });
-  document.addEventListener("dragover", (event: Qualquer) => {
-    const rotulo = event.target.closest?.(".ckp-arquivo");
+  document.addEventListener("dragover", (event) => {
+    const rotulo = (event.target as Element).closest?.<HTMLElement>(".ckp-arquivo");
     if (!rotulo) return;
     event.preventDefault();
     rotulo.dataset.arrastando = "true";
   });
-  document.addEventListener("dragleave", (event: Qualquer) => {
-    const rotulo = event.target.closest?.(".ckp-arquivo");
+  document.addEventListener("dragleave", (event) => {
+    const rotulo = (event.target as Element).closest?.<HTMLElement>(".ckp-arquivo");
     if (rotulo) rotulo.dataset.arrastando = "false";
   });
-  document.addEventListener("drop", (event: Qualquer) => {
-    const rotulo = event.target.closest?.(".ckp-arquivo");
+  document.addEventListener("drop", (event) => {
+    const rotulo = (event.target as Element).closest?.<HTMLElement>(".ckp-arquivo");
     if (!rotulo) return;
     event.preventDefault();
     rotulo.dataset.arrastando = "false";
     if (!event.dataTransfer?.files?.length) return;
-    const input = rotulo.querySelector("input[type=file]");
+    const input = rotulo.querySelector("input[type=file]") as HTMLInputElement;
     input.files = event.dataTransfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  document.addEventListener("click", (event: Qualquer) => {
-    const remover = event.target.closest?.(".ckp-arquivo [data-remover]");
+  document.addEventListener("click", (event) => {
+    const remover = (event.target as Element).closest?.(".ckp-arquivo [data-remover]");
     if (!remover) return;
     event.preventDefault();
     event.stopPropagation();
-    const input = remover.closest(".ckp-arquivo").querySelector("input[type=file]");
+    const input = remover.closest(".ckp-arquivo")!.querySelector("input[type=file]") as HTMLInputElement;
     input.value = "";
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
