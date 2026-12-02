@@ -1,14 +1,14 @@
 // Estado da Cobertura (F10), fora do componente: a aplicação chama carregarCobertura pela ponte
 // antes ou depois de o React desenhar o painel. Toda leitura e escrita passa por apiRota (rotas tipadas).
-import { apiRota, type ApiFetchError, type OpcoesRota } from "../../api";
+import { apiRota, type OpcoesRota } from "../../api";
 import type { Rotas } from "../../api-tipos.gerado";
 import { pendenciaSemVinculo } from "../historico-transferencias/vinculo";
 import * as modelo from "./modelo";
-import { appAntigo, type Aba, type Dados, type Registro } from "./tipos";
+import { appAntigo, type Aba, type AlertaCobertura, type Dados } from "./tipos";
 
 export interface Estado {
   dados: Dados | null;
-  alertas: Registro[];
+  alertas: AlertaCobertura[];
   contagens: Record<string, number>;
   status: { texto: string; tipo?: "info" | "erro" };
   ocupado: boolean; // aria-busy só nos painéis e nos alertas, nunca no ancestral de #cobertura-status (aria-live)
@@ -43,30 +43,35 @@ export function avisar(texto: string, tipo?: string) {
   appAntigo().showToast?.(texto, tipo);
 }
 
-interface Resposta { ok: boolean; status: number; corpo: Registro | null }
+interface Resposta { ok: boolean; status: number; corpo: Record<string, unknown> | null }
+
+const ehObjeto = (valor: unknown): valor is Record<string, unknown> =>
+  Boolean(valor) && typeof valor === "object" && !Array.isArray(valor);
 
 // Falha de rede vira status 0 ("Sem resposta do servidor local"). Resposta 2xx vale como sucesso mesmo com corpo
 // vazio ou ilegível (a escrita pode ter sido gravada): vem sem corpo e a lista é relida, como no código antigo.
 async function requisitar<R extends keyof Rotas>(rota: R, opcoes: OpcoesRota<R>): Promise<Resposta> {
   try {
     const resposta = await apiRota(rota, { ...opcoes, responseType: "response" });
-    let lido: Registro | null = null;
+    let lido: unknown = null;
     try {
       lido = JSON.parse(await resposta.text());
     } catch {
       // corpo vazio ou ilegível: segue sem corpo
     }
-    const vazio = !lido || typeof lido !== "object" || Object.keys(lido).length === 0;
-    return { ok: true, status: resposta.status, corpo: vazio ? null : lido };
+    const corpo = ehObjeto(lido) && Object.keys(lido).length > 0 ? lido : null;
+    return { ok: true, status: resposta.status, corpo };
   } catch (erro) {
-    const { status, data } = erro as Partial<ApiFetchError>;
-    if (typeof status !== "number") return { ok: false, status: 0, corpo: null };
-    return { ok: false, status, corpo: (data as Registro | null | undefined) ?? null };
+    const erroApi = ehObjeto(erro) ? erro : null;
+    const status = typeof erroApi?.status === "number" ? erroApi.status : null;
+    if (status === null) return { ok: false, status: 0, corpo: null };
+    const data = ehObjeto(erroApi?.data) ? erroApi.data : null;
+    return { ok: false, status, corpo: data };
   }
 }
 
 // Toda escrita leva o rev do registro; 404, 409 e 503 recarregam antes de mostrar a mensagem do servidor.
-export async function escrever<R extends keyof Rotas>(rota: R, opcoes: OpcoesRota<R>, sucesso?: string): Promise<Registro | null> {
+export async function escrever<R extends keyof Rotas>(rota: R, opcoes: OpcoesRota<R>, sucesso?: string): Promise<Record<string, unknown> | null> {
   if (!estado.dados) {
     avisar("A cobertura não está carregada; nada foi gravado.", "error");
     return null;
@@ -115,7 +120,7 @@ async function lerCobertura(): Promise<boolean> {
       avisar(modelo.mensagemErro(r.corpo, r.status), "error");
       return false;
     }
-    const dados = r.corpo;
+    const dados = r.corpo as Dados;
     const pendencias = pendenciaSemVinculo();
     mudar({
       dados, bloqueado: false,

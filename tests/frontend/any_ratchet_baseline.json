@@ -29,11 +29,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/cobertura/tipos.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
     "frontend/src/paineis/cockpit-chamados/estado.ts": {
       "anyKeyword": 0,
       "qualquer": 0,
