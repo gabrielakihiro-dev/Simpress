@@ -60,8 +60,8 @@ export function createShell(context: ContextoApp): Acoes {
 
   function abrirModalAcessivel(
     modalId: string,
-    initialFocusSelector: string | HTMLElement | null,
-    closeFunction: string | (() => void) | null,
+    initialFocusSelector?: string,
+    closeFunction?: string,
     sidebarPageButtonId: string | null = null,
   ) {
     if (sidebarPageButtonId) paginaSidebarPorModal.set(modalId, sidebarPageButtonId);
@@ -113,7 +113,7 @@ export function createShell(context: ContextoApp): Acoes {
       const titulo = criar("h4", "ck-confirmar__bloco-titulo", bloco.titulo);
       titulo.id = `${idBase}-titulo`;
       const lista = criar("dl", "ck-confirmar__linhas");
-      (bloco.linhas as string[][]).forEach(([rotulo, valor]) => { lista.append(criar("dt", "", rotulo), criar("dd", "", valor || "(vazio)")); });
+      bloco.linhas.forEach(([rotulo, valor]) => { lista.append(criar("dt", "", rotulo), criar("dd", "", valor || "(vazio)")); });
       const rotulo = criar("label", "ck-confirmar__caixa");
       const caixa = document.createElement("input");
       caixa.type = "checkbox";

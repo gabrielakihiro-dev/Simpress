@@ -12,7 +12,7 @@
  */
 import { fabricas } from "./registro.ts";
 import { createTicketRules } from "./ticket-rules.ts";
-import type { Acao, Acoes, ContextoApp, PonteAssincrona } from "./tipos.ts";
+import type { Acao, Acoes, ContextoApp } from "./tipos.ts";
 
 const FEATURE_ORDER = Object.freeze([
   "shell",
@@ -108,13 +108,13 @@ export function iniciar(app: typeof globalThis | Record<string, Acao> = globalTh
   const scriptReact = document.querySelector('script[src*="/static/dist/react-entry.js"]');
   let bundleFalhou = false;
   scriptReact?.addEventListener("error", () => { bundleFalhou = true; }, { once: true });
-  const reactPanels = new Map<string, Promise<PonteAssincrona>>();
+  const reactPanels = new Map<string, Promise<Acoes>>();
   // Painel sob demanda (frontend/src/paineis.ts): o primeiro pedido baixa e monta; main.tsx guarda a montagem e, se o
   // download falhar, a próxima chamada tenta de novo (por isso não fica em reactPanels).
-  const loadOnDemand = (load: () => Promise<PonteAssincrona>, panel: string) => load().catch(() => {
+  const loadOnDemand = (load: () => Promise<Acoes>, panel: string) => load().catch(() => {
     throw new Error(`O painel React "${panel}" não carregou.`);
   });
-  function waitForReactPanel(panel: string): Promise<PonteAssincrona> {
+  function waitForReactPanel(panel: string): Promise<Acoes> {
     const load = window.SimpressReactSobDemanda?.[panel];
     if (load) return loadOnDemand(load, panel);
     if (!reactPanels.has(panel)) {
@@ -134,7 +134,7 @@ export function iniciar(app: typeof globalThis | Record<string, Acao> = globalTh
         scriptReact?.addEventListener("error", settle, { once: true });
       }));
     }
-    return reactPanels.get(panel) as Promise<PonteAssincrona>;
+    return reactPanels.get(panel) as Promise<Acoes>;
   }
   context.ponteReact = (panel: string, names: string[]) => Object.fromEntries(names.map(name => [
     name,
