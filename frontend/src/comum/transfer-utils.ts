@@ -1,7 +1,16 @@
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Qualquer = any;
+export type RequestGate = {
+  begin: () => { id: number; signal: AbortSignal };
+  invalidate: () => number;
+  isCurrent: (id: number) => boolean;
+};
 
-export function createRequestGate() {
+export type TransferFetchResponse = {
+  status: number;
+  ok: boolean;
+  json: () => Promise<unknown>;
+};
+
+export function createRequestGate(): RequestGate {
   let sequence = 0;
   let controller: AbortController | null = null;
 
@@ -24,8 +33,8 @@ export function createRequestGate() {
   };
 }
 
-export function serialForTransfer(selectedEquipment: Qualquer, inputValue: unknown): string {
-  const serial = String(selectedEquipment?.serial || "").trim().toUpperCase();
+export function serialForTransfer(selectedEquipment: unknown, inputValue: unknown): string {
+  const serial = String((selectedEquipment as { serial?: unknown } | null | undefined)?.serial || "").trim().toUpperCase();
   const query = String(inputValue || "").trim().toUpperCase();
   return serial && serial === query ? serial : "";
 }
@@ -40,7 +49,7 @@ export function isCurrentQuery(
     && String(currentValue || "").trim().toUpperCase() === String(requestedValue || "").trim().toUpperCase();
 }
 
-export async function refreshSelectionAfterInventoryReplacement({
+export async function refreshSelectionAfterInventoryReplacement<TEquipment = unknown>({
   requestGate,
   serial,
   invalidateSearches,
@@ -48,12 +57,12 @@ export async function refreshSelectionAfterInventoryReplacement({
   fetchEquipment,
   applyEquipment,
 }: {
-  requestGate: Qualquer;
+  requestGate: RequestGate;
   serial: unknown;
   invalidateSearches?: () => void;
   clearSelection?: (keepInput: boolean) => void;
-  fetchEquipment: (serial: string, options: { signal: AbortSignal }) => Promise<Qualquer>;
-  applyEquipment: (data: Qualquer) => Qualquer;
+  fetchEquipment: (serial: string, options: { signal: AbortSignal }) => Promise<TransferFetchResponse>;
+  applyEquipment?: (data: TEquipment) => unknown;
 }): Promise<string> {
   const selectedSerial = String(serial || "").trim().toUpperCase();
   invalidateSearches?.();
@@ -74,7 +83,7 @@ export async function refreshSelectionAfterInventoryReplacement({
       return "unavailable";
     }
 
-    const equipment = await response.json();
+    const equipment = (await response.json()) as TEquipment;
     if (!requestGate.isCurrent(request.id)) return "stale";
     if (serialForTransfer(equipment, selectedSerial) !== selectedSerial) {
       clearUnverifiedSelection();
@@ -83,11 +92,11 @@ export async function refreshSelectionAfterInventoryReplacement({
 
     applyEquipment?.(equipment);
     return "updated";
-  } catch (error: Qualquer) {
+  } catch (error: unknown) {
     if (!requestGate.isCurrent(request.id)) return "stale";
     clearUnverifiedSelection();
-    if (error?.status === 404) return "missing";
-    return error?.name === "AbortError" ? "stale" : "unavailable";
+    if ((error as { status?: unknown } | null | undefined)?.status === 404) return "missing";
+    return (error as { name?: unknown } | null | undefined)?.name === "AbortError" ? "stale" : "unavailable";
   }
 }
 

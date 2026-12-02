@@ -69,34 +69,14 @@
       "qualquer": 3,
       "asUnknownAs": 0
     },
-    "frontend/src/comum/history-annotation-autosave.ts": {
-      "anyKeyword": 1,
-      "qualquer": 29,
-      "asUnknownAs": 0
-    },
-    "frontend/src/comum/history-format.ts": {
-      "anyKeyword": 1,
-      "qualquer": 3,
-      "asUnknownAs": 0
-    },
     "frontend/src/comum/links-endpoint.ts": {
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/comum/recent-equipment.ts": {
-      "anyKeyword": 1,
-      "qualquer": 5,
-      "asUnknownAs": 0
-    },
     "frontend/src/comum/sebrae-dashboard-model.ts": {
       "anyKeyword": 1,
       "qualquer": 126,
-      "asUnknownAs": 0
-    },
-    "frontend/src/comum/transfer-utils.ts": {
-      "anyKeyword": 1,
-      "qualquer": 7,
       "asUnknownAs": 0
     },
     "frontend/src/paineis/assistant-chat/estado.ts": {

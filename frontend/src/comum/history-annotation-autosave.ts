@@ -1,8 +1,76 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
+export type AnnotationConflictCandidate = {
+  anotacao?: string;
+};
+
+export type AnnotationVersion = {
+  anotacao_conflito?: boolean;
+  anotacao_conflitos?: AnnotationConflictCandidate[];
+  anotacao_bases_ausentes?: unknown[];
+  anotacao_integridade_invalida?: boolean;
+  anotacao_revisoes: string[];
+};
+
+export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export type AutosaveWindow = {
+  addEventListener?: (type: string, listener: (event: BeforeUnloadEvent) => void) => void;
+  localStorage?: DraftStorage | null;
+  setTimeout: typeof setTimeout;
+  clearTimeout: typeof clearTimeout;
+  crypto?: Crypto;
+};
+
+export type AutosaveResponse = {
+  ok?: boolean;
+  status?: number;
+  json?: () => Promise<unknown>;
+};
+
+export type AutosaveAcknowledgement = Partial<AnnotationVersion> & {
+  sucesso?: boolean;
+  sincronizacao?: string;
+};
+
+export type RetryOptions = {
+  retryDelays?: readonly number[];
+  isCurrent?: () => boolean;
+  onRetry?: (attempt: number, error?: unknown) => void;
+  sleep?: (delay: number) => Promise<void>;
+};
+
+export type RetryResult =
+  | { stale: true }
+  | { stale: false; response: AutosaveResponse };
+
+export type AutosaveRequestPayload = {
+  eventId: string | number;
+  itemId: string | number;
+  annotation: string;
+  storageKey: string;
+  revisionId: string | undefined;
+  baseRevisions: string[];
+  resolveConflict: boolean;
+};
+
+type RequestAttempt = {
+  key: string;
+  id: string | undefined;
+};
+
+type StatusElement = {
+  textContent: string | null;
+  className: string;
+};
+
+type RetryButtonElement = {
+  hidden: boolean;
+  disabled: boolean;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+};
 
 // Em Node (testes) o "window" não existe: o padrão é o global, como no código antigo.
-const root: Qualquer = typeof window !== "undefined" ? window : globalThis;
+const root: AutosaveWindow = typeof window !== "undefined" ? window : globalThis;
 
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = Object.freeze([500, 1000, 2000]);
 const pendingAnnotationKeys = new Set<string>();
@@ -10,39 +78,34 @@ const annotationRevisions = new Map<string, number>();
 const annotationOwners = new Map<string, object>();
 const unloadGuardWindows = new WeakSet<object>();
 
-export function getErrorMessage(detail: Qualquer, fallback = "Não foi possível salvar a anotação."): string {
+export function getErrorMessage(detail: unknown, fallback = "Não foi possível salvar a anotação."): string {
   if (typeof detail === "string" && detail.trim()) return detail;
   if (Array.isArray(detail)) {
     const messages = detail
-      .map(item => typeof item === "string" ? item : item?.msg)
+      .map(item => typeof item === "string" ? item : (item as { msg?: unknown } | null | undefined)?.msg)
       .filter(message => typeof message === "string" && message.trim());
     if (messages.length) return messages.join(" ");
   }
   if (detail && typeof detail === "object") {
-    if (typeof detail.message === "string" && detail.message.trim()) return detail.message;
-    if (typeof detail.msg === "string" && detail.msg.trim()) return detail.msg;
+    if (typeof (detail as { message?: unknown }).message === "string" && ((detail as { message: string }).message).trim()) return (detail as { message: string }).message;
+    if (typeof (detail as { msg?: unknown }).msg === "string" && ((detail as { msg: string }).msg).trim()) return (detail as { msg: string }).msg;
   }
   return fallback;
 }
 
-export function isRetryableError(error: Qualquer): boolean {
-  if (error?.name === "AbortError") return false;
-  const status = Number(error?.status);
+export function isRetryableError(error: unknown): boolean {
+  if ((error as { name?: unknown } | null | undefined)?.name === "AbortError") return false;
+  const status = Number((error as { status?: unknown } | null | undefined)?.status);
   return !Number.isFinite(status) || status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 export async function requestWithRetries(
-  send: () => Promise<Qualquer>,
-  options: {
-    retryDelays?: readonly number[];
-    isCurrent?: () => boolean;
-    onRetry?: (attempt: number, error?: Qualquer) => void;
-    [key: string]: Qualquer;
-  } = {},
-): Promise<Qualquer> {
+  send: () => Promise<AutosaveResponse>,
+  options: RetryOptions = {},
+): Promise<RetryResult> {
   const retryDelays = options.retryDelays || DEFAULT_RETRY_DELAYS_MS;
   const isCurrent = options.isCurrent || (() => true);
-  const sleep = options.sleep || ((delay: number) => new Promise(resolve => setTimeout(resolve, delay)));
+  const sleep = options.sleep || ((delay: number) => new Promise<void>(resolve => setTimeout(resolve, delay)));
   const onRetry = options.onRetry || (() => {});
 
   for (let retries = 0; ; retries += 1) {
@@ -51,10 +114,10 @@ export async function requestWithRetries(
       const response = await send();
       if (!isCurrent()) return { stale: true };
       if (!response?.ok) {
-        let data: Qualquer = {};
+        let data: { detail?: unknown } = {};
         if (typeof response?.json === "function") {
           try {
-            data = await response.json();
+            data = (await response.json()) as { detail?: unknown };
           } catch (error) {
             data = {};
           }
@@ -74,10 +137,10 @@ export async function requestWithRetries(
   }
 }
 
-export function installPendingNavigationGuard(windowObject: Qualquer = root): void {
+export function installPendingNavigationGuard(windowObject: AutosaveWindow = root): void {
   if (!windowObject?.addEventListener || unloadGuardWindows.has(windowObject)) return;
   unloadGuardWindows.add(windowObject);
-  windowObject.addEventListener("beforeunload", (event: Qualquer) => {
+  windowObject.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
     if (!pendingAnnotationKeys.size) return;
     event.preventDefault();
     event.returnValue = "";
@@ -91,9 +154,9 @@ export function createDraftStorageKey(eventId: string | number, itemId: string |
     + encodeURIComponent(itemId);
 }
 
-export function readAnnotationVersion(textarea: Qualquer): Qualquer {
+export function readAnnotationVersion(textarea: Pick<HTMLTextAreaElement, "dataset">): AnnotationVersion | null {
   try {
-    return JSON.parse(textarea.dataset.annotationVersion || "null");
+    return JSON.parse(textarea.dataset.annotationVersion || "null") as AnnotationVersion | null;
   } catch (error) {
     return null;
   }
@@ -101,7 +164,7 @@ export function readAnnotationVersion(textarea: Qualquer): Qualquer {
 
 function createRevisionId(): string {
   if (typeof root.crypto?.randomUUID === "function") return root.crypto.randomUUID().replace(/-/g, "");
-  const bytes = root.crypto.getRandomValues(new Uint8Array(16));
+  const bytes = root.crypto!.getRandomValues(new Uint8Array(16));
   return Array.from(bytes as Uint8Array, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -116,15 +179,15 @@ export function attachAnnotationAutosave({
   storage,
   windowObject = root,
 }: {
-  textarea: Qualquer;
-  status?: Qualquer;
-  retryButton?: Qualquer;
+  textarea: HTMLTextAreaElement;
+  status: StatusElement;
+  retryButton?: RetryButtonElement | null;
   eventId: string | number;
   itemId: string | number;
-  send: (request: Qualquer) => Promise<Qualquer>;
-  retryOptions?: object;
-  storage?: Qualquer;
-  windowObject?: Qualquer;
+  send: (request: AutosaveRequestPayload) => Promise<AutosaveResponse>;
+  retryOptions?: RetryOptions;
+  storage?: DraftStorage | null;
+  windowObject?: AutosaveWindow;
 }) {
   const key = createDraftStorageKey(eventId, itemId);
   installPendingNavigationGuard(windowObject);
@@ -149,17 +212,17 @@ export function attachAnnotationAutosave({
   if (!pendingAnnotationKeys.has(key)) claimRevision();
   let dirty = false;
   let saving = false;
-  let timer: Qualquer = null;
-  let version: Qualquer = readAnnotationVersion(textarea);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let version: AnnotationVersion | null = readAnnotationVersion(textarea);
   let conflicted = Boolean(version?.anotacao_conflito);
   let resolvingConflict = false;
-  let conflictPanel: Qualquer = null;
-  let requestAttempt: Qualquer = null;
-  let draftBases: Qualquer = null;
+  let conflictPanel: HTMLDivElement | null = null;
+  let requestAttempt: RequestAttempt | null = null;
+  let draftBases: string[] | null = null;
 
-  const updateVersion = (data: Qualquer) => {
+  const updateVersion = (data: AutosaveAcknowledgement | AnnotationVersion | null | undefined) => {
     if (!Array.isArray(data?.anotacao_revisoes)) return;
-    version = data;
+    version = data as AnnotationVersion;
     textarea.dataset.annotationVersion = JSON.stringify(data);
     conflicted = Boolean(data.anotacao_conflito);
     resolvingConflict = false;
@@ -178,7 +241,7 @@ export function attachAnnotationAutosave({
     const notice = doc.createElement("p");
     notice.textContent = "Conflito de anotação. As versões foram preservadas. Escolha ou componha um texto e confirme a resolução.";
     conflictPanel.append(notice);
-    for (const candidate of version.anotacao_conflitos || []) {
+    for (const candidate of version!.anotacao_conflitos || []) {
       const text = doc.createElement("p");
       text.className = "whitespace-pre-wrap break-words";
       text.textContent = candidate.anotacao || "(Anotação vazia)";
@@ -186,7 +249,7 @@ export function attachAnnotationAutosave({
       choose.type = "button";
       choose.className = "rounded border border-line-firm px-2 py-1";
       choose.textContent = "Usar esta versão";
-      choose.addEventListener("click", () => { textarea.value = candidate.anotacao; });
+      choose.addEventListener("click", () => { textarea.value = candidate.anotacao!; });
       conflictPanel.append(text, choose);
     }
     const compose = doc.createElement("button");
@@ -198,18 +261,18 @@ export function attachAnnotationAutosave({
     resolve.type = "button";
     resolve.className = "rounded border border-amber-400 px-2 py-1";
     resolve.textContent = "Resolver conflito com este texto";
-    resolve.disabled = Boolean(version.anotacao_bases_ausentes?.length || version.anotacao_integridade_invalida);
+    resolve.disabled = Boolean(version!.anotacao_bases_ausentes?.length || version!.anotacao_integridade_invalida);
     resolve.addEventListener("click", () => {
       conflicted = false;
       resolvingConflict = true;
-      draftBases = [...version.anotacao_revisoes];
+      draftBases = [...version!.anotacao_revisoes];
       onInput();
       scheduleSave(0);
     });
-    if (version.anotacao_integridade_invalida) notice.textContent += " Há arquivos de revisão inconsistentes; preserve-os para análise.";
+    if (version!.anotacao_integridade_invalida) notice.textContent += " Há arquivos de revisão inconsistentes; preserve-os para análise.";
     else if (resolve.disabled) notice.textContent += " Aguarde a chegada das revisões-base pela sincronização e reabra o resultado.";
     conflictPanel.append(compose, resolve);
-    textarea.parentElement.append(conflictPanel);
+    textarea.parentElement!.append(conflictPanel);
     setStatus("Conflito de anotação; resolução necessária", "text-amber-300");
   };
 
@@ -255,7 +318,7 @@ export function attachAnnotationAutosave({
   };
   const scheduleSave = (delay: number) => {
     if (!ownsCurrentRevision()) return;
-    windowObject.clearTimeout(timer);
+    windowObject.clearTimeout(timer as ReturnType<typeof setTimeout> | undefined);
     timer = windowObject.setTimeout(() => {
       timer = null;
       void saveAnnotation();
@@ -278,7 +341,7 @@ export function attachAnnotationAutosave({
     const revisionId = requestAttempt.id;
     const isRequestCurrent = () => ownsCurrentRevision()
       && revision === requestRevision && textarea.value === annotation;
-    let responseData: Qualquer;
+    let responseData: AutosaveAcknowledgement | undefined;
     persistDraft(annotation);
     saving = true;
     setStatus("Salvando...", "text-cyan-300");
@@ -296,7 +359,7 @@ export function attachAnnotationAutosave({
           });
           if (response?.ok && ownsCurrentRevision()) {
             // Read the acknowledgement before deciding whether this edit is current.
-            const acknowledgement = await response.json();
+            const acknowledgement = (await response.json!()) as AutosaveAcknowledgement | null | undefined;
             if (!acknowledgement || acknowledgement.sucesso === false
                 || (acknowledgement.sucesso !== true && !Array.isArray(acknowledgement.anotacao_revisoes))
                 || (acknowledgement.anotacao_conflito && !Array.isArray(acknowledgement.anotacao_revisoes))
@@ -356,12 +419,14 @@ export function attachAnnotationAutosave({
           : "text-emerald-300",
         synchronizationPending
       );
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       if (!ownsCurrentRevision()) return;
       dirty = true;
       setPending(true);
       setStatus(
-        error.status ? error.message : "Falha de conexão após três tentativas. Tente novamente.",
+        (error as { status?: unknown }).status
+          ? (error as Error).message
+          : "Falha de conexão após três tentativas. Tente novamente.",
         "text-rose-300",
         true
       );
@@ -414,7 +479,7 @@ export function attachAnnotationAutosave({
           const recovered = JSON.parse(savedDraft);
           if (recovered?.format === "simpress-annotation-draft-v2"
               && typeof recovered.text === "string" && Array.isArray(recovered.bases)
-              && recovered.bases.every((id: Qualquer) => typeof id === "string")) {
+              && recovered.bases.every((id: unknown) => typeof id === "string")) {
             textarea.value = recovered.text;
             draftBases = recovered.bases;
             if (/^[a-f0-9]{32}$/.test(recovered.attempt?.id)) requestAttempt = recovered.attempt;
@@ -439,7 +504,7 @@ export function attachAnnotationAutosave({
     dispose() {
       disposed = true;
       if (annotationOwners.get(key) === owner) annotationOwners.delete(key);
-      windowObject.clearTimeout(timer);
+      windowObject.clearTimeout(timer as ReturnType<typeof setTimeout> | undefined);
       textarea.removeEventListener("input", onInput);
       textarea.removeEventListener("blur", onBlur);
       textarea.removeEventListener("annotationversionchange", onVersionChange);

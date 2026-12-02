@@ -1,8 +1,5 @@
 /** Labels and date-times shown by the history views (Histórico de Planilhas, alias history, ticket tracking). */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Qualquer = any;
-
 export function formatarNomeFonteHistorico(valor: unknown): string {
   const text = String(valor || "");
   return text.replace(
@@ -32,7 +29,7 @@ export function formatarNomeFonteHistorico(valor: unknown): string {
   );
 }
 
-export function formatarHorarioHistorico(horario: Qualquer): Qualquer {
+export function formatarHorarioHistorico(horario: unknown): string {
   const text = String(horario || "").trim();
   let data: Date | null = null;
   const brazilianDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/.exec(text);
@@ -55,8 +52,8 @@ export function formatarHorarioHistorico(horario: Qualquer): Qualquer {
     const parsed = new Date(Number(year), Number(month) - 1, Number(day));
     if (parsed.getFullYear() === Number(year) && parsed.getMonth() === Number(month) - 1 && parsed.getDate() === Number(day)) data = parsed;
   }
-  if (!data) data = horario instanceof Date ? horario : new Date(horario);
-  if (Number.isNaN(data.getTime())) return horario || "Horário indisponível";
+  if (!data) data = horario instanceof Date ? horario : new Date(horario as string | number);
+  if (Number.isNaN(data.getTime())) return (horario as string) || "Horário indisponível";
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "medium"
