@@ -28,8 +28,19 @@ FALHA = "FALHA"
 AVISO = "AVISO"
 NAO_VERIFICADO = "NAO VERIFICADO"
 
-# Agentes citados pelos hooks de .claude/settings.json; sem eles a delegacao quebra.
-AGENTES_CENTRAIS = ("batedor", "executor", "revisor", "segunda-opiniao", "arquiteto")
+# Agentes centrais consolidados (Claude Code e Antigravity simpress-maestro).
+AGENTES_CENTRAIS = (
+    "batedor",
+    "executor",
+    "front-react",
+    "depurador",
+    "testador",
+    "testador-e2e",
+    "documentador",
+    "implementador",
+    "revisor",
+    "arquiteto",
+)
 MODELOS_ALIAS = {"haiku", "sonnet", "opus", "fable", "inherit"}
 PASTAS_COM_AGENTS = ("domains", "frontend", "routers", "scripts", "tests")
 AGY_PLUGIN_DIR = Path(".agents") / "plugins" / "simpress-maestro"
@@ -383,7 +394,7 @@ def checar_instrucoes(raiz: Path) -> list[Resultado]:
 # --------------------------------------------------------- plugin Antigravity
 
 def checar_plugin_antigravity(raiz: Path) -> list[Resultado]:
-    """Confere o plugin simpress-maestro (manifest, regras, agentes, paridade e hooks)."""
+    """Confere o plugin simpress-maestro (manifest, regras, agentes e hooks)."""
     area = "plugin-agy"
     plugin_dir = raiz / AGY_PLUGIN_DIR
     if not plugin_dir.is_dir():
@@ -410,9 +421,7 @@ def checar_plugin_antigravity(raiz: Path) -> list[Resultado]:
     if not agents_dir.is_dir():
         res.append(Resultado(FALHA, area, f"{AGY_PLUGIN_DIR.as_posix()}/agents", "pasta ausente"))
     else:
-        claude_dir = raiz / ".claude" / "agents"
-        claude_agentes = {p.stem for p in claude_dir.glob("*.md")} if claude_dir.is_dir() else set()
-        for nome in sorted(set(AGENTES_CENTRAIS) | claude_agentes):
+        for nome in sorted(AGENTES_CENTRAIS):
             if not (agents_dir / f"{nome}.md").is_file():
                 res.append(Resultado(FALHA, area, f"{AGY_PLUGIN_DIR.as_posix()}/agents/{nome}.md", "agente ausente no plugin Antigravity"))
         for arq in sorted(agents_dir.glob("*.md")):
@@ -438,6 +447,8 @@ def checar_plugin_antigravity(raiz: Path) -> list[Resultado]:
                 problemas.append("falta tools")
             elif any(t.split("(")[0].strip() in TOOLS_PROIBIDAS_AGY for t in tools):
                 problemas.append("tools contem ferramenta de delegacao proibida")
+            if arq.stem not in AGENTES_CENTRAIS:
+                problemas.append("agente fora de AGENTES_CENTRAIS")
             if problemas:
                 res.append(Resultado(FALHA, area, item, "; ".join(problemas)))
             else:

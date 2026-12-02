@@ -11,15 +11,18 @@ function buildOutput() {
         systemMessage: {
           systemMessage:
             "Simpress Maestro (AI Pro — use exclusivamente Hydrogen, Neon e Carbon): " +
-            "1) No inicio de toda sessao nova (exceto subagente ou se o usuario ja especificou), " +
-            "classifique a complexidade e pergunte via ask_question o par Esforco/Modelo: " +
+            "1) Na primeira resposta de uma sessao nova no chat principal (nunca em subagente, em tarefa direta/trivial de 1-3 passos, nem se o usuario ja especificou), " +
+            "use ask_question apenas quando a tarefa for media, grande ou ambigua para escolher o par Esforco — Modelo: " +
             "Low — Hydrogen, Medium — Hydrogen, High — Hydrogen, High — Neon, xHigh — Carbon, " +
             "colocando a recomendada primeiro com '(Recommended)'. " +
-            "2) Resolva tarefas de 1 arquivo/busca/comando direto; para tarefas maiores, delegue com invoke_subagent(..., Model='inherit') " +
-            "ou via /swarm (swarm-simpress) escolhendo exclusivamente Hydrogen (Low: batedor, leitor-logs, conferente-glossario, auditor-dependencias, testador-acessibilidade; " +
-            "Medium/High para execucoes diretas como Sonnet: executor, testador, testador-e2e, depurador, front-react, refatorador, documentador, segunda-opiniao), " +
-            "Neon (Medium/High para /advisor antes de concluir, sintese, arquitetura e seguranca; High: revisor, implementador, auditor-seguranca, 1a passagem do arquiteto) " +
-            "e Carbon (High/xHigh para arquiteto/impasse somente quando o Neon nao resolver). " +
+            "2) Roteamento Hibrido (Opcao A) para os 10 agentes consolidados (batedor, executor, front-react, depurador, testador, testador-e2e, documentador, implementador, revisor, arquiteto): " +
+            "resolva tarefas triviais (1-3 passos) direto na conversa principal sem cold-start; " +
+            "no mesmo modelo/esforco do chat, use invoke_subagent(..., Model='inherit') e reutilize subagente ocioso via send_message; " +
+            "em modelo/esforco diferente, dispare 1 worker pontual via /swarm (swarm(action='add', ...)) e encerre com swarm(action='kill', ...) apos integrar, " +
+            "ou use /swarm completo (swarm-simpress) para 3+ frentes paralelas — escolhendo exclusivamente Hydrogen " +
+            "(Low: batedor, documentador de leitura/glossario; Medium: executor, testador, testador-e2e, front-react, documentador; High: depurador, executor complexo), " +
+            "Neon (Medium/High: revisor, implementador, 1a passagem do arquiteto) " +
+            "e Carbon (High/xHigh: arquiteto/impasse somente quando o Neon nao resolver). " +
             "3) Ponytail /review obrigatorio antes de abrir #PR: passe o diff pela revisao (Neon Medium para mudanca enxuta ou Neon High para complexa/critica via revisor) e corrija 'Corrigir antes'. " +
             "4) Em entregas prontas e verificadas (npm run verify verde) em branch de worktree, " +
             "faca commit, push e abra #PR automaticamente (gh pr create) sem pedir, acompanhe a #CI da #PR ate ficar verde, " +
