@@ -114,7 +114,7 @@ Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter na
 - Arquivos: `api.ts:22`; `paineis/cobertura/{modelo,tipos}.ts`, `lembretes/tipos.ts`, `backups-regionais/painel.tsx`, `historico-transferencias/vinculo.ts`, `relatorio-mensal/{grafico-semanal,tendencias}.ts`, `sebrae-dashboard/{montar.tsx,tipos.ts}`.
 - Proibidos: `ferramentas-cockpit/tipos.ts` e `paineis-dados/tipos.ts` (ficam para E1-B10 e E1-B8).
 
-**Medição dos globais** (preenchida no E1-B1): _pendente_.
+**Medição dos globais** (preenchida no E1-B1, 02/12/2026): tipando `SimpressMotion` em `frontend/types/globais.d.ts` como `ReturnType<typeof import("../src/ui/ui-motion.ts").createMotion>` (não commitado), `tsc --noEmit -p tsconfig.json` deu **0 erros** e `tsc --noEmit -p tsconfig.ui.json` deu **0 erros** (ambos resolveram o tipo real `Readonly<{ duration: ...; reveal: ...; ... }>`; os parâmetros internos de `createMotion` em `ui-motion.ts` ainda usam `Qualquer`, que sai no E1-B5). Decisão: **poucos erros → os globais ficam para o E1-B11**.
 
 **E1-B2 — `comum/` menores** (medium, `refatorador`)
 - Arquivos: `comum/history-format.ts`, `recent-equipment.ts`, `transfer-utils.ts`, `history-annotation-autosave.ts` (~40 linhas).
@@ -312,7 +312,7 @@ Em cada bloco E4:
 
 | Bloco | Estado | PR |
 |---|---|---|
-| E1-B1 | a fazer (início 02/12/2026) | — |
+| E1-B1 | feito (02/12/2026) | — |
 | E1-B1b e E1-B2 a E1-B11 | a fazer | — |
 | E2-B1 a E2-B7 | a fazer (depende de D1) | — |
 | E3-B0 a E3-B5 | a fazer | — |
