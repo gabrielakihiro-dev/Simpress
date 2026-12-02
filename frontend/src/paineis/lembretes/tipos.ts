@@ -1,8 +1,7 @@
 // Formas mínimas do que o painel Lembretes e Termos lê da aplicação em window.
 // O texto de um lembrete tem dado pessoal: nada aqui vai para log nem para storage.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export type Registro = Record<string, any>;
+export type Registro = Record<string, unknown>;
 
 interface OpcoesConfirmacao {
   titulo: string;
@@ -29,5 +28,5 @@ export interface AppAntigo {
 }
 
 // Lidos na hora do uso, nunca no topo do módulo: uma ação trocada em window (testes) vale em todo lugar (frontend/src/aplicacao/app.ts).
-export const appAntigo = () => window as unknown as AppAntigo;
+export const appAntigo = (): AppAntigo => window as Window & AppAntigo;
 export { referenciasNoTexto } from "../paineis-dados/chamados-os.ts";

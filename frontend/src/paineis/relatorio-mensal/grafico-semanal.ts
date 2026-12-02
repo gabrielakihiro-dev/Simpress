@@ -1,7 +1,21 @@
 // Gráfico "Movimento do mês" do Relatório mensal (F8, Novo layout): barras agrupadas por semana (Abertas, Concluídas,
 // Encerradas), por fonte (Ambas, Oracle, Simpress). Calculado no cliente a partir de `report.os.linhas`, sem API nova.
 // Sem importações e só sintaxe apagável: os testes carregam este .ts direto no Node; o DOM só é tocado em `montarMovimento`.
-type Registro = Record<string, any>;
+export interface LinhaOs {
+  fonte?: string | null;
+  situacao?: string[] | null;
+  criacao?: string | null;
+  conclusao?: string | null;
+  encerrada?: boolean | null;
+}
+export interface DadosOs {
+  linhas?: LinhaOs[] | null;
+}
+export interface DadosMes {
+  key?: string | null;
+  data_corte?: string | null;
+  parcial?: boolean | null;
+}
 
 export type Fonte = "ambas" | "oracle" | "simpress";
 export const FONTES: Array<{ id: Fonte; rotulo: string }> = [
@@ -59,7 +73,7 @@ function diaNoMes(valor: unknown, chave: string): number {
 
 // Abertas = criadas no mês; Concluídas = concluídas no mês; Encerradas = encerradas sem data de conclusão, pela semana de criação
 // (o relatório não guarda a data do encerramento). Cada linha cai em no máximo uma semana por série.
-export function contarPorSemana(linhas: Registro[], semanas: Semana[], chave: string, fonte: Fonte): Barras[] {
+export function contarPorSemana(linhas: LinhaOs[], semanas: Semana[], chave: string, fonte: Fonte): Barras[] {
   const contagens: Barras[] = semanas.map(() => ({ abertas: 0, concluidas: 0, encerradas: 0 }));
   const semanaDe = (valor: unknown) => {
     const dia = diaNoMes(valor, chave);
@@ -100,7 +114,7 @@ function criar(tag: string, classe = "", texto?: string) {
   return no;
 }
 
-function desenharGrafico(os: Registro, mes: Registro, fonte: Fonte): HTMLElement {
+function desenharGrafico(os: DadosOs, mes: DadosMes, fonte: Fonte): HTMLElement {
   const chave = String(mes?.key || "");
   const semanas = semanasDoMes(chave, mes?.data_corte, Boolean(mes?.parcial));
   const grafico = criar("div", "nf8-g");
@@ -172,7 +186,7 @@ function desenharGrafico(os: Registro, mes: Registro, fonte: Fonte): HTMLElement
 
 // Seletor "Fonte" (Ambas, Oracle, Simpress) e o gráfico. O seletor vai no cabeçalho do cartão; trocar a fonte redesenha só o gráfico
 // (as barras entram de novo) e avisa `aoMudar` para o painel lembrar a escolha entre recargas.
-export function montarMovimento(os: Registro, mes: Registro, fonteInicial: Fonte = "ambas", aoMudar?: (fonte: Fonte) => void) {
+export function montarMovimento(os: DadosOs, mes: DadosMes, fonteInicial: Fonte = "ambas", aoMudar?: (fonte: Fonte) => void) {
   let atual: Fonte = FONTES.some(fonte => fonte.id === fonteInicial) ? fonteInicial : "ambas";
   const seletor = criar("div", "nf8-seg");
   seletor.setAttribute("role", "group");

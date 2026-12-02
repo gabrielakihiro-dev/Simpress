@@ -4,8 +4,43 @@
 import { Fragment, type ReactNode } from "react";
 
 // Formato vindo do servidor, conferido campo a campo (lista, texto, inteiro).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Item = Record<string, any>;
+interface ConfirmacaoItem {
+  estado?: unknown;
+  motivo?: unknown;
+  tipo?: unknown;
+  decisao_pendente?: unknown;
+  cidade?: unknown;
+}
+
+interface Item {
+  serie?: unknown;
+  apelido?: unknown;
+  origem?: unknown;
+  ultima_verificacao?: unknown;
+  confirmado_ate?: unknown;
+  confirmacao?: ConfirmacaoItem | null;
+  motivo?: unknown;
+  dias_sem_verificacao?: unknown;
+  cidade?: unknown;
+  status?: unknown;
+  contados?: unknown;
+  minimo?: unknown;
+  excedente?: unknown;
+  backups?: unknown;
+  candidatos?: unknown;
+  conferencia?: unknown;
+  excluidos?: unknown;
+  limitacoes?: unknown;
+  indisponivel?: unknown;
+  gerado_em?: unknown;
+  prioritarias?: unknown;
+  outras_candidatos?: unknown;
+  sobras?: unknown;
+  quantidade?: unknown;
+  prioritaria?: unknown;
+  itens?: unknown;
+  series?: unknown;
+}
 
 const STATUS: Record<string, { rotulo: string; tom: string }> = {
   ok: { rotulo: "Backup disponível", tom: "ok" },
@@ -59,7 +94,7 @@ const data = (valor: unknown) => {
 };
 const detalhes = (partes: string[]) => partes.filter(Boolean).join(" · ");
 
-function NotaConfirmacaoAnterior({ confirmacao }: { confirmacao: Item | null | undefined }) {
+function NotaConfirmacaoAnterior({ confirmacao }: { confirmacao: ConfirmacaoItem | null | undefined }) {
   if (!confirmacao || confirmacao.estado !== "invalidada") return null;
   return <span className="ck-backups__nota">Antes: {traduzir(MOTIVOS_CONFIRMACAO, confirmacao.motivo)}</span>;
 }

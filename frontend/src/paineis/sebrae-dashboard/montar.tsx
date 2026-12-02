@@ -39,14 +39,26 @@ function exigir(id: string) {
   return alvo;
 }
 
+interface JanelaSebrae {
+  showToast?: (mensagem: string, tipo?: string) => void;
+  copiarTextoParaAreaTransferencia?: (texto: string) => Promise<unknown>;
+  confirmarAcao?: (dialogo: unknown) => Promise<unknown>;
+  atualizarEstadoAutomacao?: () => void;
+  acompanharExecucaoAutomacao?: (dados: Registro) => void;
+  carregarResumoHistoricoSebrae?: () => unknown;
+  carregarConflitosSebrae?: () => unknown;
+  abrirJanelaChamadoOs?: AppSebrae["abrirJanelaChamadoOs"];
+  normalizarFiltroChamados?: (valor: unknown) => string;
+}
+
 export function montar(_container: HTMLElement) {
-  const janela = window as unknown as Record<string, any>;
+  const janela = window as Window & JanelaSebrae;
   // Tudo que não é da API é lido de window na hora da chamada (nada é guardado aqui), como o código antigo lia de `app`.
   const app: AppSebrae = {
     apiFetch: (url, opcoes) => apiFetch<Registro>(url, opcoes),
-    showToast: (mensagem, tipo) => janela.showToast(mensagem, tipo),
-    copiarTextoParaAreaTransferencia: texto => janela.copiarTextoParaAreaTransferencia(texto),
-    confirmarAcao: dialogo => janela.confirmarAcao(dialogo),
+    showToast: (mensagem, tipo) => janela.showToast!(mensagem, tipo),
+    copiarTextoParaAreaTransferencia: texto => janela.copiarTextoParaAreaTransferencia!(texto),
+    confirmarAcao: (dialogo => janela.confirmarAcao!(dialogo)) as AppSebrae["confirmarAcao"],
     atualizarEstadoAutomacao: () => janela.atualizarEstadoAutomacao?.(),
     acompanharExecucaoAutomacao: dados => janela.acompanharExecucaoAutomacao?.(dados),
     carregarResumoHistoricoSebrae: () => janela.carregarResumoHistoricoSebrae?.(),
@@ -123,7 +135,13 @@ export function montar(_container: HTMLElement) {
     return <AvisosNovos alvo={alvo} loja={lojaAvisos} />;
   });
   montarParte("o rascunho", () => {
-    const alvos = Object.fromEntries(Object.entries(IDS_RASCUNHO).map(([chave, id]) => [chave, exigir(id)])) as unknown as AlvosRascunho;
+    const alvos: AlvosRascunho = {
+      bloco: exigir(IDS_RASCUNHO.bloco),
+      status: exigir(IDS_RASCUNHO.status),
+      caixa: exigir(IDS_RASCUNHO.caixa) as HTMLDetailsElement,
+      resumo: exigir(IDS_RASCUNHO.resumo),
+      itens: exigir(IDS_RASCUNHO.itens),
+    };
     [alvos.status, alvos.resumo, alvos.itens].forEach(alvo => alvo.replaceChildren());
     return <Rascunho alvos={alvos} loja={lojaRascunho} />;
   });

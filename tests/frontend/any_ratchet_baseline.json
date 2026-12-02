@@ -4,11 +4,6 @@
     "frontend/types"
   ],
   "arquivos": {
-    "frontend/src/api.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 0
-    },
     "frontend/src/aplicacao/app-shell.ts": {
       "anyKeyword": 0,
       "qualquer": 11,
@@ -114,11 +109,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/backups-regionais/painel.tsx": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/cartao-equipamento/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
@@ -128,11 +118,6 @@
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
-    },
-    "frontend/src/paineis/cobertura/modelo.ts": {
-      "anyKeyword": 7,
-      "qualquer": 0,
-      "asUnknownAs": 0
     },
     "frontend/src/paineis/cobertura/tipos.ts": {
       "anyKeyword": 1,
@@ -209,11 +194,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/historico-transferencias/vinculo.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
     "frontend/src/paineis/importacao-planilhas/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
@@ -221,11 +201,6 @@
     },
     "frontend/src/paineis/indicadores-home/montar.tsx": {
       "anyKeyword": 0,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
-    "frontend/src/paineis/lembretes/tipos.ts": {
-      "anyKeyword": 1,
       "qualquer": 0,
       "asUnknownAs": 1
     },
@@ -274,16 +249,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/relatorio-mensal/grafico-semanal.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 0
-    },
-    "frontend/src/paineis/relatorio-mensal/tendencias.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/resultado-comparacao/bento-resumo.ts": {
       "anyKeyword": 0,
       "qualquer": 0,
@@ -303,11 +268,6 @@
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
-    },
-    "frontend/src/paineis/sebrae-dashboard/montar.tsx": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 2
     },
     "frontend/src/paineis/sebrae-dashboard/tipos.ts": {
       "anyKeyword": 4,
