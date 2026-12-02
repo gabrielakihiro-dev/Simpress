@@ -17,9 +17,14 @@ export interface ApiFetchError extends Error {
   data?: unknown;
 }
 
+interface RootEventos {
+  dispatchEvent?: (evento: Event) => boolean;
+  CustomEvent?: typeof CustomEvent;
+}
+
 const DEFAULT_ERROR_MESSAGE = "Não foi possível concluir a solicitação.";
 // No navegador é a janela; no teste em Node, o globalThis (sem dispatchEvent, o evento offline não sai).
-const root: any = typeof window !== "undefined" ? window : globalThis; // eslint-disable-line @typescript-eslint/no-explicit-any
+const root: RootEventos = typeof window !== "undefined" ? window : globalThis;
 
 // Sessão local (security/sessao_local.py): o /bootstrap redireciona para /#sessao=<hex> e o valor segue em X-Simpress-Sessao
 // junto do cookie. Fica no localStorage (por origem, porta incluída: outro servidor em 127.0.0.1 não o vê), mas só depois

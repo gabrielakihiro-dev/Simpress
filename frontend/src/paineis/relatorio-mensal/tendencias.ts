@@ -1,7 +1,26 @@
 // Sub-aba "Tendências" do Relatório mensal (F8): tempo médio das OS e "Sem acesso há 7 dias ou mais" nos últimos 30 ou 90 dias.
 // Só leitura de GET /api/relatorio-mensal/tendencias; não depende do mês escolhido. Render puro (createElement/textContent,
 // nada de innerHTML com dado). Sem importações e só sintaxe apagável: os testes carregam este .ts direto no Node.
-type Registro = Record<string, any>;
+export interface TempoMedioOs {
+  encerradas?: number | null;
+  media_dias?: number | null;
+  media_dias_anterior?: number | null;
+  encerradas_sem_data?: number | null;
+}
+export interface PontoAcesso {
+  total?: number | null;
+  data?: string | null;
+}
+export interface SemAcesso7Dias {
+  pontos?: PontoAcesso[] | null;
+  historico_desde?: string | null;
+}
+export interface DadosTendencias {
+  dias?: number | null;
+  inicio?: string | null;
+  tempo_medio_os?: TempoMedioOs | null;
+  sem_acesso_7_dias?: SemAcesso7Dias | null;
+}
 type Cartao = (card: HTMLElement, tom: string, atraso: number) => HTMLElement;
 
 export const PERIODOS = [30, 90];
@@ -30,8 +49,8 @@ export const unidadeDias = (valor: number) => { const a = Math.abs(Math.round(va
 function comSinal(texto: string, valor: number) {
   return valor < 0 ? `${MENOS}${texto}` : valor > 0 ? `+${texto}` : texto;
 }
-export const dataCurta = (iso: string) => { const m = /^\d{4}-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[2]}/${m[1]}` : ""; };
-export const dataLonga = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
+export const dataCurta = (iso?: string | null) => { const m = /^\d{4}-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[2]}/${m[1]}` : ""; };
+export const dataLonga = (iso?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
 
 function caixa(valor: string, rotulo: string, bom = false) {
   const no = criar("div", "nf8-tend__caixa");
@@ -47,7 +66,7 @@ function semDados(dias: number, motivo: string) {
   return no;
 }
 
-function cartaoTempo(dados: Registro, cartao: Cartao) {
+function cartaoTempo(dados: DadosTendencias, cartao: Cartao) {
   const dias = Number(dados.dias);
   const t = dados.tempo_medio_os || {};
   const no = criar("article", "ck-rel__cartao nf8-tend__cartao");
@@ -78,7 +97,7 @@ function cartaoTempo(dados: Registro, cartao: Cartao) {
 }
 
 // Linha simples: pontos igualmente espaçados (uma marca por atualização), 3 linhas de grade (máximo, meio, mínimo).
-function graficoAcesso(pontos: Registro[], rotulo: string) {
+function graficoAcesso(pontos: PontoAcesso[], rotulo: string) {
   const largura = 500, esq = 44, dir = 490, topo = 20, base = 100;
   const valores = pontos.map(p => Number(p.total));
   let max = Math.max(...valores), min = Math.min(...valores);
@@ -99,10 +118,10 @@ function graficoAcesso(pontos: Registro[], rotulo: string) {
   return raiz;
 }
 
-function cartaoAcesso(dados: Registro, cartao: Cartao) {
+function cartaoAcesso(dados: DadosTendencias, cartao: Cartao) {
   const dias = Number(dados.dias);
   const s = dados.sem_acesso_7_dias || {};
-  const pontos: Registro[] = Array.isArray(s.pontos) ? s.pontos : [];
+  const pontos: PontoAcesso[] = Array.isArray(s.pontos) ? s.pontos : [];
   const no = criar("article", "ck-rel__cartao nf8-tend__cartao");
   no.id = "rel-tend-acesso";
   no.append(criar("h4", "ck-rel__cartao-titulo", "Sem acesso há 7 dias ou mais"));
@@ -124,7 +143,7 @@ function cartaoAcesso(dados: Registro, cartao: Cartao) {
 }
 
 /** Cartões (ciano e fúcsia) para a resposta de /api/relatorio-mensal/tendencias. */
-export function montarCorpoTendencias(dados: Registro, cartao: Cartao) {
+export function montarCorpoTendencias(dados: DadosTendencias, cartao: Cartao) {
   const grade = criar("div", "nf8-tend__grade");
   grade.append(cartaoTempo(dados, cartao), cartaoAcesso(dados, cartao));
   return grade;

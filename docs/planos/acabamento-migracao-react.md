@@ -111,7 +111,8 @@ Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter na
 - AC: build idêntica depois do bloco — PROVEN BY comparação de hashes.
 
 **E1-B1b — `any` soltos** (medium, `refatorador`)
-- Arquivos: `api.ts:22`; `paineis/cobertura/{modelo,tipos}.ts`, `lembretes/tipos.ts`, `backups-regionais/painel.tsx`, `historico-transferencias/vinculo.ts`, `relatorio-mensal/{grafico-semanal,tendencias}.ts`, `sebrae-dashboard/{montar.tsx,tipos.ts}`.
+- Arquivos limpos (8): `api.ts:22`; `paineis/cobertura/modelo.ts`, `lembretes/tipos.ts`, `backups-regionais/painel.tsx`, `historico-transferencias/vinculo.ts`, `relatorio-mensal/{grafico-semanal,tendencias}.ts`, `sebrae-dashboard/montar.tsx`.
+- Adiados (2): `paineis/cobertura/tipos.ts` (`Registro`) e `paineis/sebrae-dashboard/tipos.ts` (`Registro`, `ElementoSebrae`, `Funcao`). Motivo: exportam tipos coringa compartilhados com consumidores fora do escopo do E1-B1b (`cobertura/{acoes,estado,listas,painel}` geram ~40 erros `tsc` e `sebrae-dashboard/estado.ts` gera 400 erros `tsc`, além de depender de `sebrae-dashboard-model.ts` no E1-B3); ficam para serem tipados junto com seus consumidores.
 - Proibidos: `ferramentas-cockpit/tipos.ts` e `paineis-dados/tipos.ts` (ficam para E1-B10 e E1-B8).
 
 **Medição dos globais** (preenchida no E1-B1, 02/12/2026): tipando `SimpressMotion` em `frontend/types/globais.d.ts` como `ReturnType<typeof import("../src/ui/ui-motion.ts").createMotion>` (não commitado), `tsc --noEmit -p tsconfig.json` deu **0 erros** e `tsc --noEmit -p tsconfig.ui.json` deu **0 erros** (ambos resolveram o tipo real `Readonly<{ duration: ...; reveal: ...; ... }>`; os parâmetros internos de `createMotion` em `ui-motion.ts` ainda usam `Qualquer`, que sai no E1-B5). Decisão: **poucos erros → os globais ficam para o E1-B11**.
@@ -313,7 +314,8 @@ Em cada bloco E4:
 | Bloco | Estado | PR |
 |---|---|---|
 | E1-B1 | feito (02/12/2026) | — |
-| E1-B1b e E1-B2 a E1-B11 | a fazer | — |
+| E1-B1b | feito parcial (02/12/2026): 8 arquivos limpos; `cobertura/tipos.ts` e `sebrae-dashboard/tipos.ts` adiados para os blocos dos consumidores | — |
+| E1-B2 a E1-B11 | a fazer | — |
 | E2-B1 a E2-B7 | a fazer (depende de D1) | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |

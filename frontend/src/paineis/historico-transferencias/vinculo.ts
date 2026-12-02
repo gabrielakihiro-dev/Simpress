@@ -8,9 +8,20 @@ import { ENDPOINT, type Payload } from "./historico-transferencias-puro";
 
 const PENDING_KEY = "simpress:cobertura:sem-vinculo";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Registro = Record<string, any>;
-export interface ItemPendente { movimentacao: Registro; payload: Payload; chave?: unknown; criadoEm?: number }
+export interface MovimentacaoVinculo {
+  id: string;
+  rev?: number;
+  chave?: unknown;
+}
+interface DetalheErro {
+  mensagem?: string;
+  codigo?: string;
+}
+interface CorpoResposta {
+  detail?: DetalheErro;
+  [chave: string]: unknown;
+}
+export interface ItemPendente { movimentacao: MovimentacaoVinculo; payload: Payload; chave?: unknown; criadoEm?: number }
 
 // LGPD: o payload tem nome, e-mail e celular do destinatário; a pendência expira em 7 dias (decisão de 26/11/2026).
 const PRAZO_MS = 7 * 24 * 60 * 60 * 1000;
@@ -26,10 +37,10 @@ function podarVencidos(data: Record<string, ItemPendente>): boolean {
   return mudou;
 }
 
-interface Resposta { ok: boolean; status: number; corpo: Registro | null; rede: boolean; erro?: unknown }
+interface Resposta { ok: boolean; status: number; corpo: CorpoResposta | null; rede: boolean; erro?: unknown }
 
 const notify = (message: string, type = "success") => {
-  const { showToast } = window as unknown as { showToast?: (texto: string, tipo?: string) => void };
+  const { showToast } = window as Window & { showToast?: (texto: string, tipo?: string) => void };
   if (typeof showToast === "function") showToast(message, type);
 };
 
@@ -60,7 +71,7 @@ const allPending = (): Record<string, ItemPendente> => {
   return { ...memoryPending, ...readPending() };
 };
 
-function errorMessage(body: Registro | null): string {
+function errorMessage(body: CorpoResposta | null): string {
   const detail = body?.detail;
   return typeof detail?.mensagem === "string" ? detail.mensagem : "A movimentação não aceitou esta planilha.";
 }
@@ -74,7 +85,7 @@ async function enviar(url: string, corpo: unknown): Promise<Resposta> {
       body: JSON.stringify(corpo),
       responseType: "response",
     });
-    let lido: Registro | null = null;
+    let lido: CorpoResposta | null = null;
     try {
       lido = JSON.parse(await resposta.text());
     } catch {
@@ -84,7 +95,7 @@ async function enviar(url: string, corpo: unknown): Promise<Resposta> {
   } catch (erro) {
     const { status, data } = erro as Partial<ApiFetchError>;
     if (typeof status !== "number") return { ok: false, status: 0, corpo: null, rede: true, erro };
-    return { ok: false, status, corpo: (data as Registro | null | undefined) ?? null, rede: false };
+    return { ok: false, status, corpo: (data as CorpoResposta | null | undefined) ?? null, rede: false };
   }
 }
 
