@@ -316,7 +316,8 @@ Em cada bloco E4:
 | E1-B1 | feito (02/12/2026) | — |
 | E1-B1b | feito parcial (02/12/2026): 8 arquivos limpos; `cobertura/tipos.ts` e `sebrae-dashboard/tipos.ts` adiados para os blocos dos consumidores | — |
 | E1-B2 | feito (02/12/2026) | — |
-| E1-B3 a E1-B11 | a fazer | — |
+| E1-B3 | feito (02/12/2026) | — |
+| E1-B4 a E1-B11 | a fazer | — |
 | E2-B1 a E2-B7 | a fazer (depende de D1) | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |

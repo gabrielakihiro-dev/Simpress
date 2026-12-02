@@ -74,11 +74,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/comum/sebrae-dashboard-model.ts": {
-      "anyKeyword": 1,
-      "qualquer": 126,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/assistant-chat/estado.ts": {
       "anyKeyword": 0,
       "qualquer": 0,
