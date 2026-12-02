@@ -1,5 +1,3 @@
-import type { Qualquer } from "./tipos";
-
 export const ENDPOINT = "/api/painel";
 
 // Na carga, a Home, o Resumo e a pesquisa pedem o painel ao mesmo tempo: pedidos que se cruzam dividem uma
@@ -28,13 +26,15 @@ export function contagemLembretesAgendados(dados: unknown): { atrasados: number;
   return resultado.atrasados + resultado.hoje === 0 ? null : resultado;
 }
 export const DENSITY_KEY = "simpress:table-density";
-const DIVERGENCE_FIELDS = Object.freeze(["divergencias_local", "divergencias_apelidos_manuais"]);
+const DIVERGENCE_FIELDS: readonly unknown[] = Object.freeze(["divergencias_local", "divergencias_apelidos_manuais"]);
 
 // ---------- sorting helpers (pure) ----------
 const DATE_BR = /^(\d{2})\/(\d{2})\/(\d{4})(?:\D+(\d{2}):(\d{2}))?/;
 const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
 
-export function sortKey(text: Qualquer): { kind: string; value: Qualquer } {
+type SortKey = { kind: "empty" | "text"; value: string } | { kind: "number"; value: number };
+
+export function sortKey(text: unknown): SortKey {
   const value = String(text ?? "").replace(/\s+/g, " ").trim();
   if (!value || value === "—" || value === "-") return { kind: "empty", value: "" };
   const date = DATE_BR.exec(value);
@@ -46,7 +46,7 @@ export function sortKey(text: Qualquer): { kind: string; value: Qualquer } {
   return { kind: "text", value };
 }
 
-export function compareValues(a: Qualquer, b: Qualquer): number {
+export function compareValues(a: unknown, b: unknown): number {
   const left = sortKey(a);
   const right = sortKey(b);
   if (left.kind === "empty" || right.kind === "empty") {
@@ -54,7 +54,7 @@ export function compareValues(a: Qualquer, b: Qualquer): number {
   }
   if (left.kind === "number" && right.kind === "number") return left.value - right.value;
   if (left.kind !== right.kind) return left.kind === "number" ? -1 : 1;
-  return left.value.localeCompare(right.value, "pt-BR", { numeric: true, sensitivity: "base" });
+  return (left.value as string).localeCompare(right.value as string, "pt-BR", { numeric: true, sensitivity: "base" });
 }
 
 // Cycle: none -> ascending -> descending -> none.
@@ -63,7 +63,7 @@ export function nextDirection(current: string | null): string {
 }
 
 // Returns the original indexes in display order; ties keep the original order (stable).
-export function sortedOrder(texts: Qualquer[], direction: string): number[] {
+export function sortedOrder(texts: unknown[], direction: string): number[] {
   const indexes = texts.map((_, index) => index);
   if (direction !== "ascending" && direction !== "descending") return indexes;
   const sign = direction === "ascending" ? 1 : -1;
@@ -78,25 +78,30 @@ export function sortedOrder(texts: Qualquer[], direction: string): number[] {
   });
 }
 
-export function toTsv(headers: Qualquer[], rows: Qualquer[][]): string {
-  const clean = (value: Qualquer) => String(value ?? "").replace(/[\t\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+export function toTsv(headers: unknown[], rows: unknown[][]): string {
+  const clean = (value: unknown) => String(value ?? "").replace(/[\t\r\n]+/g, " ").replace(/\s+/g, " ").trim();
   return [headers, ...rows].map(row => row.map(clean).join("\t")).join("\n");
 }
 
 // ---------- dashboard helpers (pure) ----------
-export function divergenceTotal(latest: Qualquer): number {
-  const items: Qualquer[] = Array.isArray(latest?.atencao) ? latest.atencao : [];
+interface DivergenceEntry {
+  campo?: unknown;
+  total?: unknown;
+}
+
+export function divergenceTotal(latest: { atencao?: unknown } | null | undefined): number {
+  const items: DivergenceEntry[] = Array.isArray(latest?.atencao) ? (latest.atencao as DivergenceEntry[]) : [];
   return items
     .filter(item => DIVERGENCE_FIELDS.includes(item?.campo))
     .reduce((sum, item) => sum + (Number(item.total) || 0), 0);
 }
 
-export function barPercentages(entries: Qualquer[]): number[] {
+export function barPercentages(entries: ReadonlyArray<{ total?: unknown }>): number[] {
   const max = Math.max(0, ...entries.map(entry => Number(entry.total) || 0));
   return entries.map(entry => (max ? Math.max(4, Math.round(((Number(entry.total) || 0) / max) * 100)) : 0));
 }
 
-export function formatNumber(value: Qualquer): string {
+export function formatNumber(value: unknown): string {
   return Number(value || 0).toLocaleString("pt-BR");
 }
 
@@ -105,10 +110,10 @@ export function pluralize(count: number, singular: string, plural: string): stri
 }
 
 // ---------- chaves de série e de OS (mesma normalização do servidor e do modelo Chamado × OS) ----------
-export function serialKey(value: Qualquer): string {
+export function serialKey(value: unknown): string {
   return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-export function orderKey(value: Qualquer): string {
+export function orderKey(value: unknown): string {
   return String(value || "").replace(/\s+/g, "").toUpperCase();
 }
