@@ -5,7 +5,7 @@
  * as ações publicadas em window (frontend/src/aplicacao/app.ts) e guarda as duas que mexem só no DOM e precisam ser síncronas:
  * abrirGestaoChamadosCockpit e abrirChamadoSebraeNoF5.
  */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createCockpitChamados(context: ContextoApp): Acoes {
   const { app } = context;
@@ -13,15 +13,15 @@ export function createCockpitChamados(context: ContextoApp): Acoes {
     "sincronizarGestaoChamadosCockpit", "selecionarVersaoChamadosCockpit", "excluirImportacoesAntigasChamadosCockpit",
     "exportarChamadosCockpit", "atualizarChamadosAbertosHome",
   ]);
-  const registrarErro = (nome: string) => (erro: Qualquer) => { console.error(`${nome}: ${erro?.message}`); };
+  const registrarErro = (nome: string) => (erro: unknown) => { console.error(`${nome}: ${(erro as { message?: string })?.message}`); };
 
   // Quem chama (tabela de OS, busca de equipamento, data-on-click) não espera nem trata erro: como no módulo antigo, nunca rejeita.
-  function sincronizarGestaoChamadosCockpit(relatorio: Qualquer) {
+  function sincronizarGestaoChamadosCockpit(relatorio: unknown) {
     return ponte.sincronizarGestaoChamadosCockpit(relatorio).catch(registrarErro("sincronizarGestaoChamadosCockpit"));
   }
 
   // Sem argumento o painel lê o valor do seletor; só texto vale como valor.
-  function selecionarVersaoChamadosCockpit(valor: Qualquer) {
+  function selecionarVersaoChamadosCockpit(valor: unknown) {
     return ponte.selecionarVersaoChamadosCockpit(typeof valor === "string" ? valor : undefined).catch(registrarErro("selecionarVersaoChamadosCockpit"));
   }
 
@@ -33,7 +33,7 @@ export function createCockpitChamados(context: ContextoApp): Acoes {
     return ponte.exportarChamadosCockpit().catch(registrarErro("exportarChamadosCockpit"));
   }
 
-  function atualizarChamadosAbertosHome(serial: Qualquer) {
+  function atualizarChamadosAbertosHome(serial: unknown) {
     return ponte.atualizarChamadosAbertosHome(serial).catch(registrarErro("atualizarChamadosAbertosHome"));
   }
 
@@ -47,20 +47,20 @@ export function createCockpitChamados(context: ContextoApp): Acoes {
   }
 
   // Abre a aba Chamados (F5) na sub-aba do chamado (tira o filtro que o esconde, amplia "Carregar mais"), expande a linha e a destaca.
-  async function abrirChamadoSebraeNoF5(chave: Qualquer) {
+  async function abrirChamadoSebraeNoF5(chave: unknown) {
     await app.abrirPainelCockpit?.("sebrae-chamados");
-    const alvo: Qualquer = app.mostrarChamadoSebrae?.(chave) || ([...document.querySelectorAll('[data-cockpit-tool-panel="sebrae-chamados"] article[data-numero]')] as Qualquer[])
-      .find(artigo => artigo.dataset.numero === String(chave));
+    const alvo = (app.mostrarChamadoSebrae?.(chave) || [...document.querySelectorAll<HTMLElement>('[data-cockpit-tool-panel="sebrae-chamados"] article[data-numero]')]
+      .find(artigo => artigo.dataset.numero === String(chave))) as HTMLElement | undefined;
     // mostrarChamadoSebrae já abre a linha; espera a animação de todo details em volta, aberto agora ou antes.
-    const abertos: Qualquer[] = [];
-    for (let pai: Qualquer = alvo?.parentElement?.closest("details"); pai; pai = pai.parentElement?.closest("details")) {
+    const abertos: HTMLDetailsElement[] = [];
+    for (let pai = alvo?.parentElement?.closest("details") as HTMLDetailsElement | null | undefined; pai; pai = pai.parentElement?.closest("details") as HTMLDetailsElement | null) {
       pai.open = true;
       abertos.push(pai);
     }
     if (abertos.length) {
       // Abrir um details anima a altura do conteúdo (CSS): rolar antes do fim erra o alvo e exigia um segundo clique.
-      void alvo.offsetHeight;
-      const fim = Promise.all(abertos.flatMap(pai => pai.getAnimations?.({ subtree: true }) || []).map((animacao: Qualquer) => animacao.finished.catch(() => {})));
+      void alvo!.offsetHeight;
+      const fim = Promise.all(abertos.flatMap(pai => pai.getAnimations?.({ subtree: true }) || []).map((animacao: Animation) => animacao.finished.catch(() => {})));
       await Promise.race([fim, new Promise(resolve => setTimeout(resolve, 800))]);
     }
     // Lista longa: o salto é instantâneo (rolagem suave de milhares de px era interrompida pelo relayout e parava fora do cartão).

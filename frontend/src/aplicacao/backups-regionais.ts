@@ -6,17 +6,17 @@
  * e a ponte o repete (repetirPainel) quando o bundle carrega. Ninguém de fora chama este módulo; ele continua em
  * FEATURE_ORDER (frontend/src/aplicacao/app.ts).
  */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createBackupsRegionais(context: ContextoApp): Acoes {
   const INTERVALO_ATUALIZACAO_MS = 5 * 60 * 1000;
 
   if (typeof document !== "undefined") {
-    const ultimo: Qualquer = {};
-    document.addEventListener("simpress:painel-atualizado", (evento: Qualquer) => { ultimo.painel = evento.detail; });
+    const ultimo: { painel?: unknown; indisponivel?: boolean } = {};
+    document.addEventListener("simpress:painel-atualizado", (evento: Event) => { ultimo.painel = (evento as CustomEvent).detail; });
     document.addEventListener("simpress:painel-indisponivel", () => { ultimo.indisponivel = true; });
     context.ponteReact("backups-regionais", ["repetirPainel"]).repetirPainel(ultimo)
-      .catch((erro: Qualquer) => { console.error(`repetirPainel: ${erro?.message}`); });
+      .catch((erro: unknown) => { console.error(`repetirPainel: ${(erro as { message?: string })?.message}`); });
   }
 
   // Cartão do sino e sub-aba ficam em dia sem ação do usuário: pede o painel a cada 5 min, só com a aba visível

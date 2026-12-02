@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Arranque: monta o contexto compartilhado, cria os módulos de feature de frontend/src/aplicacao/registro.ts,
  * publica as ações no escopo da página e inicia a página quando o DOM estiver pronto.
@@ -13,8 +12,7 @@
  */
 import { fabricas } from "./registro.ts";
 import { createTicketRules } from "./ticket-rules.ts";
-
-type Qualquer = any;
+import type { Acao, Acoes, ContextoApp } from "./tipos.ts";
 
 const FEATURE_ORDER = Object.freeze([
   "shell",
@@ -51,7 +49,23 @@ const FEATURE_ORDER = Object.freeze([
   "saudeLocal",
 ]);
 
-export function iniciar(app: Qualquer = globalThis): void {
+declare global {
+  var associarRotulosAcessiveis: Acao;
+  var inicializarExportacaoAutomaticaHistorico: Acao;
+  var carregarProntidao: Acao;
+  var carregarEstatisticas: Acao;
+  var carregarUnidades: Acao;
+  var carregarContagemHistoricoComparacoes: Acao;
+  var inicializarArquivosAtualizacaoPlanilhas: Acao;
+  var carregarEstadoEntra: Acao;
+  var inicializarAlertaBaseDesatualizada: Acao;
+  var inicializarAlertasOsDivergencias: Acao;
+  var inicializarProntidao: Acao;
+  var inicializarAutomacao: Acao;
+  var carregarNovosSebrae: Acao;
+}
+
+export function iniciar(app: typeof globalThis | Record<string, Acao> = globalThis): void {
   // State shared by more than one feature. Each feature keeps the rest of its state private.
   const appState = {
     // Equipment selected on Home; the transfer form and the equipment dialogs read it.
@@ -64,7 +78,7 @@ export function iniciar(app: Qualquer = globalThis): void {
   };
 
   const domUtils = window.SimpressDomUtils(document);
-  const context: Qualquer = {
+  const context: Record<string, unknown> = {
     app,
     appState,
     dom: domUtils,
@@ -94,13 +108,13 @@ export function iniciar(app: Qualquer = globalThis): void {
   const scriptReact = document.querySelector('script[src*="/static/dist/react-entry.js"]');
   let bundleFalhou = false;
   scriptReact?.addEventListener("error", () => { bundleFalhou = true; }, { once: true });
-  const reactPanels = new Map<string, Promise<Qualquer>>();
+  const reactPanels = new Map<string, Promise<Acoes>>();
   // Painel sob demanda (frontend/src/paineis.ts): o primeiro pedido baixa e monta; main.tsx guarda a montagem e, se o
   // download falhar, a próxima chamada tenta de novo (por isso não fica em reactPanels).
-  const loadOnDemand = (load: () => Promise<Qualquer>, panel: string) => load().catch(() => {
+  const loadOnDemand = (load: () => Promise<Acoes>, panel: string) => load().catch(() => {
     throw new Error(`O painel React "${panel}" não carregou.`);
   });
-  function waitForReactPanel(panel: string): Promise<Qualquer> {
+  function waitForReactPanel(panel: string): Promise<Acoes> {
     const load = window.SimpressReactSobDemanda?.[panel];
     if (load) return loadOnDemand(load, panel);
     if (!reactPanels.has(panel)) {
@@ -120,16 +134,16 @@ export function iniciar(app: Qualquer = globalThis): void {
         scriptReact?.addEventListener("error", settle, { once: true });
       }));
     }
-    return reactPanels.get(panel) as Promise<Qualquer>;
+    return reactPanels.get(panel) as Promise<Acoes>;
   }
   context.ponteReact = (panel: string, names: string[]) => Object.fromEntries(names.map(name => [
     name,
-    (...args: Qualquer[]) => waitForReactPanel(panel).then(actions => actions[name](...args)),
+    (...args: unknown[]) => waitForReactPanel(panel).then(actions => actions[name](...args)),
   ]));
   // Ações chamadas no mesmo turno pelo código legado não podem esperar pelo boot do React.
   context.ponteReactSincrona = (panel: string, names: string[]) => Object.fromEntries(names.map(name => [
     name,
-    (...args: Qualquer[]) => {
+    (...args: unknown[]) => {
       const action = window.SimpressReact?.[panel]?.[name];
       if (typeof action !== "function") {
         console.error(new Error(`O painel React "${panel}" não carregou.`));
@@ -140,33 +154,33 @@ export function iniciar(app: Qualquer = globalThis): void {
   ]));
 
   const publishedBy = new Map<string, string>();
-  function publish(actions: Record<string, Qualquer>, source: string): void {
+  function publish(actions: Acoes, source: string): void {
     Object.entries(actions).forEach(([name, action]) => {
       if (publishedBy.has(name)) throw new Error(`A ação "${name}" foi publicada por ${publishedBy.get(name)} e por ${source}.`);
       publishedBy.set(name, source);
-      app[name] = action;
+      (app as Record<string, unknown>)[name] = action;
     });
   }
 
   const { escapeHtml, createTextElement, createIcon, highlightMatch, pluralize } = domUtils;
   publish({ escapeHtml, createTextElement, createIcon, highlightMatch, pluralize }, "dom");
-  publish({ createApiError: context.apiErrors.create }, "apiErrors");
-  publish({ apiFetch: context.apiFetch }, "apiFetch");
-  publish(context.historyFormat, "historyFormat");
-  publish(context.ticketRules, "ticketRules");
+  publish({ createApiError: (context.apiErrors as { create: Acao }).create }, "apiErrors");
+  publish({ apiFetch: context.apiFetch as Acao }, "apiFetch");
+  publish(context.historyFormat as Acoes, "historyFormat");
+  publish(context.ticketRules as Acoes, "ticketRules");
   FEATURE_ORDER.forEach(name => {
     const createFeature = fabricas[name];
     if (typeof createFeature !== "function") throw new Error(`O módulo "${name}" não foi carregado.`);
-    const actions = createFeature(context);
+    const actions = createFeature(context as ContextoApp);
     publish(actions, name);
     // Closed list for data-on-*: only feature actions, never the shared helpers published above.
     window.SimpressActionDispatcher?.allow(Object.keys(actions));
     if (name === "shell") {
-      context.motion?.installFeedback();
+      (context.motion as { installFeedback: () => void } | undefined)?.installFeedback();
       window.HistoryAnnotationAutosave.installPendingNavigationGuard(window);
     }
   });
-  app.SimpressApp = Object.freeze({ state: appState });
+  (app as Record<string, unknown>).SimpressApp = Object.freeze({ state: appState });
 
   function inicializarAplicacao(): void {
     lucide.createIcons();

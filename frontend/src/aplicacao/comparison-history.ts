@@ -4,7 +4,7 @@
  * Este módulo é a ponte que mantém as ações publicadas em window (frontend/src/aplicacao/app.ts), e guarda o download do Excel, que segue fora do React.
  */
 import { registrar, registrarRejeicoes } from "./pontes.ts";
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createComparisonHistory(context: ContextoApp): Acoes {
   const { app } = context;
@@ -17,15 +17,15 @@ export function createComparisonHistory(context: ContextoApp): Acoes {
   // Quem chama (data-on-*, app.ts, inventory-upload) não trata erro: como no módulo antigo, nunca rejeita.
   const registrada = registrarRejeicoes(ponte);
 
-  async function baixarHistoricoComparacoesExcel(data: Qualquer) {
+  async function baixarHistoricoComparacoesExcel(data: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ""))) {
       throw new Error("A data do histórico da atualização não está disponível.");
     }
 
-    const res = await app.apiFetch(`/api/historico-comparacoes/exportar/excel?data=${encodeURIComponent(data)}`, {
+    const res = (await app.apiFetch(`/api/historico-comparacoes/exportar/excel?data=${encodeURIComponent(data)}`, {
       responseType: "response",
       errorMessage: "Não foi possível exportar o histórico selecionado.",
-    });
+    })) as Response;
 
     const disposition = res.headers.get("Content-Disposition") || "";
     const match = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
@@ -45,7 +45,7 @@ export function createComparisonHistory(context: ContextoApp): Acoes {
   }
 
   // Home dashboard shortcut: opens the saved result and scrolls to the section named by `secao`.
-  function abrirResultadoHistoricoComparacao(eventoId: Qualquer, secao: Qualquer, botao: Qualquer) {
+  function abrirResultadoHistoricoComparacao(eventoId: unknown, secao: unknown, botao: unknown) {
     return registrar("abrirResultadoHistoricoComparacao", ponte.consultarHistoricoComparacao(eventoId, botao, { section: secao }));
   }
 

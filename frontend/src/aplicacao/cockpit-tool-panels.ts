@@ -1,5 +1,5 @@
 /** Dedicated Cockpit workspaces for the tools in the nine-dot menu: the panels live in frontend/src/paineis/ferramentas-cockpit/; this module only forwards the calls. */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createCockpitToolPanels(context: ContextoApp): Acoes {
   // Chamados, buttons and shortcuts call these in the same turn, so the bridge is synchronous (the panel is mounted before the first user action).
@@ -31,15 +31,15 @@ export function createCockpitToolPanels(context: ContextoApp): Acoes {
     "sebrae-chamados": ["Chamados", "Preencha os chamados novos e antigos, exporte as linhas e atualize o Dashboard.", "F5"],
   };
   const semPainel = () => {
-    const raiz: Qualquer = typeof window !== "undefined" ? window : globalThis;
+    const raiz = (typeof window !== "undefined" ? window : globalThis) as { SimpressReact?: Record<string, unknown> };
     return !raiz.SimpressReact?.["ferramentas-cockpit"];
   };
   const porId = (id: string) => document.getElementById(id) as HTMLElement;
   // Shell state of the path without the bundle (the panel keeps its own in estado.ts).
   let ativa = "";
-  let focoDeRetorno: Qualquer = null;
+  let focoDeRetorno: HTMLElement | null = null;
   let hrefDoSkipLink: string | null = null;
-  let abaSuspensa: Qualquer = null;
+  let abaSuspensa: HTMLElement | null = null;
   let escutandoEsc = false;
 
   function marcarAba(aba: HTMLElement, selecionada: boolean) {
@@ -80,7 +80,7 @@ export function createCockpitToolPanels(context: ContextoApp): Acoes {
       });
       escutandoEsc = true;
     }
-    if (!ativa) focoDeRetorno = document.activeElement?.closest?.(".ck-aba--painel, [data-cockpit-tool]") || porId("cockpit-tools-trigger") || document.activeElement;
+    if (!ativa) focoDeRetorno = (document.activeElement?.closest?.(".ck-aba--painel, [data-cockpit-tool]") || porId("cockpit-tools-trigger") || document.activeElement) as HTMLElement | null;
     ativa = tool;
     menu.dataset.activeTool = tool;
     menu.open = false;
@@ -140,13 +140,13 @@ export function createCockpitToolPanels(context: ContextoApp): Acoes {
   return {
     ...ponte,
     // abrirPainelCockpit always returns a Promise in the panel; undefined means the panel did not mount.
-    abrirPainelCockpit: (...argumentos: Qualquer[]) => ponte.abrirPainelCockpit(...argumentos) ?? abrirSemPainel(argumentos[0]),
+    abrirPainelCockpit: (...argumentos: unknown[]) => ponte.abrirPainelCockpit(...argumentos) ?? abrirSemPainel(argumentos[0] as string),
     // fecharPainelCockpit may return undefined with the panel mounted, so the missing panel is read from SimpressReact.
-    fecharPainelCockpit: (...argumentos: Qualquer[]) => {
+    fecharPainelCockpit: (...argumentos: unknown[]) => {
       const retorno = ponte.fecharPainelCockpit(...argumentos);
       if (semPainel()) fecharSemPainel(argumentos[0] !== false);
       return retorno;
     },
-    filterTicketRecords: (...argumentos: Qualquer[]) => ponte.filterTicketRecords(...argumentos) ?? [],
+    filterTicketRecords: (...argumentos: unknown[]) => ponte.filterTicketRecords(...argumentos) ?? [],
   };
 }

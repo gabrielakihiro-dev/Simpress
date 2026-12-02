@@ -1,5 +1,27 @@
 /** Page-wide services: toasts, accessible modals and the sidebar page they belong to, the confirmation dialog, and clipboard access. */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
+
+type BlocoConfirmacao = {
+  id: string;
+  titulo: string;
+  texto: string;
+  linhas: string[][];
+  caixa: string;
+  ajudaDesmarcada: string;
+  ajudaMarcada: string;
+  bloqueio?: string;
+};
+
+type RespostaConfirmacao = boolean | null | { confirmado: boolean | null; marcados: string[] };
+
+type OpcoesConfirmarAcao = {
+  titulo: string;
+  mensagem: string;
+  confirmar?: string;
+  cancelar?: string;
+  destrutiva?: boolean;
+  blocos?: BlocoConfirmacao[];
+};
 
 export function createShell(context: ContextoApp): Acoes {
   const { app, motion } = context;
@@ -36,7 +58,12 @@ export function createShell(context: ContextoApp): Acoes {
     attributeFilter: ["class", "data-accessible-modal", "data-motion-closing"],
   }));
 
-  function abrirModalAcessivel(modalId: string, initialFocusSelector: Qualquer, closeFunction: Qualquer, sidebarPageButtonId: string | null = null) {
+  function abrirModalAcessivel(
+    modalId: string,
+    initialFocusSelector?: string,
+    closeFunction?: string,
+    sidebarPageButtonId: string | null = null,
+  ) {
     if (sidebarPageButtonId) paginaSidebarPorModal.set(modalId, sidebarPageButtonId);
     else paginaSidebarPorModal.delete(modalId);
     accessibleDialogs.open(modalId, initialFocusSelector, closeFunction);
@@ -57,9 +84,9 @@ export function createShell(context: ContextoApp): Acoes {
     notifications.show(message, type);
   }
 
-  function fecharMenuSecundarioAoClicarFora(event: Qualquer) {
+  function fecharMenuSecundarioAoClicarFora(event: MouseEvent) {
     const menu = document.querySelector(".header-secondary-actions") as HTMLDetailsElement | null;
-    if (menu?.open && !menu.contains(event.target)) {
+    if (menu?.open && !menu.contains(event.target as Node | null)) {
       menu.open = false;
     }
   }
@@ -67,11 +94,15 @@ export function createShell(context: ContextoApp): Acoes {
   document.addEventListener("click", fecharMenuSecundarioAoClicarFora);
 
   // Accessible replacement for window.confirm; falls back to it when the dialog markup is absent.
-  let confirmacaoAcaoPendente: { promise: Promise<Qualquer>; resolver: (resposta: Qualquer) => void; comBlocos: boolean } | null = null;
+  let confirmacaoAcaoPendente: {
+    promise: Promise<RespostaConfirmacao>;
+    resolver: (resposta: RespostaConfirmacao) => void;
+    comBlocos: boolean;
+  } | null = null;
 
   /** Bloco opcional do diálogo: aviso laranja com linhas rótulo/valor e uma caixa que abre SEMPRE desmarcada (o DOM é refeito a cada abertura).
    * Com `blocos`, a resposta vira `{ confirmado, marcados }` (ids das caixas marcadas, vazio em Esc, fechar e Cancelar); sem eles segue boolean/null. */
-  function montarBlocosConfirmacao(blocos: Qualquer[]) {
+  function montarBlocosConfirmacao(blocos: BlocoConfirmacao[]) {
     const raiz = document.getElementById("blocos-confirmar-acao");
     if (!raiz) return;
     raiz.replaceChildren(...blocos.map((bloco, indice) => {
@@ -82,7 +113,7 @@ export function createShell(context: ContextoApp): Acoes {
       const titulo = criar("h4", "ck-confirmar__bloco-titulo", bloco.titulo);
       titulo.id = `${idBase}-titulo`;
       const lista = criar("dl", "ck-confirmar__linhas");
-      (bloco.linhas as string[][]).forEach(([rotulo, valor]) => { lista.append(criar("dt", "", rotulo), criar("dd", "", valor || "(vazio)")); });
+      bloco.linhas.forEach(([rotulo, valor]) => { lista.append(criar("dt", "", rotulo), criar("dd", "", valor || "(vazio)")); });
       const rotulo = criar("label", "ck-confirmar__caixa");
       const caixa = document.createElement("input");
       caixa.type = "checkbox";
@@ -113,14 +144,14 @@ export function createShell(context: ContextoApp): Acoes {
     raiz.hidden = true;
   }
 
-  function confirmarAcao({ titulo, mensagem, confirmar = "Confirmar", cancelar = "Cancelar", destrutiva = true, blocos }: Qualquer) {
+  function confirmarAcao({ titulo, mensagem, confirmar = "Confirmar", cancelar = "Cancelar", destrutiva = true, blocos }: OpcoesConfirmarAcao) {
     const modal = document.getElementById("modal-confirmar-acao");
     const botaoConfirmar = modal?.querySelector?.("#btn-confirmar-acao-ok") as HTMLElement | null | undefined;
     // sem o markup do diálogo vale o window.confirm; para as caixas, "não confirmado"
     if (!botaoConfirmar) { const resposta = window.confirm(mensagem); return Promise.resolve(blocos ? { confirmado: resposta, marcados: [] } : resposta); }
     if (confirmacaoAcaoPendente) return confirmacaoAcaoPendente.comBlocos === Boolean(blocos) ? confirmacaoAcaoPendente.promise : Promise.resolve(blocos ? { confirmado: null, marcados: [] } : null);
-    let resolver: (resposta: Qualquer) => void = () => {};
-    const promise = new Promise<Qualquer>(resolve => { resolver = resolve; });
+    let resolver: (resposta: RespostaConfirmacao) => void = () => {};
+    const promise = new Promise<RespostaConfirmacao>(resolve => { resolver = resolve; });
     confirmacaoAcaoPendente = { promise, resolver, comBlocos: Boolean(blocos) };
     document.getElementById("titulo-confirmar-acao")!.textContent = titulo;
     document.getElementById("mensagem-confirmar-acao")!.textContent = mensagem;
@@ -136,7 +167,7 @@ export function createShell(context: ContextoApp): Acoes {
     return promise;
   }
 
-  function responderConfirmacaoAcao(resposta: Qualquer) {
+  function responderConfirmacaoAcao(resposta: boolean | null) {
     const pendente = confirmacaoAcaoPendente;
     confirmacaoAcaoPendente = null;
     const marcados = resposta === true ? lerBlocosMarcados() : []; // só o "Confirmar" leva as caixas; Esc e Cancelar nunca vazam marcação
