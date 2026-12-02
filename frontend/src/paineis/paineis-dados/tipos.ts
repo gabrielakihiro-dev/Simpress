@@ -1,11 +1,23 @@
-// Tipos do painel de dados (tabela de OS, densidade, central de notificações). Os dados do servidor e os elementos do DOM
-// chegam sem formato fixo e o código antigo os lia por nome: ficam como Registro/Qualquer, como em ferramentas-cockpit/tipos.ts.
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export type Registro = Record<string, any>;
-/** Valor que o código antigo lia sem checar o tipo (parâmetros de callbacks e dados do servidor sem formato fixo). */
-export type Qualquer = any;
-/* eslint-enable @typescript-eslint/no-explicit-any */
+// Tipos do painel de dados (densidade, ordenação, tabela de OS, selo de divergências e central de notificações).
 
 /** O `window` do navegador ou o objeto falso dos testes: só os membros que o painel lê. */
-export type Janela = Registro & { document: Document };
+export interface Janela {
+  document: Document;
+  localStorage: Pick<Storage, "getItem" | "setItem">;
+  navigator: { clipboard: { writeText: (data: string) => Promise<void> } };
+  getComputedStyle: (elt: Element) => { display: string };
+  Event: typeof Event;
+  CustomEvent: typeof CustomEvent;
+  MutationObserver: typeof MutationObserver;
+  console?: Pick<Console, "warn">;
+  matchMedia?: (query: string) => { matches: boolean; addEventListener?: (type: string, listener: () => void) => void } | null;
+  showToast?: (mensagem: string, tipo: string) => void;
+  copiarTextoParaAreaTransferencia?: (texto: string) => Promise<void> | void;
+  confirmarAcao?: (opcoes: {
+    titulo: string;
+    mensagem: string;
+    confirmar: string;
+    cancelar: string;
+    destrutiva: boolean;
+  }) => Promise<boolean>;
+}
