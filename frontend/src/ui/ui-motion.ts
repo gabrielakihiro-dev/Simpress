@@ -1,4 +1,4 @@
-interface MotionEnv {
+export interface MotionEnv {
   matchMedia?: (query: string) => MediaQueryList;
   setTimeout: typeof window.setTimeout;
   clearTimeout: typeof window.clearTimeout;

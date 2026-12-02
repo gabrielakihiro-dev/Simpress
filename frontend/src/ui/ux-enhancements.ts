@@ -18,7 +18,7 @@ type CopyEntry = {
   check: Element | null;
   timer: number;
 };
-type UxWindow = Window & typeof globalThis & {
+export type UxWindow = Window & typeof globalThis & {
   ativarAbaTransferencia?: (tab: string) => void;
   adicionarObsChamado?: (text: string) => void;
   SimpressApp?: { state: { currentEquipamento?: unknown } };
@@ -164,7 +164,7 @@ export function shortPendingLabel(count: number): string {
   return count === 1 ? "pendente" : "pendentes";
 }
 
-export function isCopyTrigger(element?: Element | null): boolean {
+export function isCopyTrigger(element?: Element | null): element is HTMLButtonElement {
   if (!element || typeof element.getAttribute !== "function") return false;
   if (String(element.tagName || "").toUpperCase() !== "BUTTON") return false;
   const action = element.getAttribute("data-on-click") || "";
@@ -408,7 +408,7 @@ export function install(win: UxWindow): void {
   doc.addEventListener("click", (event: MouseEvent) => {
     const target = event.target as Element | null;
     const copyTrigger = target?.closest?.(COPY_SELECTOR) as HTMLButtonElement | null;
-    if (isCopyTrigger(copyTrigger) && !copyTrigger!.disabled) pendingCopy = { trigger: copyTrigger!, at: Date.now() };
+    if (isCopyTrigger(copyTrigger) && !copyTrigger.disabled) pendingCopy = { trigger: copyTrigger, at: Date.now() };
     if (target?.closest?.("#btn-gerar-planilha")) setTouched(true);
     win.setTimeout(scheduleRefresh, 0);
   }, true);

@@ -20,10 +20,10 @@ interface EquipamentoAtualizado {
   usuarios_logados_candidatos?: unknown;
 }
 
-interface LoggedUserMarkersContext {
+export interface LoggedUserMarkersContext {
   app: {
-    apiFetch: <T = Record<string, unknown>>(url: string, options?: RequestInit & { errorMessage?: string }) => Promise<T>;
-    showToast: (message: string, type?: string) => void;
+    apiFetch: <T = Record<string, unknown>>(url: string, options: RequestInit & { errorMessage?: string }) => Promise<T>;
+    showToast: (message: string, type: string) => void;
     definirEquipamentoAtual: (equipamento: EquipamentoAtualizado) => void;
     atualizarUsuarioLogadoCard?: (equipamento: EquipamentoAtualizado) => void;
   };
