@@ -324,7 +324,7 @@ Em cada bloco E4:
 | E1-B8 | feito (02/12/2026) | — |
 | E1-B9 | feito (02/12/2026) | — |
 | E1-B10 | feito (02/12/2026) | — |
-| E1-B11 | a fazer | — |
+| E1-B11 | feito (02/12/2026) | — |
 | E2-B1 a E2-B7 | a fazer (depende de D1) | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
