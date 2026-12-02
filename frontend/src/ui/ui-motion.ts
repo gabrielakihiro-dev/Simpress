@@ -1,13 +1,17 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
+interface MotionEnv {
+  matchMedia?: (query: string) => MediaQueryList;
+  setTimeout: typeof window.setTimeout;
+  clearTimeout: typeof window.clearTimeout;
+  document: Document;
+}
 
-export function createMotion(env: Qualquer) {
+export function createMotion(env: MotionEnv) {
   const duration = Object.freeze({ fast: 160, normal: 220, exit: 180 });
   const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
   const preference = env.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const running = new Map<Qualquer, { animation: Qualquer; finish: () => void }>();
+  const running = new Map<Element, { animation: Animation; finish: () => void }>();
   const loaders = new WeakMap<object, () => void>();
-  const frames: Record<string, Qualquer[]> = {
+  const frames: Record<string, Keyframe[]> = {
     content: [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
     page: [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
     modal: [{ transform: "translateY(10px) scale(0.985)" }, { transform: "translateY(0) scale(1)" }],
@@ -15,15 +19,15 @@ export function createMotion(env: Qualquer) {
     fade: [{ opacity: 0 }, { opacity: 1 }],
   };
 
-  function cancel(element: Qualquer): void {
-    const entry = running.get(element);
+  function cancel(element: Element | null | undefined): void {
+    const entry = running.get(element as Element);
     if (!entry) return;
-    running.delete(element);
+    running.delete(element as Element);
     entry.animation.cancel();
   }
 
   // No geometry reads, forced reflow, per-frame JS, or permanent compositor hints.
-  function animate(element: Qualquer, keyframes: Qualquer[], time: number = duration.normal, complete: () => void = () => {}, delay: number = 0): void {
+  function animate(element: Element | null | undefined, keyframes: Keyframe[], time: number = duration.normal, complete: () => void = () => {}, delay: number = 0): void {
     if (!element) { complete(); return; }
     cancel(element);
     if (preference?.matches || typeof element.animate !== "function") { complete(); return; }
@@ -31,14 +35,14 @@ export function createMotion(env: Qualquer) {
     const entry = { animation, finish };
     running.set(element, entry);
     function finish() {
-      if (running.get(element) !== entry) return;
-      running.delete(element);
+      if (running.get(element!) !== entry) return;
+      running.delete(element!);
       animation.cancel();
       complete();
     }
     animation.finished.then(finish, () => {
-      if (running.get(element) === entry) {
-        running.delete(element);
+      if (running.get(element!) === entry) {
+        running.delete(element!);
         complete();
       }
     });
@@ -49,18 +53,18 @@ export function createMotion(env: Qualquer) {
     if (preference.matches) [...running.values()].forEach(entry => entry.finish());
   });
 
-  function reveal(element: Qualquer, preset: string = "content"): void {
+  function reveal(element: Element | null | undefined, preset: string = "content"): void {
     animate(element, frames[preset] || frames.content);
   }
 
   // Short cascade for a freshly rendered group; items past the cap appear with the last one.
-  function stagger(elements: Qualquer, preset: string = "content", { step = 30, max = 6 }: { step?: number; max?: number } = {}): void {
+  function stagger(elements: Iterable<Element> | ArrayLike<Element> | null | undefined, preset: string = "content", { step = 30, max = 6 }: { step?: number; max?: number } = {}): void {
     Array.from(elements || []).forEach((element, index) => {
       animate(element, frames[preset] || frames.content, duration.normal, undefined, Math.min(index, max - 1) * step);
     });
   }
 
-  function openOverlay(overlay: Qualquer): void {
+  function openOverlay(overlay: HTMLElement): void {
     cancel(overlay);
     cancel(overlay.firstElementChild);
     delete overlay.dataset.motionClosing;
@@ -71,7 +75,7 @@ export function createMotion(env: Qualquer) {
     reveal(overlay.firstElementChild, overlay.dataset.motion === "drawer" ? "drawer" : "modal");
   }
 
-  function closeOverlay(overlay: Qualquer, complete: () => void): void {
+  function closeOverlay(overlay: HTMLElement, complete: () => void): void {
     if (overlay.dataset.motionClosing === "true") return;
     overlay.dataset.motionClosing = "true";
     overlay.inert = true;
@@ -86,18 +90,18 @@ export function createMotion(env: Qualquer) {
     });
   }
 
-  function dismiss(element: Qualquer, complete: () => void): void {
+  function dismiss(element: Element | null | undefined, complete: () => void): void {
     animate(element, [...frames.content].reverse(), duration.exit, complete);
   }
 
   // One cancellable loader per container. Fast responses never flash a skeleton.
   // Removing only our own node preserves results and appended pagination rows.
-  function startLoading(container: Qualquer, label: string = "Carregando dados…", { rows = 3, delay = 150 }: { rows?: number; delay?: number } = {}): () => void {
+  function startLoading(container: Element | null | undefined, label: string = "Carregando dados…", { rows = 3, delay = 150 }: { rows?: number; delay?: number } = {}): () => void {
     if (!container) return () => {};
     loaders.get(container)?.();
     const previousBusy = container.getAttribute("aria-busy");
     container.setAttribute("aria-busy", "true");
-    let skeleton: Qualquer;
+    let skeleton: HTMLDivElement | undefined;
     const timer = env.setTimeout(() => {
       skeleton = env.document.createElement("div");
       skeleton.className = "ui-skeleton-list";
@@ -122,25 +126,25 @@ export function createMotion(env: Qualquer) {
     function stop() {
       env.clearTimeout(timer);
       skeleton?.remove();
-      if (loaders.get(container) !== stop) return;
-      loaders.delete(container);
-      if (previousBusy === null) container.removeAttribute("aria-busy");
-      else container.setAttribute("aria-busy", previousBusy);
+      if (loaders.get(container!) !== stop) return;
+      loaders.delete(container!);
+      if (previousBusy === null) container!.removeAttribute("aria-busy");
+      else container!.setAttribute("aria-busy", previousBusy);
     }
     loaders.set(container, stop);
     return stop;
   }
 
   // Delegation covers dynamically created fields without observers or per-field handlers.
-  function installFeedback(document: Qualquer = env.document): void {
-    document.addEventListener("invalid", (event: Qualquer) => {
-      const field = event.target;
+  function installFeedback(document: Document = env.document): void {
+    document.addEventListener("invalid", (event: Event) => {
+      const field = event.target as HTMLElement;
       if (!field.matches?.("input, select, textarea")) return;
       field.setAttribute("aria-invalid", "true");
       animate(field, [{ opacity: 0.65 }, { opacity: 1 }], duration.fast);
     }, true);
-    document.addEventListener("input", (event: Qualquer) => {
-      const field = event.target;
+    document.addEventListener("input", (event: Event) => {
+      const field = event.target as HTMLInputElement;
       if (field.getAttribute?.("aria-invalid") === "true" && field.validity?.valid) {
         field.removeAttribute("aria-invalid");
       }
