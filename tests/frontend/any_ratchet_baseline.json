@@ -144,11 +144,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/sebrae-dashboard/tipos.ts": {
-      "anyKeyword": 4,
-      "qualquer": 0,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/transporte/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,

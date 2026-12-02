@@ -9,7 +9,7 @@ import { tomDoLado } from "../../componentes/nl-modelo.ts";
 import { criarLojaLeitura } from "./leitura-loja.ts";
 import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type CartaoFinalizado, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
 import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO } from "./sugestao-os-modelo.ts";
-import type { CampoVisao, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, OsNova, Registro, VisaoSebrae } from "./tipos";
+import type { AutomacaoEstado, CampoVisao, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
 
 export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   "use strict";
@@ -89,7 +89,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   /** Chamados em aberto (antigos visíveis e novos) com D FINALIZADO e ainda sem DT ENCERRAMENTO (R): o servidor recusaria Atualizar.
    * O já finalizado por este site fica de fora, como no servidor (o R registrado volta à coluna R). */
   function pendentesEncerramento() {
-    const emAberto = (item: Registro) => !estado.finalizados.has(item.numero) && !STATUS_DESFEITOS.includes(estado.soft[item.numero]?.finalizacao?.status);
+    const emAberto = (item: { numero: string }) => !estado.finalizados.has(item.numero) && !STATUS_DESFEITOS.includes(estado.soft[item.numero]?.finalizacao?.status as string);
     return pendenciasEncerramento(estado.abertos.filter(emAberto), estado.edicoes, estado.formulario.filter(emAberto), estado.valores);
   }
 
@@ -220,7 +220,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const item = (alvo === "antigo" ? estado.abertos : estado.formulario).find(aberto => aberto.numero === numero);
     const obrigatorio = encerramentoObrigatorio(item, valoresDe(alvo)[numero]);
     // R antigo gravado só com a data: o campo começa vazio (sem hora inventada) e a ajuda mostra a data gravada
-    const semHora = alvo === "antigo" ? ajudaEncerramentoSemHora(item?.valores?.R) : "";
+    const semHora = alvo === "antigo" ? ajudaEncerramentoSemHora((item as ItemAntigoAberto | undefined)?.valores?.R) : "";
     controle.required = obrigatorio;
     controle.setAttribute("aria-required", String(obrigatorio));
     ajuda.textContent = semHora || AJUDA_ENCERRAMENTO;
@@ -243,9 +243,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Valores que valem agora para o chamado: do formulário (novo) ou do Dashboard com as edições não vazias (antigo). */
-  function valoresEfetivos(numero: string) {
+  function valoresEfetivos(numero: string): Record<string, string | undefined> {
     if (estado.soft[numero]?.novo) return estado.valores[numero] || {};
-    const efetivos = { ...(estado.abertos.find(item => item.numero === numero)?.valores || {}) };
+    const efetivos: Record<string, string | undefined> = { ...(estado.abertos.find(item => item.numero === numero)?.valores || {}) };
     Object.entries(estado.edicoes[numero] || {}).forEach(([letra, valor]) => { if (String(valor || "").trim()) efetivos[letra] = valor; });
     return efetivos;
   }
@@ -453,7 +453,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * Campo OS do cartão aberto de um antigo. Com sugestão a decidir, o botão da OS atual ganha "mais nova: 7400000?" ao lado;
    * sem OS na linha, o campo diz "sem OS sugerida: 7400000?". É só texto: Aceitar e Recusar ficam na caixa da sugestão.
    */
-  function campoOs(valor: string, serie: unknown, sufixo: string, chamado: string, osNova: OsNova | null) {
+  function campoOs(valor: string | undefined, serie: unknown, sufixo: string, chamado: string, osNova: OsNova | null) {
     const dd = valor ? valorOs(valor, serie, sufixo, chamado) : document.createElement("dd");
     if (!osNova) return dd;
     const { semOs, legenda, sugerida } = legendaCampoOs(osNova);
@@ -518,10 +518,10 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Dados do cartão finalizado (só leitura, recolhido: o resumo diz número, título, pessoa e encerramento); o DOM nasce em finalizados.tsx. */
-  function dadosCartaoFinalizado(item: Registro): CartaoFinalizado {
+  function dadosCartaoFinalizado(item: ItemFinalizado): CartaoFinalizado {
     const ficha = item.ficha || {};
     const pares = (valor: unknown): [string, string][] => Array.isArray(valor)
-      ? valor.filter((par: unknown) => Array.isArray(par) && par.length === 2 && par.every((texto: unknown) => typeof texto === "string")) : [];
+      ? valor.filter((par: unknown): par is [string, string] => Array.isArray(par) && par.length === 2 && par.every((texto: unknown) => typeof texto === "string")) : [];
     const fatos = pares(ficha.fatos);
     const outroTecnico = item.status === STATUS_OUTRO_TECNICO;
     const quando = formatarDataHora(item.em);
@@ -579,7 +579,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const alvo = String(chave ?? "").trim();
     if (!alvo) return null;
     if (!estado.formulario.length && !estado.abertos.length && !estado.finalizadosItens.length) await carregarNovosSebrae();
-    const igual = (item: Registro) => String(item.numero ?? "") === alvo;
+    const igual = (item: { numero: string }) => String(item.numero ?? "") === alvo;
     const fin = estado.finalizadosItens.find(igual);
     const novo = fin ? null : estado.formulario.find(igual);
     const antigo = fin || novo ? null : estado.abertos.find(igual)
@@ -587,10 +587,10 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const item = fin || novo || antigo;
     const ficha = fin ? fin.ficha || {} : item ? montarFicha(item.numero) : null;
     if (!ficha || !item) return null;
-    const pares = (valor: unknown): string[][] => Array.isArray(valor)
-      ? valor.filter((par: unknown) => Array.isArray(par) && par.length === 2 && par.every((texto: unknown) => typeof texto === "string")) : [];
+    const pares = (valor: unknown): [string, string][] => Array.isArray(valor)
+      ? valor.filter((par: unknown): par is [string, string] => Array.isArray(par) && par.length === 2 && par.every((texto: unknown) => typeof texto === "string")) : [];
     const fatos = pares(ficha.fatos);
-    const valores = fin ? { ...ficha.manuais, D: "FINALIZADO", R: fin.encerrado_em }
+    const valores: Record<string, string | undefined> = fin ? { ...ficha.manuais, D: "FINALIZADO", R: fin.encerrado_em }
       : antigo ? valoresEfetivos(antigo.numero) : { ...padroesManuais(novo), ...estado.valores[novo!.numero] };
     const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", antigo ? tituloAntigo(antigo) : item.numero);
     titulo.append(" · ", dom.createTextElement("span", "sebrae-chamado__assunto", ficha.titulo || "Sem título"));
@@ -635,7 +635,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       if (botao.getAttribute("aria-expanded") === "true") return ocultar();
       botao.disabled = true;
       try {
-        const dados = await app.apiFetch(urlChamado(numero, "credenciais"), { errorMessage: "Não foi possível consultar a senha do chamado." });
+        const dados = await app.apiFetch<{ credenciais?: unknown[] }>(urlChamado(numero, "credenciais"), { errorMessage: "Não foi possível consultar a senha do chamado." });
         const valores: string[] = Array.isArray(dados?.credenciais) ? dados.credenciais.map(String) : [];
         if (!valores.length) {
           app.showToast(`${numero}: nenhuma senha guardada.`, "warning");
@@ -671,7 +671,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
 
   /** Bloco "Descrição" / "Atendimento realizado" (novo, antigo lido e finalizado), recolhido. Com `direta` (a Descrição dos cartões do F5) o texto fica à mostra
    * e inteiro, sem corte nem botão de expandir: o `details` fica sempre aberto e o `summary` vira só o rótulo, sem alternar. A cópia só leitura da janela Chamado × OS não usa `direta`. */
-  function blocoDetalhe(rotulo: string, texto: string, direta = false) {
+  function blocoDetalhe(rotulo: string, texto: string | undefined, direta = false) {
     const detalhe = document.createElement("details");
     detalhe.className = "sebrae-chamado__texto";
     const resumo = dom.createTextElement("summary", "", rotulo);
@@ -687,7 +687,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   /** Bloco "Descrição" com lápis (F5): o texto vale neste site e vai à coluna H da cópia do Dashboard no próximo "Atualizar Dashboard"
    * (linha nova ou antigo em aberto com UTIC); o SoftExpert nunca o recebe. Texto vazio restaura o original só no site: não apaga nem desfaz um H já enviado.
    * `aplicar(dados)` atualiza o item em memória (ficha e cartão); nome e cruzamento se refazem ao recarregar. */
-  function blocoDescricaoEditavel(item: Registro, texto: string, aplicar: (dados: Registro) => unknown) {
+  function blocoDescricaoEditavel(item: { numero: string; softexpert?: SoftExpertItemServidor | null }, texto: string | undefined, aplicar: (dados: RespostaDescricaoEditada) => unknown) {
     const numero = item.numero;
     let atual = texto || "";
     let editada = Boolean(item.softexpert?.descricao_editada);
@@ -755,7 +755,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       [salvar, cancelar, restaurar].forEach(botao => { botao.disabled = true; });
       definirFeedback(feedback, "Salvando…", "salvando");
       try {
-        const dados = await app.apiFetch(urlChamado(numero, "descricao"), {
+        const dados = await app.apiFetch<RespostaDescricaoEditada>(urlChamado(numero, "descricao"), {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descricao: novoTexto }),
           errorMessage: "Não foi possível salvar a descrição.",
         });
@@ -785,12 +785,12 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Guarda no item em memória o que o servidor devolveu ao editar a descrição (flag do estado local e o texto que o cartão mostra). */
-  function marcarDescricaoEditada(item: Registro, dados: Registro) {
+  function marcarDescricaoEditada(item: { softexpert?: SoftExpertItemServidor | null }, dados: RespostaDescricaoEditada) {
     item.softexpert = { ...(item.softexpert || {}), descricao_editada: dados.descricao_editada || "" };
   }
 
   /** Selo de leitura do resumo: só chamado com UTIC pode ser lido no SoftExpert; sem UTIC nada é prometido. */
-  function seloLeitura(item: Registro, dados: Registro) {
+  function seloLeitura(item: { numero: string }, dados: { lido: boolean; naoEncontrado: boolean }) {
     if (!NUMERO_UTIC.test(item.numero)) return null;
     const selo = dom.createTextElement("span", "ck-badge sebrae-selo", dados.lido ? "Lido" : dados.naoEncontrado ? "Não encontrado" : "Não lido");
     selo.dataset.status = dados.lido ? "info" : dados.naoEncontrado ? "laranja" : "";
@@ -798,7 +798,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Selo `OS`: só aparece quando o chamado tem OS vinculada (E gravado ou sugerido); o número vai no `title`. */
-  function seloOs(os: string) {
+  function seloOs(os?: string) {
     if (!os || os === "—") return null;
     const selo = dom.createTextElement("span", "ck-badge sebrae-selo sebrae-selo-os", "OS");
     selo.dataset.status = "ok";
@@ -811,19 +811,19 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * aviso Manter/Remover (o mesmo `!item.os_nova` cru de `montar`: a troca mostra só a nota). Chamar depois de `hostSugestaoOs`, que apaga
    * a decisão antiga de outra OS.
    */
-  function osDecidir(item: Registro): "nova" | "sem-relacao" | null {
+  function osDecidir(item: ItemAntigoAberto): "nova" | "sem-relacao" | null {
     if (context.sugestaoOs?.temDecisao(item.numero)) return null;
     if (pedeDecisao(item.os_nova)) return "nova";
     return !item.os_nova && item.os_sem_relacao ? "sem-relacao" : null;
   }
 
   /** Selo rosa da linha recolhida enquanto a decisão espera: `OS nova?` (a troca automática já foi feita e não ganha selo) ou `OS sem relação?`. */
-  function seloOsDecidir(item: Registro, decidir: ReturnType<typeof osDecidir>) {
+  function seloOsDecidir(item: ItemAntigoAberto, decidir: ReturnType<typeof osDecidir>) {
     if (!decidir) return null;
     const nova = decidir === "nova";
     const selo = dom.createTextElement("span", `ck-badge sebrae-selo sebrae-selo-os-decidir ${nova ? "sebrae-selo-os-nova" : "sebrae-selo-os-sem-relacao"}`, nova ? SELO_OS_NOVA : SELO_OS_SEM_RELACAO);
     selo.dataset.status = "info";
-    selo.title = `OS ${nova ? item.os_nova.nova.os : item.os_sem_relacao?.atual.os}`;
+    selo.title = `OS ${nova ? item.os_nova!.nova.os : item.os_sem_relacao?.atual.os}`;
     return selo;
   }
 
@@ -831,7 +831,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * Host da caixa React "OS nova sugerida" e do aviso "OS sem relação" (`sugestao-os.tsx`). Este arquivo só cria o
    * `<div data-sugestao-os>` e o entrega; nunca escreve dentro dele. Sem sugestão, aviso nem decisão guardada, não há host.
    */
-  function hostSugestaoOs(item: Registro) {
+  function hostSugestaoOs(item: ItemAntigoAberto) {
     const painel = context.sugestaoOs;
     if (!painel || (!item.os_nova && !item.os_sem_relacao && !painel.temDecisao(item.numero))) return null;
     const host = document.createElement("div");
@@ -844,7 +844,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   async function recarregarOsNova(numero: string) {
     await carregarNovosSebrae();
     const artigo = mostrarChamadoSebrae(numero);
-    artigo?.querySelector("[data-sugestao-os] [data-nota-os]")?.focus();
+    artigo?.querySelector<ElementoSebrae>("[data-sugestao-os] [data-nota-os]")?.focus();
   }
 
   /** Selos automáticos do resumo: ficam escondidos e o CSS mostra o que vale agora (D FINALIZADO, pronto, andamento, atenção, erro). */
@@ -860,7 +860,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Item da lista de antigos: `details` recolhido; o resumo mostra número, assunto, pessoa e selos, e o cartão fica dentro. */
-  function blocoAntigo(item: Registro) {
+  function blocoAntigo(item: ItemAntigoAberto) {
     const dados = dadosAntigo(item);
     const tituloAtual = tituloEfetivo(item.numero);
     const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", tituloAntigo(item));
@@ -923,7 +923,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Linha recolhida dos novos e antigos: `details` cujo resumo mostra número, assunto, pessoa e selos; o cartão fica dentro. */
-  function linhaRecolhida(classe: string, numero: string, numeroTexto: string, assunto: string, solicitante: string, selos: (ElementoSebrae | null)[], artigo: ElementoSebrae) {
+  function linhaRecolhida(classe: string, numero: string, numeroTexto: string, assunto: string, solicitante: string | undefined, selos: (ElementoSebrae | null)[], artigo: ElementoSebrae) {
     const detalhe = document.createElement("details");
     detalhe.className = classe;
     detalhe.dataset.numero = numero;
@@ -943,7 +943,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Item da lista de novos: mesmo formato de linha dos antigos, com o selo `Novo`. */
-  function blocoNovo(item: Registro) {
+  function blocoNovo(item: ItemNovoChamado) {
     const novo = dom.createTextElement("span", "ck-badge sebrae-selo", "Novo");
     novo.dataset.status = "info";
     return linhaRecolhida("sebrae-novo", item.numero, item.numero, tituloEfetivo(item.numero), item.linha.I,
@@ -954,7 +954,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * Sugestão do servidor para A (Responsável), B (Categoria) ou J (Tipo) de chamado novo, ou só A e J de antigo; vazia para as outras letras e para API SEBRAE (que já vem preenchido).
    * Status (D): todo chamado, novo ou antigo, sugere `FINALIZADO` (pedido do usuário, 27/11/2026); só aparece enquanto D não é FINALIZADO.
    */
-  function sugestaoManual(item: Registro, letra: string, alvo = "novo") {
+  function sugestaoManual(item: { linha?: LinhaNovoChamado; usuario?: string; sugestao_responsavel?: string; sugestao_categoria?: string; sugestao_tipo?: string }, letra: string, alvo = "novo") {
     if (letra === "D") return STATUS_FINALIZADO;
     if (ehApiSebrae(item.linha?.I ?? item.usuario)) return "";
     const valor = { A: item.sugestao_responsavel, B: alvo === "novo" ? item.sugestao_categoria : undefined, J: item.sugestao_tipo }[letra];
@@ -968,7 +968,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * também com `EM ABERTO` e só some com D em FINALIZADO.
    * shortcut: a sugestão de J vem do servidor já calculada com a sugestão de B; mudar B na tela não a recalcula, só ao recarregar a lista.
    */
-  function campoManualComSugestao(item: Registro, letra: string, alvo = "novo") {
+  function campoManualComSugestao(item: ItemNovoChamado | ItemAntigoAberto, letra: string, alvo = "novo") {
     const controle = controleManual(item.numero, letra, alvo);
     const rotulo = campo(ROTULOS_MANUAIS[letra as keyof typeof ROTULOS_MANUAIS], controle);
     if (letra === "R") return comBotaoAgora(rotulo, controle);
@@ -1027,7 +1027,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return envoltorio;
   }
 
-  function blocoChamado(item: Registro) {
+  function blocoChamado(item: ItemNovoChamado) {
     const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", item.numero);
     titulo.append(" · ", dom.createTextElement("span", "sebrae-chamado__assunto", tituloEfetivo(item.numero) || "Sem título"));
     const artigo = cartaoChamado(item.numero, "novo", titulo, "Novo", "info");
@@ -1038,7 +1038,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       return letra === "K" ? [par, ["Apelido", item.apelido || "—"]] : [par]; // Apelido: só exibição, vem da base
     }), item.linha.K, item.numero);
     const notas = [];
-    const aviso = [avisoOutraPessoa(item), avisoNomeDaDescricao(item), AVISO_CRUZAMENTO[item.cruzamento?.status]].filter(Boolean).join(" ");
+    const aviso = [avisoOutraPessoa(item), avisoNomeDaDescricao(item), AVISO_CRUZAMENTO[item.cruzamento?.status as keyof typeof AVISO_CRUZAMENTO]].filter(Boolean).join(" ");
     if (aviso) notas.push(dom.createTextElement("p", "ck-campo__ajuda sebrae-chamado__aviso", aviso));
     const detalhes = [blocoDescricaoEditavel(item, item.linha.H, resposta => {
       marcarDescricaoEditada(item, resposta);
@@ -1066,7 +1066,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     elemento.dataset.estado = situacao;
   }
 
-  function secaoFinalizar(item: Registro, novo = false) {
+  function secaoFinalizar(item: { numero: string; linha?: LinhaNovoChamado; softexpert?: SoftExpertItemServidor | null }, novo = false) {
     const numero = item.numero;
     const guardado = item.softexpert || {};
     // "Revisado." só entra se o servidor nunca guardou descrição (campo ausente); apagada depois, vira "" guardado e não volta
@@ -1178,7 +1178,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (!ref || !soft) return;
     // Fica clicável com campos faltando: o clique avisa na tela o que preencher (descrição, A, D, J e R) e nada é enviado sem eles.
     const ocupado = estado.finalizando.has(numero) || estado.pdfOcupado.has(numero); // Finalizar ou PDF em andamento: nada de anexo novo nem remoção
-    ref.botao.disabled = estado.fechar.emAndamento || ocupado || STATUS_DESFEITOS.includes(soft.finalizacao?.status);
+    ref.botao.disabled = estado.fechar.emAndamento || ocupado || STATUS_DESFEITOS.includes(soft.finalizacao?.status as string);
     ref.arquivo.disabled = ref.remover.disabled = ref.tentarRemover.disabled = ocupado;
     ref.cancelar.hidden = !soft.processando;
     ref.infoPdf.textContent = soft.pdf ? `PDF anexado: ${soft.pdf.nome} (${formatarTamanho(soft.pdf.tamanho)})` : "Nenhum PDF anexado.";
@@ -1213,7 +1213,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (texto === soft.enviado) return true;
     definirFeedback(ref.feedbackDescricao, "Salvando…", "salvando");
     try {
-      const dados = await app.apiFetch(urlChamado(numero, "finalizacao"), {
+      const dados = await app.apiFetch<{ descricao_finalizacao?: string }>(urlChamado(numero, "finalizacao"), {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descricao_finalizacao: texto }),
         errorMessage: "Não foi possível salvar a descrição.",
       });
@@ -1317,7 +1317,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   const nosDoChamado = (seletor: string, atributo: string, numero: string) => [...document.querySelectorAll<ElementoSebrae>(seletor)].filter(no => no.dataset[atributo] === numero);
 
   /** Selo `Observação` do resumo: aparece enquanto o chamado tem observação do andamento salva. */
-  function seloObservacao(numero: string, texto: string) {
+  function seloObservacao(numero: string, texto: string | undefined) {
     const selo = dom.createTextElement("span", "ck-badge sebrae-selo sebrae-selo-obs", "Observação");
     selo.dataset.status = "info";
     selo.dataset.sebraeObsSelo = numero;
@@ -1380,10 +1380,10 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Campos que o filtro procura em cada aba (os mesmos dados que a aba desenha); `naLinha` diz se o campo já aparece na linha recolhida. */
-  function entradaVisao(aba: string, entrada: Registro | string, no: ElementoSebrae) {
-    const item = entrada as Registro; // na aba Destaques `entrada` é o número do chamado
-    const campo = (rotulo: string, valor: unknown, naLinha = false): CampoVisao => ({ rotulo, valor, naLinha });
-    let campos: CampoVisao[] = [];
+  function entradaVisao(aba: string, entrada: ItemNovoChamado | ItemAntigoAberto | ItemFinalizado | string, no: ElementoSebrae): ItemVisao {
+    const item = entrada as ItemNovoChamado & ItemAntigoAberto & ItemFinalizado; // na aba Destaques `entrada` é o número do chamado
+    const campo = (rotulo: string, valor: unknown, naLinha = false) => ({ rotulo, valor, naLinha });
+    let campos: { rotulo: string; valor: unknown; naLinha: boolean; norma?: string }[] = [];
     let resumo = no.querySelector<ElementoSebrae>(".sebrae-antigo__texto");
     if (aba === "novos") {
       const linha = item.linha || {};
@@ -1394,11 +1394,11 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         ...CAMPOS_PREENCHIDOS.map(([letra, rotulo]) => campo(rotulo, item.automaticos?.[letra] || item.automaticos_sugeridos?.[letra]))];
     } else if (aba === "finalizados") {
       const ficha = item.ficha || {};
-      const fatos: [string, unknown][] = Array.isArray(ficha.fatos) ? ficha.fatos.filter((par: unknown) => Array.isArray(par) && par.length === 2) : [];
+      const fatos: [string, unknown][] = Array.isArray(ficha.fatos) ? ficha.fatos.filter((par: unknown): par is [string, unknown] => Array.isArray(par) && par.length === 2) : [];
       campos = [campo("", item.numero, true), campo("", ficha.titulo, true), campo("", ficha.solicitante, true), ...fatos.map(([rotulo, valor]) => campo(rotulo, valor, rotulo === "Solicitante"))];
       resumo = no.querySelector<ElementoSebrae>("summary");
     } else {
-      const info: Registro = resumoChamado(entrada as string) || {};
+      const info = (resumoChamado(entrada as string) || {}) as { titulo?: string; solicitante?: string };
       // o destaque acha o que a sub-aba de origem acha (série, modelo, cidade, OS...)
       const origem = visao.itens.find(e => e.aba !== "destaques" && e.numero === entrada);
       campos = [campo("", entrada, true), campo("", info.titulo, true), campo("", info.solicitante, true),
@@ -1406,22 +1406,22 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       resumo = null;
     }
     campos = campos.filter(c => c.valor && c.valor !== "—").map(c => ({ ...c, valor: String(c.valor), norma: normalizar(c.valor) }));
-    return { numero: aba === "destaques" ? entrada : item.numero, aba, no, resumo, campos, achado: null };
+    return { numero: aba === "destaques" ? entrada as string : item.numero, aba, no, resumo, campos: campos as CampoVisao[], achado: null };
   }
 
-  function indexar(itens: Registro[]) {
+  function indexar(itens: ItemVisao[]) {
     visao.itens = itens;
     visao.porNo = new Map(itens.map(item => [item.no, item]));
   }
 
-  const casaTermo = (item: Registro, termo: string) => !termo || item.campos.some((c: CampoVisao) => (c.norma as string).includes(termo));
+  const casaTermo = (item: ItemVisao, termo: string) => !termo || item.campos.some((c: CampoVisao) => c.norma.includes(termo));
 
   /** Segunda linha do resumo quando o termo só casou com um campo que a linha não mostra (Série, Modelo, Cidade, OS...). */
-  function marcarAchado(item: Registro, termo: string) {
+  function marcarAchado(item: ItemVisao, termo: string) {
     item.achado?.remove();
     item.achado = null;
-    if (!termo || !item.resumo || item.campos.some((c: CampoVisao) => c.naLinha && (c.norma as string).includes(termo))) return;
-    const campo = item.campos.find((c: CampoVisao) => !c.naLinha && (c.norma as string).includes(termo));
+    if (!termo || !item.resumo || item.campos.some((c: CampoVisao) => c.naLinha && c.norma.includes(termo))) return;
+    const campo = item.campos.find((c: CampoVisao) => !c.naLinha && c.norma.includes(termo));
     if (!campo) return;
     // normaliza letra a letra para saber onde o trecho casado começa e termina no texto original
     let norma = "";
@@ -1532,7 +1532,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (aba === "finalizados") {
       const fin = estado.finalizadosItens.find(item => item.numero === numero);
       const ficha = fin?.ficha || {};
-      const serie = Array.isArray(ficha.fatos) ? ficha.fatos.find((par: string[]) => par?.[0] === "Série")?.[1] : "";
+      const serie = Array.isArray(ficha.fatos) ? (ficha.fatos as unknown[][]).find(par => par?.[0] === "Série")?.[1] : "";
       const selos = [seloMestre("Finalizado", "ok", " sebrae-mestre__ok")];
       if (fin?.status === STATUS_OUTRO_TECNICO) selos.push(seloMestre("Finalizado por outro técnico", "info", " sebrae-mestre__outro"));
       if (estado.destaques[numero]) selos.push(estrelaMestre());
@@ -1644,7 +1644,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   function definirTermo(texto: string) {
-    const entrada = el("sebrae-filtro-termo");
+    const entrada = el("sebrae-filtro-termo") as HTMLInputElement | null;
     if (entrada && entrada.value !== texto) entrada.value = texto;
     if (texto === visao.termo) return;
     visao.termo = texto;
@@ -1690,7 +1690,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     });
     const lupa = el("btn-sebrae-filtro");
     lupa?.addEventListener("click", () => abrirFiltro(Boolean(el("sebrae-filtro")?.hidden)));
-    const entrada = el("sebrae-filtro-termo");
+    const entrada = el("sebrae-filtro-termo") as HTMLInputElement | null;
     entrada?.addEventListener("input", () => definirTermo(entrada.value));
     entrada?.addEventListener("keydown", evento => {
       if (evento.key !== "Escape") return;
@@ -1726,9 +1726,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const consulta = estado.consulta;
     const versao = estado.destaqueVersao;
     try {
-      const dados = await app.apiFetch("/api/sebrae/observacoes", { errorMessage: "Não foi possível consultar os destaques." });
+      const dados = await app.apiFetch<{ observacoes?: Record<string, { destaque?: boolean; destaque_em?: string; observacao?: unknown }> }>("/api/sebrae/observacoes", { errorMessage: "Não foi possível consultar os destaques." });
       if (consulta !== estado.consulta) return;
-      Object.entries((dados?.observacoes || {}) as Record<string, Registro>).forEach(([numero, reg]) => {
+      Object.entries(dados?.observacoes || {}).forEach(([numero, reg]) => {
         if (!NUMERO_RASCUNHO.test(numero) || reg?.destaque !== true || estado.destaqueEditados.has(numero) || estado.destaqueOcupado.has(numero) || (estado.destaqueUltimo[numero]?.versao || 0) > versao) return;
         estado.destaques[numero] = { em: reg.destaque_em || "", observacao: typeof reg.observacao === "string" ? reg.observacao : undefined };
         sincronizarDestaque(numero);
@@ -1747,7 +1747,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const ligar = !estado.destaques[numero];
     definir("Salvando…", "salvando");
     try {
-      const dados = await app.apiFetch(urlChamado(numero, "destaque"), {
+      const dados = await app.apiFetch<{ destaque?: boolean; destaque_em?: string }>(urlChamado(numero, "destaque"), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ destaque: ligar }),
@@ -1810,7 +1810,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     }
     definirFeedback(reg.feedback, "Salvando…", "salvando");
     try {
-      const dados = await app.apiFetch(urlChamado(numero, "observacao"), {
+      const dados = await app.apiFetch<{ observacao?: unknown }>(urlChamado(numero, "observacao"), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ observacao: texto }),
@@ -1842,7 +1842,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       const corpo = new FormData();
       corpo.append("file", arquivo);
       definirFeedback(ref.feedbackPdf, "Enviando PDF…", "salvando");
-      const dados = await app.apiFetch(urlChamado(numero, "anexo"), { method: "POST", body: corpo, errorMessage: "Não foi possível enviar o PDF." });
+      const dados = await app.apiFetch<{ pdf?: PdfAnexo | null; pdf_remocao_pendente?: boolean }>(urlChamado(numero, "anexo"), { method: "POST", body: corpo, errorMessage: "Não foi possível enviar o PDF." });
       estado.soft[numero].pdf = dados.pdf || null;
       estado.soft[numero].pdfRemocaoPendente = Boolean(dados.pdf_remocao_pendente);
       definirFeedback(ref.feedbackPdf, "PDF salvo.", "ok");
@@ -1868,14 +1868,14 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     try {
       ocuparPdf(numero, 1);
       definirFeedback(ref.feedbackPdf, "Removendo PDF…", "salvando");
-      const dados = await app.apiFetch(urlChamado(numero, "anexo") + (somentePendentes ? "?somente_pendentes=true" : ""), { method: "DELETE", errorMessage: "Não foi possível remover o PDF." });
+      const dados = await app.apiFetch<{ pdf?: PdfAnexo | null; pdf_remocao_pendente?: boolean }>(urlChamado(numero, "anexo") + (somentePendentes ? "?somente_pendentes=true" : ""), { method: "DELETE", errorMessage: "Não foi possível remover o PDF." });
       estado.soft[numero].pdf = dados.pdf || null;
       estado.soft[numero].pdfRemocaoPendente = Boolean(dados.pdf_remocao_pendente);
       definirFeedback(ref.feedbackPdf, "PDF removido.", "ok");
     } catch (falha) { const error = falha as ErroApi;
       const dados = error.data;
       if (error.status === 503 && dados?.numero === numero && dados.pdf_remocao_pendente === true && Object.hasOwn(dados, "pdf")) {
-        estado.soft[numero].pdf = dados.pdf;
+        estado.soft[numero].pdf = dados.pdf as PdfAnexo | null;
         estado.soft[numero].pdfRemocaoPendente = true;
       }
       definirFeedback(ref.feedbackPdf, `PDF não removido: ${error.message}`, "erro");
@@ -1888,8 +1888,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
    * (campo diferente do padrão do próprio chamado: D/S, e também A/B/J no API SEBRAE), nunca novos em branco; edições dos antigos só com campo mudado. */
   function manuaisDoChamado(numero: string) {
     // título (G) digitado e diferente do que veio do SoftExpert também conta como trabalho no chamado novo
-    const tituloMudado = (item: Registro) => { const digitado = String(estado.valores[item.numero]?.G ?? "").trim(); return Boolean(digitado) && digitado !== String(item.linha?.G ?? "").trim(); };
-    const trabalhado = (item: Registro) => item.numero === numero || tituloMudado(item)
+    const tituloMudado = (item: ItemNovoChamado) => { const digitado = String(estado.valores[item.numero]?.G ?? "").trim(); return Boolean(digitado) && digitado !== String(item.linha?.G ?? "").trim(); };
+    const trabalhado = (item: ItemNovoChamado) => item.numero === numero || tituloMudado(item)
       || ["A", "B", "D", "J", "R", "S"].some(letra => { const valor = estado.valores[item.numero]?.[letra]; return valor && valor !== padroesManuais(item)[letra]; });
     return { chamados: payloadAtualizacao(estado.formulario.filter(trabalhado), estado.valores), edicoes: payloadEdicoes(estado.abertos, estado.edicoes) };
   }
@@ -1982,14 +1982,14 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const aoVivo = f.emAndamento && Boolean(res?.em_andamento);
     const pulados = f.pulados.length ? f.pulados : res?.pulados || [];
     // Os finalizados saem daqui na hora (vão para "Chamados finalizados"); sobram só avisos, erros e pulados.
-    const restantes = (res?.resultados || []).filter((r: Registro) => !STATUS_DESFEITOS.includes(r.status) || r.pdf_nao_reenviado === true);
+    const restantes = (res?.resultados || []).filter((r) => !STATUS_DESFEITOS.includes(r.status) || r.pdf_nao_reenviado === true);
     let status = "";
     if (f.emAndamento) status = `Finalizando no SoftExpert…${aoVivo && f.numeros.length ? ` ${(res?.resultados || []).length} de ${f.numeros.length} concluído(s).` : ""}`;
     else if (f.mensagemInicio) status = f.mensagemInicio;
     else if (res && (restantes.length || pulados.length || !(res.resultados || []).length)) status = resumoResultado({ ...res, resultados: restantes });
     const itens = [
-      ...(f.emAndamento && !aoVivo ? [] : restantes.map((r: Registro) => ({ status: r.status, texto: `${[r.numero, identificacaoChamado(r.numero)].filter(Boolean).join(" · ")}: ${textoResultado(r)}` }))),
-      ...pulados.map((p: Registro) => ({ status: "pulado", texto: textoPulado(p) })),
+      ...(f.emAndamento && !aoVivo ? [] : restantes.map((r) => ({ status: r.status, texto: `${[r.numero, identificacaoChamado(r.numero)].filter(Boolean).join(" · ")}: ${textoResultado(r)}` }))),
+      ...pulados.map((p) => ({ status: "pulado", texto: textoPulado(p) })),
     ];
     fecharTela.atualizar({ status, ocupado: f.emAndamento, itens, versao: fecharTela.ler().versao + 1 });
   }
@@ -1997,25 +1997,25 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   function renderizarSharepoint() {
     const host = el("sebrae-sharepoint-aviso");
     if (!host) return;
-    const aviso = estado.fechar.sharepoint as Registro; // pode ser null: as leituras fora dos botões usam `?.`
+    const aviso = estado.fechar.sharepoint;
     const recuperar = async (acao: string, confirmacao = "") => {
       try {
-        const dados = await app.apiFetch("/api/sebrae/dashboard/envio/recuperar", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ envio_id: aviso.envio_id, acao, confirmacao }),
+        const dados = await app.apiFetch<{ sharepoint?: SharepointAviso | null }>("/api/sebrae/dashboard/envio/recuperar", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ envio_id: aviso!.envio_id, acao, confirmacao }),
           errorMessage: "Não foi possível recuperar o envio. Recarregue e confira o estado.",
         });
-        estado.fechar.sharepoint = dados.sharepoint;
+        estado.fechar.sharepoint = dados.sharepoint as SharepointAviso | null;
         renderizarSharepoint();
         // O servidor mantém a pendência quando sobra cópia não comprovada: sem este aviso o clique parecia não fazer nada.
         if (acao === "limpar" && dados.sharepoint?.limpeza_pendente) app.showToast("A limpeza não terminou: ainda há cópia local diferente do que foi enviado. Ela foi preservada; veja o aviso na tela.", "warning");
       } catch (falha) { const error = falha as ErroApi; app.showToast(error.message, "error"); }
     };
     const controlesRecuperacao = () => {
-      if (!aviso.envio_id) return;
-      host.appendChild(dom.createTextElement("p", "ck-campo__ajuda", `ID do envio: ${aviso.envio_id}`));
-      if (!aviso.snapshot_disponivel) {
-        if (aviso.legado && aviso.status === "confirmado" && !aviso.incerto) {
-          host.appendChild(dom.createTextElement("p", "", `Confira o Dashboard no SharePoint e preserve/mova manualmente todos os arquivos, sidecars e subpastas para fora de ${aviso.pasta_pendente}. O sistema só conclui com a pasta vazia; não move nem exclui arquivos.`));
+      if (!aviso!.envio_id) return;
+      host.appendChild(dom.createTextElement("p", "ck-campo__ajuda", `ID do envio: ${aviso!.envio_id}`));
+      if (!aviso!.snapshot_disponivel) {
+        if (aviso!.legado && aviso!.status === "confirmado" && !aviso!.incerto) {
+          host.appendChild(dom.createTextElement("p", "", `Confira o Dashboard no SharePoint e preserve/mova manualmente todos os arquivos, sidecars e subpastas para fora de ${aviso!.pasta_pendente}. O sistema só conclui com a pasta vazia; não move nem exclui arquivos.`));
           const frase = "CONFIRMO LEGADO CONFERIDO E ARQUIVOS PRESERVADOS";
           const entrada = document.createElement("input");
           entrada.type = "text";
@@ -2036,8 +2036,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         host.appendChild(dom.createTextElement("p", "", "Este envio não tem cópia local verificável. A recuperação permanece bloqueada; preserve os arquivos para conferência."));
         return;
       }
-      host.appendChild(botaoBaixarCopia("Baixar cópia local deste envio para conferir", aviso.envio_id));
-      if (!aviso.incerto) {
+      host.appendChild(botaoBaixarCopia("Baixar cópia local deste envio para conferir", aviso!.envio_id));
+      if (!aviso!.incerto) {
         const limpar = dom.createTextElement("button", "ck-btn ck-btn--secundario ck-btn--sm", "Tentar limpar cópias já enviadas");
         limpar.type = "button";
         limpar.dataset.sebraeEnvioAcao = "limpar";
@@ -2087,7 +2087,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       if (aviso.recuperacao.acao === "concluir_legado") host.replaceChildren(dom.createTextElement("p", "", `Conclusão manual do legado ${aviso.envio_id} registrada após conferência e pasta vazia. Nenhum arquivo foi movido ou excluído pelo sistema; nenhum upload foi disparado.`));
       if (naoEnviado) {
         host.appendChild(dom.createTextElement("p", "ck-campo__ajuda", `Esta cópia: ${aviso.envio_id}; SHA-256: ${aviso.sha256 || "indisponível"}. A fila pendente será preservada.`));
-        host.appendChild(botaoBaixarCopia("Baixar ESTA cópia para revisar", aviso.envio_id));
+        host.appendChild(botaoBaixarCopia("Baixar ESTA cópia para revisar", aviso.envio_id!));
         const reenviar = dom.createTextElement("button", "ck-btn ck-btn--secundario ck-btn--sm", "Revisar e reenviar ESTA cópia");
         reenviar.type = "button";
         reenviar.id = "btn-sebrae-reenviar-snapshot";
@@ -2182,7 +2182,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Repete no campo o Encerramento (R) que o servidor gravou: é o digitado pelo usuário (regra de 24/11/2026), nunca o horário do SoftExpert. */
-  function mostrarEncerramentoSoftExpert(r: Registro) {
+  function mostrarEncerramentoSoftExpert(r: ResultadoFecharItem) {
     const valor = STATUS_DESFEITOS.includes(r.status) ? encerramentoParaCampo(r.encerrado_em) : "";
     if (!valor) return;
     [estado.valores, estado.edicoes].forEach(guardados => { if (guardados[r.numero] && "R" in guardados[r.numero]) guardados[r.numero].R = valor; });
@@ -2200,12 +2200,12 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Aplica o que o GET trouxe: estado da rotina, resultado por chamado (também nos cartões) e aviso do SharePoint. */
-  function aplicarFechar(dados?: Registro | null) {
+  function aplicarFechar(dados?: RespostaFecharApi | null) {
     const f = estado.fechar;
     f.emAndamento = Boolean(dados?.em_andamento);
     f.resultado = dados?.resultado || null;
     f.sharepoint = dados?.sharepoint || null;
-    (f.resultado?.resultados || []).forEach((r: Registro) => {
+    (f.resultado?.resultados || []).forEach((r) => {
       const soft = estado.soft[r.numero];
       if (!soft) return;
       soft.finalizacao = { status: r.status, em: r.em, encerrado_em: r.encerrado_em, mensagem: r.mensagem };
@@ -2224,8 +2224,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
 
   /** Todo chamado `ok` sai da lista de abertos e aparece em "Chamados finalizados" assim que o SoftExpert confirma (uma recarga por novo `ok`). */
   function moverFinalizados(f: EstadoSebrae["fechar"]) {
-    const finalizados = (f.resultado?.resultados || []).filter((r: Registro) => STATUS_DESFEITOS.includes(r.status));
-    const oks = finalizados.filter((r: Registro) => r.status === "ok");
+    const finalizados = (f.resultado?.resultados || []).filter((r) => STATUS_DESFEITOS.includes(r.status));
+    const oks = finalizados.filter((r) => r.status === "ok");
     const chave = `${f.resultado?.iniciado_em || ""}:${finalizados.length}`;
     if (!finalizados.length || f.recarregado === chave) return;
     f.recarregado = chave;
@@ -2255,9 +2255,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     while (token === f.token) {
       await esperar(INTERVALO_FECHAR_MS);
       if (token !== f.token) return;
-      let dados;
+      let dados: RespostaFecharApi;
       try {
-        dados = await app.apiFetch("/api/sebrae/finalizar-softexpert", { errorMessage: "Não foi possível consultar a finalização." });
+        dados = await app.apiFetch<RespostaFecharApi>("/api/sebrae/finalizar-softexpert", { errorMessage: "Não foi possível consultar a finalização." });
         falhas = 0;
       } catch (falha) { const error = falha as ErroApi;
         if (++falhas < 5) continue;
@@ -2285,7 +2285,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   /** Uma consulta ao abrir a lista: pega rotina em andamento, o último resultado e o aviso do SharePoint. */
   async function carregarFechar() {
     try {
-      const dados = await app.apiFetch("/api/sebrae/finalizar-softexpert", { errorMessage: "Não foi possível consultar a finalização." });
+      const dados = await app.apiFetch<RespostaFecharApi>("/api/sebrae/finalizar-softexpert", { errorMessage: "Não foi possível consultar a finalização." });
       if (estado.fechar.emAndamento) return; // o acompanhamento em curso já atualiza a tela
       aplicarFechar(dados);
       if (dados.em_andamento) acompanharFechar([]);
@@ -2325,7 +2325,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     });
   }
 
-  function aplicarAntigos(dados?: Registro | null) {
+  function aplicarAntigos(dados?: RespostaAntigosApi | null) {
     const a = estado.antigos;
     a.emAndamento = Boolean(dados?.em_andamento);
     a.resultado = dados?.resultado || null;
@@ -2347,9 +2347,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     while (token === a.token) {
       await esperar(INTERVALO_FECHAR_MS);
       if (token !== a.token) return;
-      let dados;
+      let dados: RespostaAntigosApi;
       try {
-        dados = await app.apiFetch("/api/sebrae/antigos/ler", { errorMessage: "Não foi possível consultar a leitura dos chamados antigos." });
+        dados = await app.apiFetch<RespostaAntigosApi>("/api/sebrae/antigos/ler", { errorMessage: "Não foi possível consultar a leitura dos chamados antigos." });
         falhas = 0;
       } catch (falha) { const error = falha as ErroApi;
         if (++falhas < 5) continue;
@@ -2376,7 +2376,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   async function carregarAntigos() {
     const a = estado.antigos;
     try {
-      const dados = await app.apiFetch("/api/sebrae/antigos/ler", { errorMessage: "Não foi possível consultar a leitura dos chamados antigos." });
+      const dados = await app.apiFetch<RespostaAntigosApi>("/api/sebrae/antigos/ler", { errorMessage: "Não foi possível consultar a leitura dos chamados antigos." });
       if (a.emAndamento) return; // o acompanhamento em curso já atualiza a tela
       aplicarAntigos(dados);
       if (dados.em_andamento) acompanharAntigos();
@@ -2436,7 +2436,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Lê o campo `fechar` do Atualizar; qualquer falha aqui só some com a informação, nunca estraga a atualização. */
-  function tratarFechar(fechar?: Registro | null) {
+  function tratarFechar(fechar?: RespostaInicioFecharSebrae | null) {
     try {
       if (!fechar || typeof fechar !== "object") return;
       const f = estado.fechar;
@@ -2453,7 +2453,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   function aoEditar(event: { currentTarget: EventTarget | null }) {
-    const alvo = event.currentTarget as ElementoSebrae;
+    const alvo = event.currentTarget as HTMLInputElement | HTMLSelectElement;
     const { sebraeNumero, sebraeCampo, sebraeAlvo } = alvo.dataset as Record<string, string>;
     const guardados = valoresDe(sebraeAlvo);
     guardados[sebraeNumero] = { ...(guardados[sebraeNumero] || {}), [sebraeCampo]: alvo.value };
@@ -2482,7 +2482,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   }
 
   /** Linhas do detalhe do rascunho: um chamado por linha, com as seleções (A, B, D, J, R, S) lado a lado. */
-  function detalhesRascunho(pendentes: [string, Registro][], conflitos: string[]) {
+  function detalhesRascunho(pendentes: [string, Record<string, string | undefined>][], conflitos: string[]) {
     return [
       ...pendentes.map(([numero, campos]) => ({ numero, campos: Object.entries(campos).map(([letra, valor]) => [letra, String(valor)] as [string, string]) })),
       ...conflitos,
@@ -2527,14 +2527,14 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     botao.disabled = !estado.atualizavel || faltaEncerramento || botao.getAttribute("aria-busy") === "true" || estado.pdfOcupado.size > 0 || (estado.formulario.length === 0 && alteracoes === 0 && preenchimentos === 0);
   }
 
-  function renderizarAvisos(novos?: Registro | null) {
+  function renderizarAvisos(novos?: NovosSebrae | null) {
     avisos.atualizar({ itens: [
-      ...(novos?.pendentes || []).map((p: Registro) => `${p.numero}: pendente. ${p.motivo}`),
+      ...(novos?.pendentes || []).map((p) => `${p.numero}: pendente. ${p.motivo}`),
       ...Object.entries(novos?.erros || {}).map(([numero, motivo]) => `${numero}: não foi lido. ${motivo}`),
     ] });
   }
 
-  function renderizar(dados: Registro, versaoDestaque = estado.destaqueVersao) {
+  function renderizar(dados: RespostaCargaSebrae, versaoDestaque = estado.destaqueVersao) {
     estado.rascunhoExterno = false;
     const importado = dados.importado;
     estado.listas = importado?.listas || {};
@@ -2563,7 +2563,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     estado.soft = {};
     estado.observacoes = {}; // os campos novos se registram de novo; texto não salvo volta por `reaplicarNaoSalvos`
     estado.refs.clear();
-    const finalizados: Registro[] = importado?.finalizados || [];
+    const finalizados: ItemFinalizado[] = importado?.finalizados || [];
     estado.finalizados = new Set(finalizados.map(item => item.numero));
     estado.finalizadosItens = finalizados;
     estado.formulario = novos?.formulario || []; // antes dos cartões: `cartaoDestaque` e `resumoChamado` leem daqui
@@ -2579,7 +2579,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       else delete estado.destaques[numero];
     });
     estado.destaqueOcupado.forEach(numero => { if (anteriores[numero]) estado.destaques[numero] = anteriores[numero]; else delete estado.destaques[numero]; });
-    const emAberto = (item: Registro) => !estado.finalizados.has(item.numero); // os `ok` seguem em estado.abertos/formulario só para não perder A, B, J e S no Atualizar
+    const emAberto = (item: { numero: string }) => !estado.finalizados.has(item.numero); // os `ok` seguem em estado.abertos/formulario só para não perder A, B, J e S no Atualizar
     const antigos = estado.abertos.filter(emAberto);
     const linhasAntigos = antigos.map(blocoAntigo);
     el("sebrae-antigos-lista")?.replaceChildren(...linhasAntigos);
@@ -2641,7 +2641,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const lapisAbertos: string[] = []; // editor aberto sem nada digitado: volta aberto, sem aviso (nenhum texto em risco)
     Object.entries(estado.soft).forEach(([numero, soft]) => { const ref = estado.refs.get(numero); if (ref && ref.texto.value !== soft.enviado) descricoes[numero] = ref.texto.value; });
     Object.entries(estado.observacoes).forEach(([numero, reg]) => { if (reg.textarea && reg.textarea.value !== reg.enviado) observacoes[numero] = reg.textarea.value; });
-    document.querySelectorAll<ElementoSebrae>(".sebrae-descricao__editor textarea[data-sebrae-descricao-editada]").forEach(campo => {
+    document.querySelectorAll<HTMLTextAreaElement>(".sebrae-descricao__editor textarea[data-sebrae-descricao-editada]").forEach(campo => {
       const editor = campo.closest<ElementoSebrae>(".sebrae-descricao__editor");
       const numero = campo.dataset.sebraeDescricaoEditada as string;
       if (editor?.dataset.sujo) lapis[numero] = campo.value;
@@ -2676,7 +2676,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     else if (mantidos) app.showToast("Texto não salvo mantido nos campos.", "warning");
   }
 
-  function renderizarPreservando(dados: Registro, versaoDestaque?: number) {
+  function renderizarPreservando(dados: RespostaCargaSebrae, versaoDestaque?: number) {
     const naoSalvos = guardarNaoSalvos();
     renderizar(dados, versaoDestaque);
     reaplicarNaoSalvos(naoSalvos);
@@ -2712,7 +2712,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     lista?.setAttribute("aria-busy", "true"); // o CSS mostra o esqueleto de carregamento enquanto a lista está vazia
     try {
       await salvarPendentes(); // o servidor devolve a lista já com o que foi digitado
-      const dados = await app.apiFetch("/api/sebrae/novos", { errorMessage: "Não foi possível consultar os chamados novos." });
+      const dados = await app.apiFetch<RespostaCargaSebrae>("/api/sebrae/novos", { errorMessage: "Não foi possível consultar os chamados novos." });
       if (consulta === estado.consulta) { // uma recarga mais nova substitui esta
         estado.novosPedidoEm = pedidoEm;
         renderizarPreservando(dados, versaoDestaque);
@@ -2741,7 +2741,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     corpo.append("file", arquivo);
     try {
       await salvarPendentes(); // antes do POST: a importação refaz os cartões
-      const dados = await app.apiFetch("/api/sebrae/dashboard", {
+      const dados = await app.apiFetch<RespostaCargaSebrae>("/api/sebrae/dashboard", {
         method: "POST", body: corpo, errorMessage: "Não foi possível importar o Dashboard.",
       });
       estado.consulta += 1;
@@ -2792,7 +2792,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   /** Entrega o estado da rotina enviar à Automação, que acompanha até o fim (e recarrega os conflitos) mesmo com a aba oculta. */
   async function acompanharEnviarNaAutomacao() {
     try {
-      const automacao = await app.apiFetch("/api/automacao/estado", { errorMessage: "Não foi possível consultar a automação." });
+      const automacao = await app.apiFetch<AutomacaoEstado>("/api/automacao/estado", { errorMessage: "Não foi possível consultar a automação." });
       if (automacao?.estado === "em_andamento" && automacao.rotina === "enviar") { app.acompanharExecucaoAutomacao?.(automacao); return; }
       if (automacao?.ultima?.rotina === "enviar") carregarNovosSebrae(); // terminou entre o atualizar e este GET: a Automação não vai ver o fim
     } catch (_erro) { /* sem estado: a consulta comum abaixo cobre */ }
@@ -2839,7 +2839,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       // "Atualizar sem finalizar", Esc e fechar o diálogo (null) só atualizam e baixam: D FINALIZADO sem SoftExpert nunca vai ao SharePoint por este clique.
       let resposta: boolean | null = false;
       let marcadosOutroTecnico: string[] = [];
-      if (!finalizar.length && excluidos.some((e: Registro) => e.motivo === "sem_descricao")) {
+      if (!finalizar.length && excluidos.some((e) => e.motivo === "sem_descricao")) {
         // FINALIZADO sem descrição iria ao SharePoint sem passar pelo SoftExpert: só envia com confirmação explícita.
         const enviar = await app.confirmarAcao({
           titulo: "Enviar ao SharePoint sem finalizar no SoftExpert",
@@ -2879,13 +2879,13 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         return;
       }
       if (finalizarSoftExpert) await Promise.all(finalizar.map(guardarFicha));
-      const dados = await app.apiFetch("/api/sebrae/dashboard/atualizar", {
+      const dados = await app.apiFetch<RespostaAtualizarDashboard>("/api/sebrae/dashboard/atualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chamados, edicoes, versao_importacao: versaoImportacao, finalizar_softexpert: finalizarSoftExpert, confirmar_outro_tecnico: marcadosOutroTecnico, enviar_sharepoint: enviarSharepoint }),
         errorMessage: "Não foi possível atualizar o Dashboard.",
       });
       baixarArquivo(dados.arquivo, dados.conteudo_base64);
-      const novos = dados.linhas.filter((linha: Registro) => linha.tipo === "novo").length;
+      const novos = dados.linhas.filter((linha) => linha.tipo === "novo").length;
       const quando = formatarDataHora(dados.base?.importado_em);
       const envio = resultadoEnvioAtualizacao(dados);
       definirStatusAtualizar(

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import type { ApiFetchOptions } from "../../api";
 import { apiFetch } from "../../api";
 import { criarRegrasChamados } from "../regras-chamados/regras";
 import { criarDashboardSebrae } from "./estado";
@@ -15,7 +16,7 @@ import { DestaquesReact } from "./ilhas-destaque";
 import { ListaFinalizados } from "./finalizados";
 import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho } from "./lojas";
 import { sugestaoOsPainel } from "./sugestao-os";
-import type { AppSebrae, Registro } from "./tipos";
+import type { AppSebrae, AutomacaoEstado } from "./tipos";
 
 // Chamado por frontend/src/main.tsx com o contêiner [data-react-painel="sebrae-dashboard"] (fica depois de #sebrae-novos-avisos).
 // A tela de "Chamados novos do SoftExpert" continua nos elementos que já estão em static/index.html; este painel só liga
@@ -44,7 +45,7 @@ interface JanelaSebrae {
   copiarTextoParaAreaTransferencia?: (texto: string) => Promise<unknown>;
   confirmarAcao?: (dialogo: unknown) => Promise<unknown>;
   atualizarEstadoAutomacao?: () => void;
-  acompanharExecucaoAutomacao?: (dados: Registro) => void;
+  acompanharExecucaoAutomacao?: (dados: AutomacaoEstado) => void;
   carregarResumoHistoricoSebrae?: () => unknown;
   carregarConflitosSebrae?: () => unknown;
   abrirJanelaChamadoOs?: AppSebrae["abrirJanelaChamadoOs"];
@@ -55,7 +56,7 @@ export function montar(_container: HTMLElement) {
   const janela = window as Window & JanelaSebrae;
   // Tudo que não é da API é lido de window na hora da chamada (nada é guardado aqui), como o código antigo lia de `app`.
   const app: AppSebrae = {
-    apiFetch: (url, opcoes) => apiFetch<Registro>(url, opcoes),
+    apiFetch: <T = unknown>(url: string, opcoes?: Omit<ApiFetchOptions, "responseType">) => apiFetch<T>(url, opcoes),
     showToast: (mensagem, tipo) => janela.showToast!(mensagem, tipo),
     copiarTextoParaAreaTransferencia: texto => janela.copiarTextoParaAreaTransferencia!(texto),
     confirmarAcao: (dialogo => janela.confirmarAcao!(dialogo)) as AppSebrae["confirmarAcao"],

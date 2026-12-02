@@ -1,75 +1,345 @@
-// Tipos do painel "Chamados novos do SoftExpert" (Automação). Os dados do servidor (chamados novos, antigos e
-// finalizados, resultados da rotina, SharePoint) mudam de campo com frequência e o código antigo os lia por nome:
-// ficam como Registro, como em cobertura/tipos.ts. Estado, visão, contexto e modelo têm tipo próprio.
+// Tipos do painel "Chamados novos do SoftExpert" (Automação): contratos de estado, visão, contexto, DOM, modelo e respostas da API.
 import type { ApiFetchOptions } from "../../api";
+import type * as modeloSebrae from "../../comum/sebrae-dashboard-model";
+import type { CamposChamado, LeituraSoftExpert, ResultadoLeituraAntigos } from "../../comum/sebrae-dashboard-model";
 import type { LojaLeitura } from "./leitura-loja";
 import type { Finalizados, IlhasDestaque, LojaAbas, LojaAvisos, LojaCartoesDestaque, LojaDestaques, LojaFechar, LojaMestre, LojaRascunho } from "./lojas";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/** Os antigos em aberto (`abertos[]`) trazem `os_nova` e, no lugar dele, `os_sem_relacao` (nunca os dois com valor). */
-export type Registro = Record<string, any> & { os_sem_relacao?: OsSemRelacao | null };
-/** Elemento do DOM com as propriedades de controle (value, checked, files, open) que o código antigo lia sem checar o tipo. */
-export type ElementoSebrae = HTMLElement & Record<string, any>;
-/* eslint-enable @typescript-eslint/no-explicit-any */
+/** Elemento do DOM com as propriedades de controle (value, disabled, required, open, type, accept, files, maxLength, rows, placeholder, readOnly, autocomplete, href, download, selectionStart, selectionEnd, setSelectionRange). */
+export interface ElementoSebrae extends HTMLElement {
+  value?: string;
+  disabled?: boolean;
+  required?: boolean;
+  open?: boolean;
+  type?: string;
+  accept?: string;
+  files?: FileList | null;
+  maxLength?: number;
+  rows?: number;
+  placeholder?: string;
+  readOnly?: boolean;
+  autocomplete?: string;
+  href?: string;
+  download?: string;
+  selectionStart?: number | null;
+  selectionEnd?: number | null;
+  setSelectionRange?: (start: number | null, end: number | null, direction?: "forward" | "backward" | "none") => void;
+}
 
-type Par = readonly [string, string];
+/** Modelo puro de frontend/src/comum/sebrae-dashboard-model.ts consumido via window.SimpressSebraeDashboardModel. */
+export type ModeloSebrae = Pick<
+  typeof modeloSebrae,
+  | "CAMPOS_AUTOMATICOS"
+  | "CAMPOS_PREENCHIDOS"
+  | "STATUS_CHAMADO"
+  | "STATUS_FINALIZADO"
+  | "TIPOS_CHAMADO"
+  | "DESCRICAO_API_SEBRAE"
+  | "AVISO_CRUZAMENTO"
+  | "ROTULOS_FALTA"
+  | "MAX_TITULO"
+  | "MAX_DESCRICAO"
+  | "NUMERO_UTIC"
+  | "INTERVALO_FECHAR_MS"
+  | "STATUS_DESFEITOS"
+  | "STATUS_OUTRO_TECNICO"
+  | "CHAVE_RASCUNHO"
+  | "NUMERO_RASCUNHO"
+  | "PREFIXO_CAMPO"
+  | "AJUDA_ENCERRAMENTO"
+  | "ehApiSebrae"
+  | "padroesManuais"
+  | "avisoOutraPessoa"
+  | "avisoNomeDaDescricao"
+  | "formatarEncerramento"
+  | "encerramentoParaCampo"
+  | "encerramentoAgora"
+  | "payloadEdicoes"
+  | "descricaoJaNoDashboard"
+  | "tituloAntigo"
+  | "dadosAntigo"
+  | "encerramentoInformado"
+  | "ajudaEncerramentoSemHora"
+  | "encerramentoObrigatorio"
+  | "pendenciasEncerramento"
+  | "avisoEncerramento"
+  | "resumoLeituraAntigos"
+  | "totalPreenchimentos"
+  | "payloadAtualizacao"
+  | "formatarTamanho"
+  | "textoResultado"
+  | "textoPulado"
+  | "camposFaltando"
+  | "blocoOutroTecnico"
+  | "candidatosFinalizar"
+  | "excluidosFinalizar"
+  | "avisoExcluidosFinalizar"
+  | "resultadoEnvioAtualizacao"
+  | "resumoResultado"
+  | "resumoInicio"
+  | "lerRascunho"
+  | "gravarCampoRascunho"
+  | "apagarRascunho"
+  | "aplicarRascunho"
+>;
 
-/** Modelo puro de frontend/src/comum/sebrae-dashboard-model.ts: constantes com tipo e funções com a assinatura frouxa do JS. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Funcao = (...argumentos: any[]) => any;
-export interface ModeloSebrae {
-  CAMPOS_AUTOMATICOS: readonly Par[];
-  CAMPOS_PREENCHIDOS: readonly Par[];
-  STATUS_CHAMADO: readonly string[];
-  STATUS_FINALIZADO: string;
-  TIPOS_CHAMADO: readonly string[];
-  DESCRICAO_API_SEBRAE: string;
-  AVISO_CRUZAMENTO: Readonly<Record<string, string>>;
-  ROTULOS_FALTA: Readonly<Record<string, string>>;
-  MAX_TITULO: number;
-  MAX_DESCRICAO: number;
-  NUMERO_UTIC: RegExp;
-  INTERVALO_FECHAR_MS: number;
-  STATUS_DESFEITOS: readonly string[];
-  STATUS_OUTRO_TECNICO: string;
-  CHAVE_RASCUNHO: string;
-  NUMERO_RASCUNHO: RegExp;
-  PREFIXO_CAMPO: string;
-  AJUDA_ENCERRAMENTO: string;
-  ehApiSebrae: Funcao;
-  padroesManuais: Funcao;
-  avisoOutraPessoa: Funcao;
-  avisoNomeDaDescricao: Funcao;
-  formatarEncerramento: Funcao;
-  encerramentoParaCampo: Funcao;
-  encerramentoAgora: Funcao;
-  payloadEdicoes: Funcao;
-  descricaoJaNoDashboard: Funcao;
-  tituloAntigo: Funcao;
-  dadosAntigo: Funcao;
-  encerramentoInformado: Funcao;
-  ajudaEncerramentoSemHora: Funcao;
-  encerramentoObrigatorio: Funcao;
-  pendenciasEncerramento: Funcao;
-  avisoEncerramento: Funcao;
-  resumoLeituraAntigos: Funcao;
-  totalPreenchimentos: Funcao;
-  payloadAtualizacao: Funcao;
-  formatarTamanho: Funcao;
-  textoResultado: Funcao;
-  textoPulado: Funcao;
-  camposFaltando: Funcao;
-  blocoOutroTecnico: Funcao;
-  candidatosFinalizar: Funcao;
-  excluidosFinalizar: Funcao;
-  avisoExcluidosFinalizar: Funcao;
-  resultadoEnvioAtualizacao: Funcao;
-  resumoResultado: Funcao;
-  resumoInicio: Funcao;
-  lerRascunho: Funcao;
-  gravarCampoRascunho: Funcao;
-  apagarRascunho: Funcao;
-  aplicarRascunho: Funcao;
+export interface PdfAnexo {
+  nome: string;
+  tamanho: number;
+}
+
+export interface FinalizacaoRegistro {
+  status?: string;
+  em?: string;
+  encerrado_em?: string;
+  mensagem?: string;
+  pdf_nao_reenviado?: boolean;
+  [chave: string]: unknown;
+}
+
+export interface SoftExpertChamadoLocal {
+  descricao: string;
+  enviado: string;
+  pdf: PdfAnexo | null;
+  finalizacao: FinalizacaoRegistro | null;
+  processando: boolean;
+  novo: boolean;
+  pdfRemocaoPendente: boolean;
+  cancelado?: boolean;
+  [chave: string]: unknown;
+}
+
+export interface SoftExpertItemServidor {
+  descricao_editada?: string;
+  descricao_definida?: boolean;
+  descricao_finalizacao?: string;
+  pdf?: PdfAnexo | null;
+  finalizacao?: FinalizacaoRegistro | null;
+  pdf_remocao_pendente?: boolean;
+  [chave: string]: unknown;
+}
+
+export interface LinhaNovoChamado {
+  C?: string;
+  E?: string;
+  F?: string;
+  G?: string;
+  H?: string;
+  I?: string;
+  K?: string;
+  L?: string;
+  N?: string;
+  P?: string;
+  [campo: string]: string | undefined;
+}
+
+export interface ItemNovoChamado {
+  numero: string;
+  linha: LinhaNovoChamado;
+  apelido?: string;
+  observacao?: string;
+  destaque?: boolean;
+  tem_credencial?: boolean;
+  outra_pessoa?: string;
+  nome_da_descricao?: string;
+  cruzamento?: { status?: string; candidatos?: number } | null;
+  sugestao_responsavel?: string;
+  sugestao_categoria?: string;
+  sugestao_tipo?: string;
+  softexpert?: SoftExpertItemServidor | null;
+  [chave: string]: unknown;
+}
+
+export interface ItemAntigoAberto {
+  numero: string;
+  chamado?: string;
+  titulo?: string;
+  usuario?: string;
+  descricao?: string;
+  apelido?: string;
+  observacao?: string;
+  destaque?: boolean;
+  tem_credencial?: boolean;
+  outra_pessoa?: string;
+  nome_da_descricao?: string;
+  nao_encontrado_softexpert?: boolean;
+  leitura_softexpert?: LeituraSoftExpert | null;
+  softexpert?: SoftExpertItemServidor | null;
+  valores?: Record<string, string | undefined> | null;
+  automaticos?: Record<string, string | undefined> | null;
+  automaticos_sugeridos?: Record<string, string | undefined> | null;
+  sugestao_responsavel?: string;
+  sugestao_categoria?: string;
+  sugestao_tipo?: string;
+  os_nova?: OsNova | null;
+  /** Os antigos em aberto (`abertos[]`) trazem `os_nova` e, no lugar dele, `os_sem_relacao` (nunca os dois com valor). */
+  os_sem_relacao?: OsSemRelacao | null;
+  [chave: string]: unknown;
+}
+
+export interface FichaChamado {
+  titulo?: string;
+  solicitante?: string;
+  fatos?: unknown;
+  detalhes?: unknown;
+  manuais?: Record<string, string | undefined>;
+}
+
+export interface ItemFinalizado {
+  numero: string;
+  status?: string;
+  encerrado_em?: string;
+  em?: string;
+  descricao?: string;
+  observacao?: string;
+  pdf?: string | null;
+  pdf_remocao_pendente?: boolean;
+  destaque?: boolean;
+  ficha?: FichaChamado | null;
+}
+
+export interface ImportadoSebrae {
+  arquivo?: string;
+  importado_em?: string;
+  versao?: string;
+  total?: number;
+  atualizavel?: boolean;
+  saida_pronta?: boolean;
+  listas?: Record<string, string[]>;
+  abertos?: ItemAntigoAberto[];
+  finalizados?: ItemFinalizado[];
+}
+
+export interface NovosSebrae {
+  lidos_em?: string;
+  ignorados?: number;
+  pendentes?: Array<{ numero: string; motivo: string }>;
+  erros?: Record<string, string>;
+  formulario?: ItemNovoChamado[];
+}
+
+export interface RespostaCargaSebrae {
+  importado?: ImportadoSebrae | null;
+  novos?: NovosSebrae | null;
+  aviso?: string;
+  saida_anterior_preservada?: boolean;
+}
+
+export interface RespostaDescricaoEditada {
+  descricao?: string;
+  descricao_editada?: string;
+}
+
+export interface SharepointAviso {
+  envio_id?: string;
+  snapshot_disponivel?: boolean;
+  legado?: boolean;
+  status?: string;
+  incerto?: boolean;
+  pasta_pendente?: string;
+  limpeza_pendente?: boolean;
+  reenvio_confirmado?: boolean;
+  sha256?: string;
+  falhou?: boolean;
+  copia_local?: string;
+  copia_sharepoint?: boolean;
+  motivo?: string;
+  sugestoes?: string[];
+  recuperacao?: { acao?: string } | null;
+}
+
+export interface ResultadoFecharItem {
+  numero: string;
+  status: string;
+  em?: string;
+  encerrado_em?: string;
+  mensagem?: string;
+  pdf_nao_reenviado?: boolean;
+  [chave: string]: unknown;
+}
+
+export interface PuladoFechar {
+  numero?: string;
+  motivo?: string;
+  [chave: string]: unknown;
+}
+
+export interface ResultadoFechar {
+  em_andamento?: boolean;
+  iniciado_em?: string;
+  terminado_em?: string;
+  cancelado?: boolean;
+  resultados?: ResultadoFecharItem[];
+  pulados?: PuladoFechar[];
+  [chave: string]: unknown;
+}
+
+export interface RespostaFecharApi {
+  em_andamento?: boolean;
+  resultado?: ResultadoFechar | null;
+  sharepoint?: SharepointAviso | null;
+  conflitos?: number;
+}
+
+export interface RespostaInicioFecharSebrae {
+  iniciado?: boolean;
+  numeros?: string[];
+  pulados?: PuladoFechar[];
+  motivo?: string;
+  [chave: string]: unknown;
+}
+
+export interface RespostaAtualizarDashboard {
+  arquivo: string;
+  conteudo_base64: string;
+  linhas: Array<{ tipo?: string }>;
+  base?: { importado_em?: string } | null;
+  enviar?: { iniciado?: boolean; motivo?: string; [chave: string]: unknown } | null;
+  fechar?: RespostaInicioFecharSebrae | null;
+  [chave: string]: unknown;
+}
+
+export interface RespostaAntigosApi {
+  em_andamento?: boolean;
+  resultado?: ResultadoLeituraAntigos | null;
+}
+
+export interface AutomacaoEstado {
+  estado?: string;
+  rotina?: string;
+  ultima?: { rotina?: string } | null;
+}
+
+export interface DestaqueLocal {
+  em?: string;
+  observacao?: string;
+}
+
+export interface DestaqueUltimo {
+  versao: number;
+  ligado: boolean;
+  em: string;
+}
+
+export interface ObservacaoChamado {
+  enviado: string;
+  textarea: HTMLTextAreaElement;
+  feedback: ElementoSebrae;
+}
+
+export interface RefChamado {
+  texto: HTMLTextAreaElement;
+  feedbackDescricao: ElementoSebrae;
+  arquivo: HTMLInputElement;
+  infoPdf: ElementoSebrae;
+  remover: HTMLButtonElement;
+  tentarRemover: HTMLButtonElement;
+  feedbackPdf: ElementoSebrae;
+  botao: HTMLButtonElement;
+  cancelar: HTMLButtonElement;
+  resultado: ElementoSebrae;
+  orientacao: HTMLDivElement;
+  conferir: HTMLButtonElement;
 }
 
 export interface DialogoConfirmacao {
@@ -96,14 +366,14 @@ export interface RespostaBlocos { confirmado: boolean | null; marcados: string[]
 
 /** O que o painel usa do restante do app (window): chamadas feitas na hora, nunca guardadas em `montar`. */
 export interface AppSebrae {
-  apiFetch(url: string, opcoes?: Omit<ApiFetchOptions, "responseType">): Promise<Registro>;
+  apiFetch<T = unknown>(url: string, opcoes?: Omit<ApiFetchOptions, "responseType">): Promise<T>;
   showToast(mensagem: string, tipo?: string): void;
   copiarTextoParaAreaTransferencia(texto: string): Promise<unknown>;
   confirmarAcao(dialogo: DialogoConfirmacao & { blocos: BlocoConfirmacao[] }): Promise<RespostaBlocos>;
   confirmarAcao(dialogo: DialogoConfirmacao): Promise<boolean | null>;
   abrirJanelaChamadoOs?: (alvo: { chamado: string; serie: unknown; os: unknown }, origem: ElementoSebrae) => unknown;
   atualizarEstadoAutomacao?: () => void;
-  acompanharExecucaoAutomacao?: (estado: Registro) => void;
+  acompanharExecucaoAutomacao?: (estado: AutomacaoEstado) => void;
   carregarResumoHistoricoSebrae?: () => unknown;
   carregarConflitosSebrae?: () => unknown;
   normalizarFiltroChamados?: (valor: unknown) => string;
@@ -177,48 +447,54 @@ export interface ContextoSebraeDashboard {
 }
 
 export interface EstadoSebrae {
-  naoSalvos: { valores: Registro; edicoes: Registro };
+  naoSalvos: { valores: Record<string, Record<string, string>>; edicoes: Record<string, Record<string, string>> };
   rascunhoExterno: boolean;
-  formulario: Registro[];
-  valores: Registro;
+  formulario: ItemNovoChamado[];
+  valores: Record<string, CamposChamado>;
   consulta: number;
   /** `Date.now()` do pedido de GET /api/sebrae/novos que está na tela (sem lista: ausente). */
   novosPedidoEm?: number;
-  listas: Registro;
-  abertos: Registro[];
-  edicoes: Registro;
+  listas: Record<string, string[]>;
+  abertos: ItemAntigoAberto[];
+  edicoes: Record<string, CamposChamado>;
   atualizavel: boolean;
   importadoEm: string;
   versaoImportacao: string;
   descartar: boolean;
-  soft: Record<string, Registro>;
-  refs: Map<string, Registro>;
+  soft: Record<string, SoftExpertChamadoLocal>;
+  refs: Map<string, RefChamado>;
   temporizadores: Record<string, number>;
   salvando: Record<string, Promise<boolean>>;
   finalizados: Set<string>;
-  observacoes: Record<string, Registro>;
+  observacoes: Record<string, ObservacaoChamado>;
   temporizadoresObs: Record<string, number>;
   salvandoObs: Record<string, Promise<boolean>>;
   /** Trava por chamado enquanto Finalizar ou o envio/remoção do PDF está em andamento (os recálculos de botão a respeitam). */
   finalizando: Set<string>;
   pdfOcupado: Map<string, number>;
-  destaques: Record<string, Registro>;
+  destaques: Record<string, DestaqueLocal>;
   destaqueEditados: Set<string>;
   destaqueOcupado: Set<string>;
-  finalizadosItens: Registro[];
+  finalizadosItens: ItemFinalizado[];
   destaqueVersao: number;
-  destaqueUltimo: Record<string, Registro>;
+  destaqueUltimo: Record<string, DestaqueUltimo>;
   fechar: {
     emAndamento: boolean;
     mensagemInicio: string;
     numeros: string[];
-    pulados: Registro[];
-    resultado: Registro | null;
-    sharepoint: Registro | null;
+    pulados: PuladoFechar[];
+    resultado: ResultadoFechar | null;
+    sharepoint: SharepointAviso | null;
     token: number;
     recarregado: string;
   };
-  antigos: { emAndamento: boolean; resultado: Registro | null; mensagem: string; token: number; anteriorEm: string | null };
+  antigos: {
+    emAndamento: boolean;
+    resultado: ResultadoLeituraAntigos | null;
+    mensagem: string;
+    token: number;
+    anteriorEm: string | null;
+  };
 }
 
 export interface VisaoSebrae {
@@ -226,12 +502,24 @@ export interface VisaoSebrae {
   termo: string;
   paginas: Record<string, number>;
   novosAbertos: Set<string> | null;
-  itens: Registro[];
-  porNo: Map<Element, Registro>;
+  itens: ItemVisao[];
+  porNo: Map<Element, ItemVisao>;
 }
 
 /** Erro de apiFetch como o código antigo o lia: mensagem, status HTTP e o corpo de erro. */
-export type ErroApi = Error & { status?: number; data?: Registro };
+export type ErroApi = Error & {
+  status?: number;
+  data?: { numero?: unknown; pdf_remocao_pendente?: unknown; pdf?: PdfAnexo | null; [chave: string]: unknown };
+};
 
 /** Um campo pesquisável de um cartão: rótulo, valor e se aparece na linha recolhida. */
-export interface CampoVisao { rotulo: string; valor: unknown; naLinha: boolean; norma?: string }
+export interface CampoVisao { rotulo: string; valor: string; naLinha: boolean; norma: string }
+
+export interface ItemVisao {
+  numero: string;
+  aba: string;
+  no: ElementoSebrae;
+  resumo: ElementoSebrae | null;
+  campos: CampoVisao[];
+  achado: ElementoSebrae | null;
+}
