@@ -63,7 +63,7 @@ type StatusElement = {
 };
 
 type RetryButtonElement = {
-  hidden: boolean;
+  hidden: string | boolean;
   disabled: boolean;
   addEventListener: (type: string, listener: () => void) => void;
   removeEventListener: (type: string, listener: () => void) => void;

@@ -158,11 +158,6 @@
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
-    },
-    "frontend/types/globais.d.ts": {
-      "anyKeyword": 22,
-      "qualquer": 0,
-      "asUnknownAs": 0
     }
   }
 }
