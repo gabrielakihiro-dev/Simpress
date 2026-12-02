@@ -1,11 +1,11 @@
 // Bloco final 2 (BF2): regras de chamado, importação de planilhas e Chamados novos do SoftExpert (F5)
-// (frontend/src/aplicacao/{ticket-rules,pontes}.ts, agora pontes finas para os painéis React
-// regras-chamados, importacao-planilhas e sebrae-dashboard). Só dados sintéticos: nenhum teste chega ao backend real.
+// (regras diretas e painéis React importacao-planilhas e sebrae-dashboard).
+// Só dados sintéticos: nenhum teste chega ao backend real.
 // Todo POST/PUT/DELETE passa por uma rota de guarda que recusa o que o teste não simulou de propósito; a lista do que
 // ela recusou tem de ficar vazia.
 //
 // Cobertura: contêineres e registro window.SimpressReact; nenhum console.error de "não carregou"; paridade das regras
-// entre a página, o painel React e o código-fonte (regras.ts); F5 com lista, vazio e erro simulados, teclado das
+// entre a página e o código-fonte (regras.ts); F5 com lista, vazio e erro simulados, teclado das
 // sub-abas e do filtro, e os nós #sebrae-historico-resumo e #sebrae-conflitos (de outros painéis) intactos depois de
 // recarregar a lista; modais de importação pelo teclado (Esc fecha, o foco volta) e erro de prévia e de modelo.
 const { test, expect } = require("@playwright/test");
@@ -16,13 +16,6 @@ const arquivo = nome => ({ name: nome, mimeType: XLSX, buffer: Buffer.from("plan
 const FALHA_DE_PONTE = /não carregou/;
 
 const PAINEIS = {
-  "regras-chamados": [
-    "formatarListaChamados", "compararOrdensServicoDecrescente", "obterOrdemServicoPrincipalChamado",
-    "compararChamadosPorOrdemServicoDecrescente", "formatarOrdensServico", "etapasProcessoPedido", "formatarDataEtapa",
-    "renderizarResumoProcessoPedido", "renderizarLinhaProcessoPedido", "resumirDescricaoChamado", "normalizarFiltroChamados",
-    "chamadosClienteInformados", "valoresChamado", "dataAtualizacaoChamado", "classificarAtencaoChamado", "cidadesDoChamado",
-    "atendimentosDoChamado", "idadeAtualizacaoChamado", "grupoTriagemChamado", "correspondeTriagemChamado",
-  ],
   "importacao-planilhas": [
     "abrirImportacaoModelo", "fecharImportacaoModelo", "limparPreviaUploadPlanilhas", "abrirModalAtualizarPlanilhas",
     "fecharModalAtualizarPlanilhas", "inicializarExportacaoAutomaticaHistorico", "inicializarArquivosAtualizacaoPlanilhas",
@@ -62,7 +55,7 @@ async function esperarReact(page) {
 // Contêineres, registro e pontes
 // ---------------------------------------------------------------------------------------------------------------------
 
-test("os três painéis têm contêiner, registro no window.SimpressReact e ações publicadas na página", async ({ page }) => {
+test("os dois painéis têm contêiner, registro no window.SimpressReact e ações publicadas na página", async ({ page }) => {
   const ambiente = await preparar(page);
   await esperarReact(page);
   for (const painel of Object.keys(PAINEIS)) await expect(page.locator(`[data-react-painel="${painel}"]`)).toHaveCount(1);
@@ -78,12 +71,12 @@ test("os três painéis têm contêiner, registro no window.SimpressReact e aç�
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Regras de chamado: a página (ponte), o painel React e o código-fonte têm de dar o mesmo resultado
+// Regras de chamado: a página e o código-fonte têm de dar o mesmo resultado
 // ---------------------------------------------------------------------------------------------------------------------
 
-// Roda na página (pela ponte e pelo registro) e no Node (pelo regras.ts): por isso só usa o argumento e `window` no
+// Roda na página e no Node (pelo regras.ts): por isso só usa o argumento e `window` no
 // valor padrão de `regras`, que o Node nunca avalia. Datas ficam de fora (dependem do relógio): só os casos fixos.
-const calcularRegras = ({ origem, casos, regras = origem === "react" ? window.SimpressReact["regras-chamados"] : window }) => ({
+const calcularRegras = ({ casos, regras = window }) => ({
   normalizar: casos.textos.map(texto => regras.normalizarFiltroChamados(texto)),
   resumir: casos.descricoes.map(texto => [regras.resumirDescricaoChamado(texto), regras.resumirDescricaoChamado(texto, 12)]),
   ordens: [...casos.ordens].sort(regras.compararOrdensServicoDecrescente),
@@ -111,16 +104,14 @@ const CASOS_REGRAS = {
   ],
 };
 
-test("regras de chamado: ponte da página, painel React e regras.ts dão o mesmo resultado", async ({ page }) => {
+test("regras de chamado: aliases da página e regras.ts dão o mesmo resultado", async ({ page }) => {
   const ambiente = await preparar(page);
   await esperarReact(page);
   const fonte = calcularRegras({ origem: "fonte", casos: CASOS_REGRAS, regras: criarRegrasChamados({
     escapeHtml: valor => String(valor), pluralize: (quantidade, singular, plural = `${singular}s`) => (quantidade === 1 ? singular : plural),
   }) });
   const daPagina = await page.evaluate(calcularRegras, { origem: "pagina", casos: CASOS_REGRAS });
-  const doReact = await page.evaluate(calcularRegras, { origem: "react", casos: CASOS_REGRAS });
   expect(daPagina).toEqual(fonte);
-  expect(doReact).toEqual(fonte);
   // Valores escritos à mão: a paridade sozinha passaria com os dois lados errados.
   expect(fonte.normalizar).toEqual(["", "", "acao util", "agua e c", "nao informado", "=soma(a1)"]);
   expect(fonte.informados).toEqual(["CH-1", "CH-2"]);

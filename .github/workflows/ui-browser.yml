@@ -126,7 +126,7 @@ jobs:
               react-g9.spec.cjs react-bf4.spec.cjs react-g7b.spec.cjs ticket-requests.spec.cjs react-g2.spec.cjs
           - shard: 12
             specs: >-
-              chamados-os.spec.cjs ux-chamados.spec.cjs react-bf2.spec.cjs react-infra.spec.cjs
+              chamados-os.spec.cjs ux-chamados.spec.cjs react-bf2.spec.cjs react-regras-chamados.spec.cjs react-infra.spec.cjs
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

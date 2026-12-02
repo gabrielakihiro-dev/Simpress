@@ -94,7 +94,7 @@ export function montar(_container: HTMLElement) {
   const acoes = criarDashboardSebrae({
     app,
     dom,
-    // Regras direto do módulo (como cockpit-chamados): o filtro da F5 não depende da ponte de ticket-rules.js.
+    // Regras direto do módulo (como cockpit-chamados): o filtro da F5 não depende de uma ponte dedicada.
     ticketRules: criarRegrasChamados(dom),
     sebraeDashboardModel: window.SimpressSebraeDashboardModel,
     // A caixa "OS nova sugerida" é React (sugestao-os.tsx); estado.ts não a importa porque os testes em node o leem sem JSX.

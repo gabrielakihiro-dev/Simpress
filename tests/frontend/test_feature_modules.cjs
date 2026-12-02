@@ -11,7 +11,7 @@ const bootstrapSource = fs.readFileSync(path.join(aplicacaoDir, "app.ts"), "utf8
 // app.ts é o arranque (iniciar), não uma feature.
 const featureFiles = fs.readdirSync(aplicacaoDir).filter(file => file.endsWith(".ts") && file !== "app.ts").sort().map(file => path.join(aplicacaoDir, file));
 const { fabricas } = require("../../frontend/src/aplicacao/registro.ts");
-const { createTicketRules } = require("../../frontend/src/aplicacao/ticket-rules.ts");
+const { criarRegrasChamados } = require("../../frontend/src/paineis/regras-chamados/regras.ts");
 
 // Actions the dispatcher resolves: data-on-* in the page and in markup the features render.
 function declaredActions() {
@@ -65,11 +65,11 @@ test("every data-on-* action and modal close handler is published on window", ()
 test("the bootstrap creates every feature module the page loads, in a declared order", () => {
   const { window } = bootPage();
   const order = [...bootstrapSource.matchAll(/^\s+"([A-Za-z]+)",$/gm)].map(match => match[1]);
-  // app.ts creates the features from the registry (the old window.SimpressFeatures) and the ticket rules from ticket-rules.ts.
+  // app.ts creates the features from the registry (the old window.SimpressFeatures) and the ticket rules directly from regras.ts.
   assert.deepEqual(Object.keys(fabricas).sort(), [...order].sort());
   assert.match(bootstrapSource, /import \{ fabricas \} from "\.\/registro\.ts";/);
-  assert.match(bootstrapSource, /import \{ createTicketRules \} from "\.\/ticket-rules\.ts";/);
-  assert.equal(typeof createTicketRules, "function");
+  assert.match(bootstrapSource, /import \{ criarRegrasChamados \} from "\.\.\/paineis\/regras-chamados\/regras\.ts";/);
+  assert.equal(typeof criarRegrasChamados, "function");
   // arranque/entrada.ts loads the registry before the bootstrap and the page enhancements after it (appScriptFiles throws otherwise).
   assert.ok(appScriptFiles().length > 0);
   assert.equal(typeof window.SimpressHistoryFormat.formatarNomeFonteHistorico, "function");
@@ -85,7 +85,7 @@ test("shared state is exposed once and features publish no duplicate actions", (
 });
 
 test("feature modules only export factories and publish no page globals", () => {
-  assert.ok(featureFiles.length >= 16, "frontend/src/aplicacao/ still holds the feature modules");
+  assert.ok(featureFiles.length >= 15, "frontend/src/aplicacao/ still holds the feature modules");
   for (const file of featureFiles) {
     const source = fs.readFileSync(file, "utf8");
     const nome = path.basename(file);
@@ -103,7 +103,7 @@ test("feature modules only export factories and publish no page globals", () => 
 
 test("feature factories are also exported for Node", () => {
   for (const [nome, fabrica] of Object.entries(fabricas)) assert.equal(typeof fabrica, "function", nome);
-  assert.equal(typeof require("../../frontend/src/aplicacao/ticket-rules.ts").createTicketRules, "function");
+  assert.equal(typeof criarRegrasChamados, "function");
   const historyFormat = require("../../frontend/src/comum/history-format.ts");
   assert.equal(historyFormat.formatarNomeFonteHistorico("InvAll e EquipamentosDetalhes"), "no endpoint e na Simpress");
 });
