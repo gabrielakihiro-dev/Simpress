@@ -2,41 +2,20 @@
 // cada registro oferece. A decisão de verdade é sempre do servidor (rev e transições); aqui só se evita mostrar
 // botões que o servidor recusaria.
 
-interface ManutencaoCobertura {
-  verificada?: boolean;
-  aviso?: string;
-}
+import type {
+  AcaoVaga,
+  AlertaCobertura,
+  Dados,
+  Demanda,
+  Devolucao,
+  Disponibilidade,
+  Movimentacao,
+  Reserva,
+  Vaga,
+} from "./tipos";
 
 interface PendenciaAlerta {
   movimentacao?: { id?: string; serie?: unknown };
-}
-
-interface Registro {
-  situacao?: string;
-  selos?: unknown[];
-  estado?: string;
-  tipo?: string;
-  historico_id?: unknown;
-  reserva_id?: unknown;
-  serie?: string;
-  demanda_id?: string;
-  devolucao_id?: unknown;
-  kit_pronto?: unknown;
-  vencida?: unknown;
-  cidade?: unknown;
-  kit?: Record<string, unknown>;
-  contagens?: { sem_cobertura?: unknown };
-  reservas_vencidas?: unknown[];
-  manutencao?: ManutencaoCobertura;
-  vagas?: Registro[];
-  casos?: {
-    reservas?: Record<string, Registro>;
-    movimentacoes?: Record<string, Registro>;
-    devolucoes?: Record<string, Registro>;
-    disponibilidade?: Record<string, Registro>;
-  };
-  detail?: { mensagem?: unknown } | string | unknown[];
-  [chave: string]: unknown;
 }
 
 export const SITUACAO: Readonly<Record<string, { texto: string; status: string }>> = Object.freeze({
@@ -94,13 +73,9 @@ const BLOQUEIO: Readonly<Record<string, string>> = Object.freeze({
 const MOV_ABERTAS = new Set<string>(["preparada", "gerada", "coletada", "em_transito", "recebida_com_divergencia"]);
 const RESERVAS_ABERTAS = new Set<string>(["ativa", "em_espera"]);
 
-interface Reserva extends Registro {
-  demanda_id: string;
-}
-
 const lista = <T = unknown>(valor: unknown): T[] => (Array.isArray(valor) ? (valor as T[]) : []);
-const valores = <T = Registro>(valor: unknown): T[] => (valor && typeof valor === "object" ? Object.values(valor as Record<string, T>) : []);
-const casos = (dados?: Registro | null): NonNullable<Registro["casos"]> => (dados && typeof dados.casos === "object" && dados.casos) || {};
+const valores = <T>(valor: Record<string, T> | undefined): T[] => (valor && typeof valor === "object" ? Object.values(valor) : []);
+const casos = (dados?: Dados | null) => (dados && typeof dados.casos === "object" && dados.casos) || {};
 
 // Mesma dobra de cidade do servidor (sem acento, sem caixa, espaços únicos).
 export function dobrar(valor?: unknown): string {
@@ -117,26 +92,26 @@ export function formatarData(iso?: unknown): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
-export function selosDaVaga(vaga?: Registro | null): { texto: string; status: string }[] {
+export function selosDaVaga(vaga?: Vaga | null): { texto: string; status: string }[] {
   const situacao = vaga?.situacao ? SITUACAO[vaga.situacao] : undefined;
   const selos = situacao ? [{ texto: situacao.texto, status: situacao.status }] : [];
   for (const selo of lista<string>(vaga?.selos)) selos.push({ texto: String(selo), status: SELO_STATUS[selo] || "info" });
   return selos;
 }
 
-export function reservasAbertas(dados?: Registro | null): Reserva[] {
-  return valores<Reserva>(casos(dados).reservas).filter(r => Boolean(r?.estado && RESERVAS_ABERTAS.has(r.estado)));
+export function reservasAbertas(dados?: Dados | null): Reserva[] {
+  return valores(casos(dados).reservas).filter(r => Boolean(r?.estado && RESERVAS_ABERTAS.has(r.estado)));
 }
 
-export function movimentacoesAbertas(dados?: Registro | null): Registro[] {
+export function movimentacoesAbertas(dados?: Dados | null): Movimentacao[] {
   return valores(casos(dados).movimentacoes).filter(m => Boolean(m?.estado && MOV_ABERTAS.has(m.estado)));
 }
 
-export function devolucoesAbertas(dados?: Registro | null): Registro[] {
+export function devolucoesAbertas(dados?: Dados | null): Devolucao[] {
   return valores(casos(dados).devolucoes).filter(d => d?.estado === "prevista");
 }
 
-export function contagensAbas(dados?: Registro | null): Record<string, number> {
+export function contagensAbas(dados?: Dados | null): Record<string, number> {
   return {
     necessidades: lista(dados?.vagas).length,
     disponiveis: valores(casos(dados).disponibilidade).length,
@@ -147,8 +122,8 @@ export function contagensAbas(dados?: Registro | null): Record<string, number> {
 }
 
 // pendencias: itens de pendenciaSemVinculo() (frontend/src/paineis/historico-transferencias/vinculo.ts).
-export function alertas(dados?: Registro | null, pendencias?: PendenciaAlerta[] | null): Registro[] {
-  const saida: Registro[] = [];
+export function alertas(dados?: Dados | null, pendencias?: PendenciaAlerta[] | null): AlertaCobertura[] {
+  const saida: AlertaCobertura[] = [];
   const semCobertura = Number(dados?.contagens?.sem_cobertura) || 0;
   if (semCobertura > 0) saida.push({ tipo: "sem_cobertura", texto: `Vagas sem cobertura: ${semCobertura}`, gravidade: "urgente" });
   if (lista(dados?.reservas_vencidas).length) saida.push({ tipo: "reservas_vencidas", texto: "Reservas vencidas — revisar", gravidade: "atencao" });
@@ -162,7 +137,7 @@ export function alertas(dados?: Registro | null, pendencias?: PendenciaAlerta[] 
   return saida;
 }
 
-export function acaoDaVaga(vaga?: Registro | null): { tipo: string; rotulo: string; corpo: Registro } | null {
+export function acaoDaVaga(vaga?: Vaga | null): AcaoVaga | null {
   if (!vaga || vaga.reserva_id) return null;
   if (vaga.situacao === "atendivel" && vaga.serie) return { tipo: "reservar", rotulo: "Reservar", corpo: { demanda_id: vaga.demanda_id, serie: vaga.serie } };
   if (vaga.situacao === "condicionada" && vaga.devolucao_id) {
@@ -172,7 +147,7 @@ export function acaoDaVaga(vaga?: Registro | null): { tipo: string; rotulo: stri
 }
 
 // Ações de uma reserva aberta. "local" só quando a máquina já está na cidade da necessidade.
-export function acoesDaReserva(reserva?: Registro | null, demanda?: Registro | null, disponibilidade?: Registro | null): string[] {
+export function acoesDaReserva(reserva?: Reserva | null, demanda?: Partial<Demanda> | null, disponibilidade?: Disponibilidade | null): string[] {
   if (!reserva) return [];
   if (reserva.estado === "em_espera") return ["cancelar"];
   if (reserva.estado !== "ativa") return [];
@@ -184,12 +159,12 @@ export function acoesDaReserva(reserva?: Registro | null, demanda?: Registro | n
   return acoes;
 }
 
-export function itensKit(reserva?: Registro | null): { item: string; rotulo: string; marcado: boolean }[] {
+export function itensKit(reserva?: Reserva | null): { item: string; rotulo: string; marcado: boolean }[] {
   const kit = reserva?.kit && typeof reserva.kit === "object" ? reserva.kit : {};
   return Object.keys(kit).map(item => ({ item, rotulo: ITENS_KIT[item] || item, marcado: Boolean(kit[item]) }));
 }
 
-export function acoesDaMovimentacao(mov?: Registro | null): string[] {
+export function acoesDaMovimentacao(mov?: Movimentacao | null): string[] {
   if (!mov) return [];
   const estado = mov.estado;
   // "cancelar" em preparada, gerada e coletada (transporte): o servidor devolve a reserva com a validade original.
@@ -208,15 +183,15 @@ export function textoBloqueio(motivo?: unknown): string {
 }
 
 // Erros do servidor chegam como {detail: {codigo, mensagem}}; 422 do Pydantic chega como lista.
-export function mensagemErro(corpo?: Registro | null, status?: number): string {
+export function mensagemErro(corpo?: Record<string, unknown> | null, status?: number): string {
   const detail = corpo?.detail;
-  if (detail && typeof detail === "object" && !Array.isArray(detail) && typeof detail.mensagem === "string" && detail.mensagem) return detail.mensagem;
+  if (detail && typeof detail === "object" && !Array.isArray(detail) && "mensagem" in detail && typeof detail.mensagem === "string" && detail.mensagem) return detail.mensagem;
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail) && detail.length) return "Dados inválidos: confira os campos e tente de novo.";
   if (status === 0) return "Sem resposta do servidor local. Tente de novo.";
   return "Não foi possível concluir a ação da cobertura.";
 }
 
-export function exigeConferenciaManutencao(dados?: Registro | null): boolean {
+export function exigeConferenciaManutencao(dados?: Dados | null): boolean {
   return Boolean(dados?.manutencao) && dados!.manutencao!.verificada === false;
 }

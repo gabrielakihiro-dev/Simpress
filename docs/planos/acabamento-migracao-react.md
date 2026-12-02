@@ -314,7 +314,7 @@ Em cada bloco E4:
 | Bloco | Estado | PR |
 |---|---|---|
 | E1-B1 | feito (02/12/2026) | — |
-| E1-B1b | feito parcial (02/12/2026): 8 arquivos limpos; `cobertura/tipos.ts` e `sebrae-dashboard/tipos.ts` adiados para os blocos dos consumidores | — |
+| E1-B1b | feito (02/12/2026): 8 arquivos iniciais + módulos adiados `cobertura/` e `sebrae-dashboard/` limpos | #479+ |
 | E1-B2 | feito (02/12/2026) | — |
 | E1-B3 | feito (02/12/2026) | — |
 | E1-B4 | feito (02/12/2026) | — |

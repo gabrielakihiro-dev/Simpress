@@ -29,11 +29,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/cobertura/tipos.ts": {
-      "anyKeyword": 1,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
     "frontend/src/paineis/cockpit-chamados/estado.ts": {
       "anyKeyword": 0,
       "qualquer": 0,
@@ -143,11 +138,6 @@
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
-    },
-    "frontend/src/paineis/sebrae-dashboard/tipos.ts": {
-      "anyKeyword": 4,
-      "qualquer": 0,
-      "asUnknownAs": 0
     },
     "frontend/src/paineis/transporte/montar.tsx": {
       "anyKeyword": 0,

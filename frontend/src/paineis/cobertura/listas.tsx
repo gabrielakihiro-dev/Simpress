@@ -10,7 +10,7 @@ import {
 import { Botao, Campo, Grupo, Selo } from "./componentes";
 import { ler } from "./estado";
 import * as modelo from "./modelo";
-import { casos, type Aba, type Dados, type Equipamento, type Registro } from "./tipos";
+import { casos, type Aba, type AcaoVaga, type CandidatoHistorico, type Dados, type Demanda, type Devolucao, type Disponibilidade, type Equipamento, type Movimentacao, type Reserva, type Vaga } from "./tipos";
 
 /* ---------- Tipo e modelo de cada série: vêm do cadastro oficial (campo "equipamentos" da API) ---------- */
 // Série fora do cadastro não tem tipo: só aparece em "Todos". A necessidade (vaga) usa o perfil pedido nela.
@@ -30,7 +30,7 @@ function equipamentosPorSerie(dados: Dados | null): (serie: unknown) => Equipame
   return serie => mapa.get(modelo.chaveSerie(serie));
 }
 
-export interface Ligacao { acao: Registro; vaga: Registro }
+export interface Ligacao { acao: AcaoVaga; vaga: Vaga }
 /* ---------- fim do filtro por tipo ---------- */
 
 export type Folha = { tipo: "necessidade" } | { tipo: "reservas" | "movimento" | "devolucoes"; id: string };
@@ -38,21 +38,21 @@ export type Folha = { tipo: "necessidade" } | { tipo: "reservas" | "movimento" |
 export interface Contexto {
   escrita: boolean; // false com o servidor bloqueado (503): nenhum botão que grava
   abrir: (folha: Folha) => void;
-  aoReservar: (acao: Registro, vaga: Registro) => Promise<unknown>;
+  aoReservar: (acao: AcaoVaga, vaga: Vaga) => Promise<unknown>;
 }
 
 export interface Visao {
-  vagas: Registro[];
-  disponiveis: Registro[];
-  lista: Registro[]; // tabela "Lista de disponíveis": só a busca filtra
-  reservas: Registro[];
-  movimentos: Registro[];
-  devolucoes: Registro[];
-  demandas: Record<string, Registro>;
-  disponibilidades: Record<string, Registro>;
+  vagas: Vaga[];
+  disponiveis: Disponibilidade[];
+  lista: Disponibilidade[]; // tabela "Lista de disponíveis": só a busca filtra
+  reservas: Reserva[];
+  movimentos: Movimentacao[];
+  devolucoes: Devolucao[];
+  demandas: Record<string, Demanda>;
+  disponibilidades: Record<string, Disponibilidade>;
   porSerie: Map<string, Ligacao>;
   equipamento: (serie: unknown) => Equipamento | undefined;
-  nota: (reg: Registro) => string;
+  nota: (reg: Disponibilidade) => string;
 }
 
 export function montarVisao(dados: Dados | null, textoBusca: string, tipo: Tipo): Visao {
@@ -66,11 +66,11 @@ export function montarVisao(dados: Dados | null, textoBusca: string, tipo: Tipo)
     if (acao?.tipo === "reservar" && !porSerie.has(chave)) porSerie.set(chave, { acao, vaga });
   }
   const equipamento = equipamentosPorSerie(dados);
-  const tipoDaSerie = (reg: Registro) => tipoPassa(tipo, equipamento(reg.serie)?.tipo);
+  const tipoDaSerie = (reg: { serie?: string }) => tipoPassa(tipo, equipamento(reg.serie)?.tipo);
   const achaBusca = (...textos: unknown[]) => !busca || textos.some(t => modelo.dobrar(t).includes(busca));
   const bloqueios = new Map<string, string>((dados?.bloqueios || []).map(b => [modelo.chaveSerie(b.serie), b.motivo]));
-  const sinais = new Map<string, string>((dados?.sinais || []).map(s => [modelo.chaveSerie(s.serie), s.sinal]));
-  const porSerieAlfa = (a: Registro, b: Registro) => String(a.serie).localeCompare(String(b.serie));
+  const sinais = new Map<string, string>((dados?.sinais || []).map(s => [modelo.chaveSerie(s.serie), s.sinal || ""]));
+  const porSerieAlfa = (a: { serie: string }, b: { serie: string }) => String(a.serie).localeCompare(String(b.serie));
   // A cidade da vaga também conta: quem busca pela cidade da vaga não pode perder o botão Reservar.
   const lista = Object.values(disponibilidades)
     .filter(reg => achaBusca(reg.serie, reg.cidade, porSerie.get(modelo.chaveSerie(reg.serie))?.vaga.cidade))
@@ -134,14 +134,14 @@ const Abrir = ({ rotulo, serie, ctx, folha }: { rotulo: string; serie: string; c
     : null
 );
 
-function ItemNecessidade({ vaga, visao, ctx }: { vaga: Registro; visao: Visao; ctx: Contexto }) {
-  const demanda = visao.demandas[vaga.demanda_id] || {};
+function ItemNecessidade({ vaga, visao, ctx }: { vaga: Vaga; visao: Visao; ctx: Contexto }) {
+  const demanda = visao.demandas[vaga.demanda_id];
   const acao = modelo.acaoDaVaga(vaga);
   const espera = acao?.tipo === "reservar_espera" ? acao : null;
-  const cancelavel = vaga.indice === 1 && demanda.estado === "aberta";
+  const cancelavel = Boolean(demanda) && vaga.indice === 1 && demanda?.estado === "aberta";
   return (
     <li className="cob__item">
-      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k">{`${vaga.indice}/${demanda.quantidade || vaga.indice}`}</span></div>
+      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k">{`${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>
       <span className="cob__k">{`${modelo.formatarData(vaga.data)} · ${vaga.perfil || "—"}${vaga.monitor ? " + monitor" : ""}`}</span>
       <Grupo classe="cob__selos">
         {modelo.selosDaVaga(vaga).map((selo: { texto: string; status: string }, n: number) => <Selo key={n} {...selo} />)}
@@ -151,7 +151,7 @@ function ItemNecessidade({ vaga, visao, ctx }: { vaga: Registro; visao: Visao; c
       {ctx.escrita && (espera || cancelavel) ? (
         <Grupo classe="cob__acoes">
           {espera ? <Botao rotulo={espera.rotulo} variante="secundario" aoClicar={() => ctx.aoReservar(espera, vaga)} rotuloAcessivel={`${espera.rotulo} — ${vaga.serie || ""} para ${vaga.cidade}`} /> : null}
-          {cancelavel ? <Botao rotulo="Cancelar necessidade" variante="perigo" aoClicar={() => cancelarNecessidade(demanda)} rotuloAcessivel={`Cancelar necessidade de ${demanda.cidade}`} /> : null}
+          {demanda && cancelavel ? <Botao rotulo="Cancelar necessidade" variante="perigo" aoClicar={() => cancelarNecessidade(demanda)} rotuloAcessivel={`Cancelar necessidade de ${demanda.cidade}`} /> : null}
         </Grupo>
       ) : null}
     </li>
@@ -178,7 +178,7 @@ const Modelo = ({ serie, visao }: { serie: string; visao: Visao }) => {
   return nome ? <span className="cob__modelo">{nome}</span> : null;
 };
 
-function ItemDisponivel({ reg, visao, ctx }: { reg: Registro; visao: Visao; ctx: Contexto }) {
+function ItemDisponivel({ reg, visao, ctx }: { reg: Disponibilidade; visao: Visao; ctx: Contexto }) {
   const estado = reg.estado_efetivo || reg.estado;
   const ligacao = visao.porSerie.get(modelo.chaveSerie(reg.serie));
   const nota = visao.nota(reg);
@@ -200,7 +200,7 @@ function ItemDisponivel({ reg, visao, ctx }: { reg: Registro; visao: Visao; ctx:
   );
 }
 
-const SelosReserva = ({ reserva }: { reserva: Registro }) => (
+const SelosReserva = ({ reserva }: { reserva: Reserva }) => (
   <Grupo classe="cob__selos">
     <Selo texto={modelo.ESTADO_RESERVA[reserva.estado] || reserva.estado} status={reserva.estado === "ativa" ? "ok" : "alerta"} />
     {reserva.kit_pronto ? <Selo texto="Kit pronto" status="ok" /> : null}
@@ -208,10 +208,10 @@ const SelosReserva = ({ reserva }: { reserva: Registro }) => (
   </Grupo>
 );
 
-const tipoDivergencia = (mov: Registro): string =>
-  mov.divergencia ? (modelo.TIPOS_DIVERGENCIA.find(([v]) => v === mov.divergencia.tipo) || [])[1] || mov.divergencia.tipo : "";
+const tipoDivergencia = (mov: Movimentacao): string =>
+  mov.divergencia ? (modelo.TIPOS_DIVERGENCIA.find(([v]) => v === mov.divergencia?.tipo) || [])[1] || mov.divergencia.tipo : "";
 
-const SelosMovimento = ({ mov }: { mov: Registro }) => (
+const SelosMovimento = ({ mov }: { mov: Movimentacao }) => (
   <Grupo classe="cob__selos">
     <Selo texto={modelo.ESTADO_MOVIMENTACAO[mov.estado] || mov.estado} status={mov.estado === "recebida_com_divergencia" ? "erro" : "info"} />
     {mov.tipo === "local" ? <Selo texto="Sem Transporte" status="info" /> : null}
@@ -219,13 +219,13 @@ const SelosMovimento = ({ mov }: { mov: Registro }) => (
   </Grupo>
 );
 
-const situacaoDaDevolucao = (dev: Registro): string => dev.situacao || dev.estado;
-const SeloDevolucao = ({ dev }: { dev: Registro }) => (
+const situacaoDaDevolucao = (dev: Devolucao): string => dev.situacao || dev.estado;
+const SeloDevolucao = ({ dev }: { dev: Devolucao }) => (
   <Selo texto={modelo.SITUACAO_DEVOLUCAO[situacaoDaDevolucao(dev)] || situacaoDaDevolucao(dev)} status={situacaoDaDevolucao(dev) === "atrasada" ? "erro" : "info"} />
 );
 
-function ItemReserva({ reserva, visao, ctx }: { reserva: Registro; visao: Visao; ctx: Contexto }) {
-  const demanda = visao.demandas[reserva.demanda_id] || {};
+function ItemReserva({ reserva, visao, ctx }: { reserva: Reserva; visao: Visao; ctx: Contexto }) {
+  const demanda: Partial<Demanda> = visao.demandas[reserva.demanda_id] || {};
   return (
     <li className="cob__item">
       <div className="cob__lin"><Serie serie={reserva.serie} visao={visao} /><span className="cob__k">{`até ${modelo.formatarData(reserva.valida_ate) || "—"}`}</span></div>
@@ -237,7 +237,7 @@ function ItemReserva({ reserva, visao, ctx }: { reserva: Registro; visao: Visao;
   );
 }
 
-function ItemMovimento({ mov, visao, ctx }: { mov: Registro; visao: Visao; ctx: Contexto }) {
+function ItemMovimento({ mov, visao, ctx }: { mov: Movimentacao; visao: Visao; ctx: Contexto }) {
   return (
     <li className="cob__item">
       <div className="cob__lin"><Serie serie={mov.serie} visao={visao} /></div>
@@ -249,7 +249,7 @@ function ItemMovimento({ mov, visao, ctx }: { mov: Registro; visao: Visao; ctx: 
   );
 }
 
-function ItemDevolucao({ dev, visao, ctx }: { dev: Registro; visao: Visao; ctx: Contexto }) {
+function ItemDevolucao({ dev, visao, ctx }: { dev: Devolucao; visao: Visao; ctx: Contexto }) {
   return (
     <li className="cob__item">
       <div className="cob__lin"><Serie serie={dev.serie} visao={visao} /><SeloDevolucao dev={dev} /></div>
@@ -306,7 +306,7 @@ export function Cartoes({ visao, ctx, ocupado, carregado, chip }: CartoesProps) 
 // Tabela no desktop, cartões no celular (TabelaNl).
 export function ListaDisponiveis({ visao, ctx, carregado }: { visao: Visao; ctx: Contexto; carregado: boolean }) {
   return (
-    <TabelaNl<Registro>
+    <TabelaNl<Disponibilidade>
       legenda="Lista de disponíveis"
       linhas={visao.lista}
       chaveLinha={reg => String(reg.serie)}
@@ -346,7 +346,7 @@ export function ListaDisponiveis({ visao, ctx, carregado }: { visao: Visao; ctx:
 // Não controlado: a caixa marca na hora e a gravação que falha desfaz a marca. A folha continua montada depois da releitura, então a trava sai em qualquer resultado.
 // A trava é um ref (não `disabled`): desabilitar a caixa focada derrubaria o foco para o body; clique durante a gravação é ignorado e a marca volta.
 // O aria-busy só informa (leitor de tela e testes) que o kit está gravando; quem trava é o ref, que vale já no primeiro clique.
-function Kit({ reserva }: { reserva: Registro }) {
+function Kit({ reserva }: { reserva: Reserva }) {
   const travado = useRef(false);
   const [gravando, setGravando] = useState(false);
   return (
@@ -382,8 +382,8 @@ function Kit({ reserva }: { reserva: Registro }) {
   );
 }
 
-function ConteudoReserva({ reserva, visao, fechar }: { reserva: Registro; visao: Visao; fechar: () => void }) {
-  const demanda = visao.demandas[reserva.demanda_id] || {};
+function ConteudoReserva({ reserva, visao, fechar }: { reserva: Reserva; visao: Visao; fechar: () => void }) {
+  const demanda: Partial<Demanda> = visao.demandas[reserva.demanda_id] || {};
   const acoes: string[] = modelo.acoesDaReserva(reserva, demanda, visao.disponibilidades[modelo.chaveSerie(reserva.serie)]);
   return (
     <>
@@ -405,9 +405,9 @@ function ConteudoReserva({ reserva, visao, fechar }: { reserva: Registro; visao:
   );
 }
 
-function Vincular({ mov }: { mov: Registro }) {
+function Vincular({ mov }: { mov: Movimentacao }) {
   const [aberto, setAberto] = useState(false);
-  const candidatos: Registro[] = Array.isArray(mov.candidatos_historico) ? mov.candidatos_historico : [];
+  const candidatos: CandidatoHistorico[] = Array.isArray(mov.candidatos_historico) ? mov.candidatos_historico : [];
   return (
     <>
       <Botao rotulo="Vincular transferência já gerada" variante="secundario" aoClicar={() => setAberto(true)} rotuloAcessivel={`Vincular transferência já gerada — ${mov.serie}`} />
@@ -429,7 +429,10 @@ function Vincular({ mov }: { mov: Registro }) {
   );
 }
 
-function Recebimento({ mov, hoje }: { mov: Registro; hoje?: string }) {
+const tipoDivergenciaValido = (valor: string): "serie_diferente" | "item_faltando" | "avaria" =>
+  valor === "item_faltando" || valor === "avaria" ? valor : "serie_diferente";
+
+function Recebimento({ mov, hoje }: { mov: Movimentacao; hoje?: string }) {
   const caixa = useRef<HTMLDivElement>(null);
   const campo = (nome: string) => caixa.current?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${nome}"]`)?.value ?? "";
   const recebimento = () => ({ recebido_por: campo("recebido_por").trim(), data: campo("data"), comprovante: campo("comprovante").trim() || null });
@@ -451,7 +454,7 @@ function Recebimento({ mov, hoje }: { mov: Registro; hoje?: string }) {
         variante="secundario"
         aoClicar={() => mudarEstado(mov, "recebida_com_divergencia", {
           ...recebimento(),
-          divergencia: { tipo: campo("tipo"), descricao: campo("descricao").trim(), serie_recebida: campo("serie_recebida").trim() || null },
+          divergencia: { tipo: tipoDivergenciaValido(campo("tipo")), descricao: campo("descricao").trim(), serie_recebida: campo("serie_recebida").trim() || null },
         }, "Divergência registrada.")}
         rotuloAcessivel={`Registrar divergência — ${mov.serie}`}
       />
@@ -459,7 +462,7 @@ function Recebimento({ mov, hoje }: { mov: Registro; hoje?: string }) {
   );
 }
 
-function Resolver({ mov }: { mov: Registro }) {
+function Resolver({ mov }: { mov: Movimentacao }) {
   const serie = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -478,7 +481,7 @@ function Resolver({ mov }: { mov: Registro }) {
   );
 }
 
-function ConteudoMovimento({ mov, hoje }: { mov: Registro; hoje?: string }) {
+function ConteudoMovimento({ mov, hoje }: { mov: Movimentacao; hoje?: string }) {
   const acoes: string[] = modelo.acoesDaMovimentacao(mov);
   return (
     <>
@@ -499,7 +502,7 @@ function ConteudoMovimento({ mov, hoje }: { mov: Registro; hoje?: string }) {
   );
 }
 
-function ConteudoDevolucao({ dev }: { dev: Registro }) {
+function ConteudoDevolucao({ dev }: { dev: Devolucao }) {
   const novaData = useRef<HTMLInputElement>(null);
   return (
     <>
