@@ -153,16 +153,24 @@ class PluginAntigravityTest(unittest.TestCase):
             self._criar_plugin_valido(raiz)
             self.assertEqual([], falhas(conferir.checar_plugin_antigravity(raiz)))
 
-    def test_falta_paridade_com_claude_da_falha(self) -> None:
+    def test_agente_central_ausente_da_falha(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)
             plugin = self._criar_plugin_valido(raiz)
-            (raiz / ".claude" / "agents" / "extra.md").write_text(
-                "---\nname: extra\ndescription: d\nmodel: haiku\n---\n",
+            (plugin / "agents" / "batedor.md").unlink()
+            motivos = falhas(conferir.checar_plugin_antigravity(raiz))
+            self.assertTrue(any("batedor.md" in m and "ausente" in m for m in motivos), msg=f"{plugin}: {motivos}")
+
+    def test_agente_extra_fora_dos_centrais_da_falha(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            plugin = self._criar_plugin_valido(raiz)
+            (plugin / "agents" / "leitor-logs.md").write_text(
+                "---\nname: leitor-logs\ndescription: d\nsubagent: true\nmainAgent: false\ntools: [read_file]\n---\n",
                 encoding="utf-8",
             )
             motivos = falhas(conferir.checar_plugin_antigravity(raiz))
-            self.assertTrue(any("extra.md" in m for m in motivos), msg=f"{plugin}: {motivos}")
+            self.assertTrue(any("leitor-logs.md" in m for m in motivos), msg=f"{plugin}: {motivos}")
 
     def test_tools_proibida_da_falha(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -394,7 +394,7 @@ def checar_instrucoes(raiz: Path) -> list[Resultado]:
 # --------------------------------------------------------- plugin Antigravity
 
 def checar_plugin_antigravity(raiz: Path) -> list[Resultado]:
-    """Confere o plugin simpress-maestro (manifest, regras, agentes, paridade e hooks)."""
+    """Confere o plugin simpress-maestro (manifest, regras, agentes e hooks)."""
     area = "plugin-agy"
     plugin_dir = raiz / AGY_PLUGIN_DIR
     if not plugin_dir.is_dir():
@@ -447,6 +447,8 @@ def checar_plugin_antigravity(raiz: Path) -> list[Resultado]:
                 problemas.append("falta tools")
             elif any(t.split("(")[0].strip() in TOOLS_PROIBIDAS_AGY for t in tools):
                 problemas.append("tools contem ferramenta de delegacao proibida")
+            if arq.stem not in AGENTES_CENTRAIS:
+                problemas.append("agente fora de AGENTES_CENTRAIS")
             if problemas:
                 res.append(Resultado(FALHA, area, item, "; ".join(problemas)))
             else:

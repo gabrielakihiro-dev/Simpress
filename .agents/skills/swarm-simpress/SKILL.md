@@ -25,9 +25,9 @@ description: Orquestra trabalhos paralelos grandes no Simpress com `/swarm`, dis
 | **Neon (Medium / High)** | `revisor` (Medium/High), `implementador` (High), `arquiteto` (High, 1ª tentativa) | `"inherit"` (`revisor`, `arquiteto`); `"share"` (`implementador`) | Ponytail `/review`, auditoria de segurança/LGPD, segunda opinião, automações críticas e arquitetura |
 | **Carbon (High / xHigh)** | `arquiteto` (ou impasse de `implementador`/`depurador`) | `"inherit"` (`"share"` se editar) | **Somente escalonamento** quando o Neon (High) não conseguir resolver |
 
-4. Para varrer ou migrar N arquivos/telas independentes com o mesmo papel, use sharding com `tasks`:
+3. Para varrer ou migrar N arquivos/telas independentes com o mesmo papel, use sharding com `tasks`:
    `swarm(action="add", name="<papel>", tasks=["<alvo-1>", "<alvo-2>", ...], model="<Hydrogen|Neon|Carbon>", workspace="...", brief="...")`.
-5. Dê no `brief` apenas os arquivos de propriedade do worker, as restrições do `AGENTS.md` e o critério de pronto.
+4. Dê no `brief` apenas os arquivos de propriedade do worker, as restrições do `AGENTS.md` e o critério de pronto.
 
 ## Proteção do notebook, integração e verificação única
 

@@ -8,18 +8,18 @@ description: Orquestra tarefas de projeto do Simpress com subagentes por papel e
 ## Papel da conversa principal
 
 - A conversa principal é o maestro: entende o pedido, define o escopo, toma decisões, mantém o usuário informado, integra os resultados e responde pelo estado final.
-- Resolva diretamente tarefas pequenas, como uma busca, um comando ou uma edição curta em 1 arquivo. Delegue quando a leitura ampla, a implementação em várias etapas ou uma revisão independente trouxer economia de tokens ou qualidade clara.
+- Resolva diretamente tarefas triviais de 1–3 passos (uma busca, um comando ou uma edição curta), sem abrir subagente nem worker. Delegue quando a leitura ampla, a implementação em várias etapas ou uma revisão independente trouxer economia de tokens ou qualidade clara.
 
 ## Maestro no Antigravity (AI Pro: exclusivamente Hydrogen, Neon e Carbon)
 
-Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 3.1 Pro). No `invoke_subagent`, passe `Model: "inherit"` (ou omita) para herdar o modelo ativo da sessão sem acionar Flash/3.1 Pro; no `/swarm`, selecione explicitamente os nomes reais via `swarm(action="models")`:
+Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 3.1 Pro) com **Roteamento Híbrido (Opção A)** entre os **10 subagentes consolidados**: no mesmo modelo/esforço do chat, use `invoke_subagent(..., Model="inherit")` (reutilizando subagente ocioso via `send_message`); em modelo/esforço diferente, dispare **1 worker pontual** via `/swarm` (`swarm(action="add", ...)` + `swarm(action="kill", ...)` ao concluir); em 3+ frentes paralelas, use `/swarm` completo (`swarm-simpress`):
 
 | Modelo e esforço | Equivalente Claude | Subagentes e uso |
 |---|---|---|
-| **Hydrogen (Low)** | Haiku 5.5 (leitura/busca) | `batedor`, `leitor-logs`, `conferente-glossario`, `auditor-dependencias`, `testador-acessibilidade`, `research` |
-| **Hydrogen (Medium)** | Sonnet 5.5 (execuções diretas padrão) | `executor`, `testador`, `testador-e2e`, `front-react`, `refatorador`, `documentador`, `segunda-opiniao`, `browser` |
+| **Hydrogen (Low)** | Haiku 5.5 (leitura/busca) | `batedor`, `documentador` (leitura de logs e conferência com `GLOSSARY.md`), `research` |
+| **Hydrogen (Medium)** | Sonnet 5.5 (execuções diretas padrão) | `executor`, `testador`, `testador-e2e` (inclui WCAG 2.2 AA), `front-react`, `documentador`, `browser` |
 | **Hydrogen (High)** | Sonnet 5.5 (esforço alto) | `depurador` (causa raiz) e `executor` em execuções diretas multiarquivo ou lógica complexa |
-| **Neon (High)** | Opus 5.5 (cirúrgico) | `revisor` (pré-PR), `implementador` (portal/SharePoint/OS/Endpoint), `auditor-seguranca`, 1ª passagem do `arquiteto` |
+| **Neon (Medium / High)** | Opus 5.5 (cirúrgico) | `revisor` (Medium para revisão padrão, High para complexa/segurança), `implementador` (High: portal/SharePoint/OS/Endpoint), 1ª passagem do `arquiteto` (High) |
 | **Carbon (High / xHigh)** | Fable 5.2 (escalonamento raro) | `arquiteto` (ou impasse de `implementador`/`depurador`) **somente quando o Neon (High) não conseguir resolver** |
 
 - **Economia no plano AI Pro sem perder eficiência:**
@@ -57,4 +57,4 @@ Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 
 
 - A conversa principal mantém a responsabilidade por escopo, decisões, integrações, autorizações e comunicação final com o usuário.
 - Siga as regras do `AGENTS.md` do Simpress, inclusive preservação de alterações locais, dados operacionais, limites de autorização e validação aplicável. Esta skill complementa essas regras; não as substitui.
-- Não delegue só para usar um modelo diferente: se explicar a tarefa ao subagente custa mais que executá-la, faça diretamente.
+- Não abra subagente ou worker em tarefa trivial (1–3 passos): se explicar a tarefa custa mais que executá-la, faça diretamente na conversa principal.

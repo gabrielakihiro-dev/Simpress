@@ -17,8 +17,20 @@ describe("session-start-maestro hook", () => {
   it("injeta orientacao AI Pro com Hydrogen, Neon e Carbon, sem Flash nem 3.1 Pro", () => {
     const out = buildOutput();
     const msg = out.injectSteps?.[0]?.systemMessage?.systemMessage || "";
-    for (const token of ["AI Pro", "Hydrogen", "Neon", "Carbon", "Low", "Medium", "High", "xHigh", "ask_question", "#PR", "#CI", "merge", "git pull", "/swarm", "swarm-simpress"]) {
+    for (const token of ["AI Pro", "Hydrogen", "Neon", "Carbon", "Low", "Medium", "High", "xHigh", "ask_question", "invoke_subagent", "send_message", "kill", "#PR", "#CI", "merge", "git pull", "/swarm", "swarm-simpress"]) {
       assert.ok(msg.includes(token), `Esperava encontrar '${token}' na mensagem de SessionStart`);
+    }
+    for (const removed of [
+      "leitor-logs",
+      "conferente-glossario",
+      "auditor-dependencias",
+      "testador-acessibilidade",
+      "refatorador",
+      "segunda-opiniao",
+      "auditor-seguranca",
+      "/advisor",
+    ]) {
+      assert.ok(!msg.includes(removed), `Nao deve citar '${removed}' na mensagem de SessionStart`);
     }
     assert.ok(!/flash_lite|\bflash\b|3\.1\s*pro/i.test(msg), "Nao deve recomendar Flash nem 3.1 Pro");
   });
