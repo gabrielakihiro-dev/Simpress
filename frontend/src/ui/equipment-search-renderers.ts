@@ -1,14 +1,41 @@
 /** Row builder for the full equipment search; the autocomplete rows are React (paineis/pesquisa-equipamento/autocomplete.tsx). */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
 
-export function createEquipmentSearchRenderers(context: Qualquer) {
+export interface EquipmentSearchItem {
+  serial: string;
+  tipo?: string;
+  modelo?: string;
+  apelido?: string;
+  usuarios_logados?: string;
+  usuarios_logados_origem?: string;
+  usuarios_logados_informado_em?: string;
+  usuarios_logados_pendencia?: boolean;
+  usuarios_logados_candidatos?: unknown;
+  nome_pessoa?: string;
+  nome_pessoa_origem?: string;
+  invall_alias_status?: string;
+  invall_alias_detail?: string;
+  retirada_cidade?: string;
+}
+
+export interface EquipmentSearchRenderersContext {
+  dom: {
+    escapeHtml: (text: string) => string;
+    highlightMatch: (text: string, query: string) => string;
+  };
+  loggedUserMarkers?: {
+    tituloManual?: (informadoEm?: string) => string;
+    textoAmbiguo?: (candidatos?: unknown) => string;
+    TITULO_AMBIGUO?: string;
+  };
+}
+
+export function createEquipmentSearchRenderers(context: EquipmentSearchRenderersContext) {
   const { escapeHtml, highlightMatch } = context.dom;
   // Read when rendering: app.ts sets context.loggedUserMarkers after this module loads.
-  const tituloManual = (informadoEm: Qualquer): string => context.loggedUserMarkers?.tituloManual?.(informadoEm) || "Usuário logado informado manualmente";
-  const textoAmbiguo = (candidatos: Qualquer): string => context.loggedUserMarkers?.textoAmbiguo?.(candidatos) || "";
+  const tituloManual = (informadoEm?: string): string => context.loggedUserMarkers?.tituloManual?.(informadoEm) || "Usuário logado informado manualmente";
+  const textoAmbiguo = (candidatos?: unknown): string => context.loggedUserMarkers?.textoAmbiguo?.(candidatos) || "";
 
-  function conteudoLinhaResultado(item: Qualquer, currentQuery: Qualquer): string {
+  function conteudoLinhaResultado(item: EquipmentSearchItem, currentQuery: string): string {
     let tipoIcon = "laptop";
     let tipoBadgeClass = "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
 
@@ -79,7 +106,7 @@ export function createEquipmentSearchRenderers(context: Qualquer) {
       `;
   }
 
-  function criarLinhaPesquisaCompleta(item: Qualquer, index: number, currentQuery: Qualquer, onSelect: Qualquer): HTMLElement {
+  function criarLinhaPesquisaCompleta(item: EquipmentSearchItem, index: number, currentQuery: string, onSelect: (event: MouseEvent) => void): HTMLElement {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "autocomplete-row group w-full text-left px-4 py-2.5 cursor-pointer flex items-center justify-between gap-3 rounded-lg";

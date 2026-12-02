@@ -1,7 +1,12 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
+export interface NotificationsOptions {
+  document: Document;
+  window: Window & typeof globalThis;
+  lucide: { createIcons: (opts?: { root?: ParentNode }) => void };
+  motion?: { reveal: (el: Element) => void; dismiss: (el: Element, done: () => void) => void } | null;
+  createIcon: (name: string, className?: string) => Element;
+}
 
-export function createNotifications(options: Qualquer) {
+export function createNotifications(options: NotificationsOptions) {
   const { document, window, lucide, motion, createIcon } = options;
 
   const statuses: Readonly<Record<string, string>> = Object.freeze({ success: "ok", error: "erro", warning: "alerta", info: "info" });
@@ -20,7 +25,7 @@ export function createNotifications(options: Qualquer) {
   }
 
   function show(message: unknown, type: string = "success"): void {
-    const container = document.getElementById("toast-container");
+    const container = document.getElementById("toast-container")!;
     const toast = document.createElement("div");
     toast.setAttribute("role", type === "error" ? "alert" : "status");
     toast.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
@@ -55,7 +60,7 @@ export function createNotifications(options: Qualquer) {
       toast.addEventListener("mouseleave", () => { mouse = false; retomar(); });
     }
     toast.addEventListener("focusin", () => { foco = true; pausar(); });
-    toast.addEventListener("focusout", (evento: Qualquer) => { if (toast.contains(evento.relatedTarget)) return; foco = false; retomar(); });
+    toast.addEventListener("focusout", (evento) => { if (toast.contains(evento.relatedTarget as Node | null)) return; foco = false; retomar(); });
   }
 
   return Object.freeze({ show });

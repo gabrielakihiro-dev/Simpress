@@ -1,10 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Marca "Simpress" em metal liquido (LiquidMetal da Paper, WebGL2, @paper-design/shaders 0.0.81).
 // Sem WebGL2 ou se algo falhar, o texto da marca continua visivel (fallback).
 // O paper-shaders segue como módulo do navegador em /static/vendor/ (external no vite.config.mts); os tipos
 // mínimos dele estão em frontend/types/vendor/ (mapeados por `paths` no tsconfig.json).
 // Só 4 módulos do pacote (não o index.js, que puxa 35) e só depois do carregamento, para o efeito não atrasar a abertura.
-type Qualquer = any;
+import type { ShaderMount as ShaderMountClass } from "/static/vendor/paper-shaders-0.0.81/shader-mount.js";
 
 const TEXTO = "Simpress";
 const CONFIG = {
@@ -62,10 +61,10 @@ async function montar(el: HTMLElement): Promise<void> {
   // A Paper procura style[data-paper-shader] e, se nao acha, injeta um <style> proprio, que a CSP
   // (style-src 'self') bloqueia. As mesmas regras estao em ck-cockpit.css; aqui o achado e simulado
   // so durante a montagem.
-  let mount: Qualquer;
-  const doc: Qualquer = document;
+  let mount: ShaderMountClass;
+  const doc: { querySelector: (this: Document, seletor: string) => Element | null } = document;
   const procurar = doc.querySelector;
-  doc.querySelector = function (this: Qualquer, seletor: string) {
+  doc.querySelector = function (this: Document, seletor: string): Element | null {
     return seletor === "style[data-paper-shader]" ? document.head : procurar.call(this, seletor);
   };
   try {

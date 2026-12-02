@@ -1,7 +1,18 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Qualquer = any;
+export type DialogWindow = (Window & typeof globalThis) | (Window & typeof globalThis & Record<string, unknown>);
 
-export function createAccessibleDialogs(options: Qualquer) {
+export interface AccessibleDialogsOptions {
+  document: Document;
+  window: DialogWindow;
+  motion?: {
+    openOverlay: (modal: HTMLElement) => void;
+    closeOverlay: (modal: HTMLElement, done: () => void) => void;
+  } | null;
+  HTMLElement?: typeof HTMLElement;
+  requestAnimationFrame: (callback: FrameRequestCallback) => number;
+  lucide: { createIcons: (opts?: { root?: ParentNode }) => void };
+}
+
+export function createAccessibleDialogs(options: AccessibleDialogsOptions) {
   const {
     document,
     window,
@@ -11,9 +22,9 @@ export function createAccessibleDialogs(options: Qualquer) {
     lucide,
   } = options;
 
-  const returnFocus = new Map<Qualquer, Qualquer>();
+  const returnFocus = new Map<HTMLElement, Element | null>();
 
-  function isConnectedVisibleElement(element: Qualquer): boolean {
+  function isConnectedVisibleElement(element: Element | null | undefined): element is HTMLElement {
     if (!element
       || (HTMLElementType && !(element instanceof HTMLElementType))
       || !element.isConnected
@@ -26,7 +37,7 @@ export function createAccessibleDialogs(options: Qualquer) {
     return style.visibility !== "hidden" && style.display !== "none";
   }
 
-  function stackLevel(modal: Qualquer): number {
+  function stackLevel(modal: HTMLElement): number {
     const inline = Number(modal.style?.zIndex);
     if (inline) return inline;
     if (typeof window.getComputedStyle !== "function") return 0;
@@ -35,7 +46,7 @@ export function createAccessibleDialogs(options: Qualquer) {
 
   // Every overlay shares one z-index in CSS, so DOM order would decide which one is on top.
   // Raise the newly opened dialog above the ones already open, whatever its position in the page.
-  function raiseAbove(modal: Qualquer, openModals: Qualquer[]): void {
+  function raiseAbove(modal: HTMLElement, openModals: HTMLElement[]): void {
     if (!modal.style) return;
     const highest = openModals.filter(item => item !== modal).reduce((top, item) => Math.max(top, stackLevel(item)), 0);
     modal.style.zIndex = highest ? String(highest + 1) : "";
@@ -45,8 +56,8 @@ export function createAccessibleDialogs(options: Qualquer) {
     const modal = document.getElementById(modalId);
     if (!modal) return;
 
-    const openModals: Qualquer[] = [...document.querySelectorAll('[data-accessible-modal="true"]')]
-      .filter((item: Qualquer) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
+    const openModals = [...document.querySelectorAll<HTMLElement>('[data-accessible-modal="true"]')]
+      .filter((item) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
     const previousModal = openModals[openModals.length - 1];
     if (previousModal && previousModal !== modal) {
       previousModal.inert = true;
@@ -61,7 +72,7 @@ export function createAccessibleDialogs(options: Qualquer) {
     modal.dataset.accessibleModal = "true";
     modal.dataset.closeFunction = closeFunction;
 
-    const dialog = modal.firstElementChild;
+    const dialog = modal.firstElementChild as HTMLElement | null;
     if (!dialog) return;
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
@@ -78,7 +89,7 @@ export function createAccessibleDialogs(options: Qualquer) {
     motion?.openOverlay(modal);
     scheduleFrame(() => {
       if (modal.classList.contains("hidden") || modal.dataset.motionClosing === "true" || modal.inert) return;
-      const preferred = initialFocusSelector ? dialog.querySelector(initialFocusSelector) : null;
+      const preferred = initialFocusSelector ? dialog.querySelector<HTMLElement & { disabled?: boolean }>(initialFocusSelector) : null;
       const target = preferred && !preferred.disabled ? preferred : dialog;
       target.focus({ preventScroll: true });
     });
@@ -96,15 +107,15 @@ export function createAccessibleDialogs(options: Qualquer) {
 
     const previousFocus = returnFocus.get(modal);
     returnFocus.delete(modal);
-    const openModals: Qualquer[] = [...document.querySelectorAll('[data-accessible-modal="true"]')]
-      .filter((item: Qualquer) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
+    const openModals = [...document.querySelectorAll<HTMLElement>('[data-accessible-modal="true"]')]
+      .filter((item) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
     const activeModal = openModals[openModals.length - 1];
     if (activeModal) {
       activeModal.inert = false;
       activeModal.removeAttribute("aria-hidden");
       const target = previousFocus && activeModal.contains(previousFocus)
-        ? previousFocus
-        : activeModal.firstElementChild;
+        ? (previousFocus as HTMLElement)
+        : (activeModal.firstElementChild as HTMLElement | null);
       target?.focus({ preventScroll: true });
       return;
     }
@@ -123,13 +134,13 @@ export function createAccessibleDialogs(options: Qualquer) {
     }
   }
 
-  function onKeyDown(event: Qualquer): void {
-    const openModals: Qualquer[] = [...document.querySelectorAll('[data-accessible-modal="true"]')]
-      .filter((item: Qualquer) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
+  function onKeyDown(event: KeyboardEvent): void {
+    const openModals = [...document.querySelectorAll<HTMLElement>('[data-accessible-modal="true"]')]
+      .filter((item) => !item.classList.contains("hidden") && item.dataset.motionClosing !== "true");
     const modal = openModals[openModals.length - 1];
     if (!modal) {
       if (event.key === "Escape" && !document.querySelector(".ck-veu:not([hidden])")) {
-        const disclosure = [...document.querySelectorAll("details[open]")].pop();
+        const disclosure = [...document.querySelectorAll<HTMLDetailsElement>("details[open]")].pop();
         if (disclosure) {
           disclosure.open = false;
           disclosure.querySelector("summary")?.focus();
@@ -140,16 +151,16 @@ export function createAccessibleDialogs(options: Qualquer) {
 
     if (event.key === "Escape") {
       event.preventDefault();
-      const closeFunction = window[modal.dataset.closeFunction];
+      const closeFunction = (window as Window & typeof globalThis & Record<string, unknown>)[modal.dataset.closeFunction!];
       if (typeof closeFunction === "function") closeFunction();
       return;
     }
     if (event.key !== "Tab") return;
 
-    const dialog = modal.firstElementChild;
-    const focusable: Qualquer[] = [...dialog.querySelectorAll(
+    const dialog = modal.firstElementChild as HTMLElement;
+    const focusable = [...dialog.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    )].filter((element: Qualquer) => element.getClientRects().length && !element.closest("[inert]"));
+    )].filter((element) => element.getClientRects().length && !element.closest("[inert]"));
     if (!focusable.length) {
       event.preventDefault();
       dialog.focus();
@@ -172,21 +183,21 @@ export function createAccessibleDialogs(options: Qualquer) {
       ["input-serial", "Número de série do equipamento"],
       ["textarea-resumo-preview", "Resumo da transferência"],
     ]);
-    document.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach((control: Qualquer) => {
+    document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input:not([type="hidden"]), select, textarea').forEach((control) => {
       if (control.labels?.length || control.hasAttribute("aria-label") || control.hasAttribute("aria-labelledby")) return;
       if (!control.id) control.id = `campo-${Math.random().toString(36).slice(2, 9)}`;
 
-      let label: Qualquer = null;
-      let node = control;
+      let label: HTMLLabelElement | null | undefined = null;
+      let node: HTMLElement = control;
       while (node.parentElement && node.parentElement !== document.body && !label) {
         const siblings = [...node.parentElement.children];
         const priorSiblings = siblings.slice(0, siblings.indexOf(node)).reverse();
-        for (const sibling of priorSiblings as Qualquer[]) {
+        for (const sibling of priorSiblings) {
           const candidates = [
-            ...(sibling.matches("label") ? [sibling] : []),
+            ...(sibling.matches("label") ? [sibling as HTMLLabelElement] : []),
             ...sibling.querySelectorAll("label"),
           ];
-          label = candidates.find((candidate: Qualquer) => !candidate.control && !candidate.htmlFor);
+          label = candidates.find((candidate) => !candidate.control && !candidate.htmlFor);
           if (label) break;
         }
         node = node.parentElement;
