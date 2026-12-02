@@ -3,15 +3,24 @@
 import { tentarVincularDeNovo } from "../historico-transferencias/vinculo";
 import { carregarCobertura, escrever, ler } from "./estado";
 import * as modelo from "./modelo";
-import { appAntigo, type Registro } from "./tipos";
+import {
+  appAntigo,
+  type AcaoVaga,
+  type Demanda,
+  type Devolucao,
+  type Movimentacao,
+  type Reserva,
+  type ReservaCriada,
+  type Vaga,
+} from "./tipos";
 import type { Rotas } from "../../api-tipos.gerado";
 
 type Corpo<R extends keyof Rotas> = Rotas[R]["corpo"];
 
 // Devolve a reserva criada (o aviso "Desfazer" usa id e rev dela) ou null se o operador desistiu ou a gravação falhou.
 // Sem pendência de manutenção a confirmação é "Reservar <série>?"; com pendência vale só a de "Manutenção não verificada".
-export async function reservar(acao: Registro, vaga?: Registro): Promise<Registro | null> {
-  const corpo = { ...acao.corpo, manutencao_conferida: false };
+export async function reservar(acao: AcaoVaga, vaga?: Vaga): Promise<ReservaCriada | null> {
+  const corpo: Corpo<"POST /api/cobertura/reservas"> = { ...acao.corpo, manutencao_conferida: false };
   const { dados } = ler();
   if (modelo.exigeConferenciaManutencao(dados)) {
     const confirmado = await appAntigo().confirmarAcao?.({
@@ -32,14 +41,24 @@ export async function reservar(acao: Registro, vaga?: Registro): Promise<Registr
     });
     if (!confirmado) return null;
   }
-  return escrever("POST /api/cobertura/reservas", { corpo }, "Reserva registrada.");
+  const res = await escrever("POST /api/cobertura/reservas", { corpo }, "Reserva registrada.");
+  if (!res) return null;
+  return {
+    id: typeof res.id === "string" ? res.id : undefined,
+    rev: typeof res.rev === "number" ? res.rev : undefined,
+    serie: typeof res.serie === "string" ? res.serie : undefined,
+  };
 }
 
 // Desfaz a reserva recém-criada sem nova confirmação: é o cancelamento direto da reserva, com o rev devolvido na criação.
-export const desfazerReserva = (reserva: Registro) =>
-  escrever("POST /api/cobertura/reservas/{reserva_id}/cancelar", { caminho: { reserva_id: reserva.id }, corpo: { rev: reserva.rev } }, `${reserva.serie} voltou para Disponíveis`);
+export const desfazerReserva = (reserva: ReservaCriada) =>
+  escrever(
+    "POST /api/cobertura/reservas/{reserva_id}/cancelar",
+    { caminho: { reserva_id: reserva.id || "" }, corpo: { rev: reserva.rev ?? 0 } },
+    `${reserva.serie || ""} voltou para Disponíveis`,
+  );
 
-export async function cancelarNecessidade(demanda: Registro) {
+export async function cancelarNecessidade(demanda: Demanda) {
   const ok = await appAntigo().confirmarAcao?.({
     titulo: "Cancelar necessidade",
     mensagem: `A necessidade de ${demanda.cidade} (${modelo.formatarData(demanda.data)}) será cancelada.`,
@@ -56,19 +75,19 @@ export function disponibilidade(serie: string, estado: Corpo<"POST /api/cobertur
   return escrever("POST /api/cobertura/disponibilidade", { corpo }, "Disponibilidade registrada.");
 }
 
-export const renovarReserva = (reserva: Registro) =>
+export const renovarReserva = (reserva: Reserva) =>
   escrever("POST /api/cobertura/reservas/{reserva_id}/renovar", { caminho: { reserva_id: reserva.id }, corpo: { rev: reserva.rev } }, "Reserva renovada.");
 
 // item é a chave do kit lida do arquivo; chave desconhecida volta 422 do servidor, como antes.
-export const alterarKit = (reserva: Registro, item: string, marcado: boolean) =>
+export const alterarKit = (reserva: Reserva, item: string, marcado: boolean) =>
   escrever("POST /api/cobertura/reservas/{reserva_id}/kit",
     { caminho: { reserva_id: reserva.id }, corpo: { item: item as Corpo<"POST /api/cobertura/reservas/{reserva_id}/kit">["item"], marcado, rev: reserva.rev } });
 
-export const entregarSemTransporte = (reserva: Registro) =>
+export const entregarSemTransporte = (reserva: Reserva) =>
   escrever("POST /api/cobertura/movimentacoes", { corpo: { reserva_id: reserva.id, rev: reserva.rev, tipo: "local" } },
     "Entrega sem Transporte registrada; confirme o recebimento em Em movimento.");
 
-export async function cancelarReserva(reserva: Registro) {
+export async function cancelarReserva(reserva: Reserva) {
   const ok = await appAntigo().confirmarAcao?.({
     titulo: "Cancelar reserva",
     mensagem: `A reserva da série ${reserva.serie} será cancelada e a vaga volta a ficar aberta.`,
@@ -79,20 +98,30 @@ export async function cancelarReserva(reserva: Registro) {
 }
 
 // Só preenche o Transporte; quem gera a planilha é sempre o operador. Devolve a movimentação criada, ou null se a gravação falhou (a folha só fecha no sucesso).
-export async function prepararTransporte(reserva: Registro, demanda: Registro) {
+export async function prepararTransporte(reserva: Reserva, demanda?: Partial<Demanda>) {
   const mov = await escrever("POST /api/cobertura/movimentacoes", { corpo: { reserva_id: reserva.id, rev: reserva.rev, tipo: "transporte" } },
     "Transporte preparado: confira os dados e gere a planilha no Transporte.");
   if (!mov) return null;
-  await appAntigo().prepararTransporte?.({ serial: mov.serie, cidade: mov.destino_cidade, obs: demanda?.observacao || "", movimentacao: mov });
+  await appAntigo().prepararTransporte?.({
+    serial: typeof mov.serie === "string" ? mov.serie : "",
+    cidade: typeof mov.destino_cidade === "string" ? mov.destino_cidade : "",
+    obs: demanda?.observacao || "",
+    movimentacao: mov,
+  });
   return mov;
 }
 
-export function mudarEstado(mov: Registro, estado: Corpo<"POST /api/cobertura/movimentacoes/{movimentacao_id}/estado">["estado"], extra: Registro, sucesso: string) {
+export function mudarEstado(
+  mov: Movimentacao,
+  estado: Corpo<"POST /api/cobertura/movimentacoes/{movimentacao_id}/estado">["estado"],
+  extra: Omit<Corpo<"POST /api/cobertura/movimentacoes/{movimentacao_id}/estado">, "estado" | "rev">,
+  sucesso: string,
+) {
   return escrever("POST /api/cobertura/movimentacoes/{movimentacao_id}/estado",
     { caminho: { movimentacao_id: mov.id }, corpo: { estado, rev: mov.rev, ...extra } }, sucesso);
 }
 
-export async function cancelarMovimentacao(mov: Registro) {
+export async function cancelarMovimentacao(mov: Movimentacao) {
   const ok = await appAntigo().confirmarAcao?.({
     titulo: "Cancelar movimentação",
     mensagem: `A movimentação da série ${mov.serie} será cancelada e a reserva volta a ficar ativa.`
@@ -104,15 +133,15 @@ export async function cancelarMovimentacao(mov: Registro) {
   if (ok) await mudarEstado(mov, "cancelada", {}, "Movimentação cancelada; reserva devolvida.");
 }
 
-export const vincularHistorico = (mov: Registro, historicoId: string) =>
+export const vincularHistorico = (mov: Movimentacao, historicoId: string) =>
   escrever("POST /api/cobertura/movimentacoes/{movimentacao_id}/vincular-historico",
     { caminho: { movimentacao_id: mov.id }, corpo: { historico_id: historicoId, rev: mov.rev } }, "Transferência vinculada.");
 
-export const resolverDivergencia = (mov: Registro, corpo: Omit<Corpo<"POST /api/cobertura/movimentacoes/{movimentacao_id}/resolver-divergencia">, "rev">, sucesso: string) =>
+export const resolverDivergencia = (mov: Movimentacao, corpo: Omit<Corpo<"POST /api/cobertura/movimentacoes/{movimentacao_id}/resolver-divergencia">, "rev">, sucesso: string) =>
   escrever("POST /api/cobertura/movimentacoes/{movimentacao_id}/resolver-divergencia",
     { caminho: { movimentacao_id: mov.id }, corpo: { ...corpo, rev: mov.rev } }, sucesso);
 
-export async function cancelarEReabrirVaga(mov: Registro) {
+export async function cancelarEReabrirVaga(mov: Movimentacao) {
   const ok = await appAntigo().confirmarAcao?.({
     titulo: "Cancelar e reabrir vaga",
     mensagem: `A movimentação da série ${mov.serie} será cancelada e a vaga volta a ficar aberta.`,
@@ -122,10 +151,25 @@ export async function cancelarEReabrirVaga(mov: Registro) {
   if (ok) await resolverDivergencia(mov, { resolucao: "cancelar" }, "Movimentação cancelada; vaga reaberta.");
 }
 
-export const acaoDevolucao = (dev: Registro, sufixo: "reprogramar" | "receber" | "cancelar", corpo: Registro, sucesso: string) =>
-  escrever(`POST /api/cobertura/devolucoes/{devolucao_id}/${sufixo}`, { caminho: { devolucao_id: dev.id }, corpo: { rev: dev.rev, ...corpo } }, sucesso);
+export function acaoDevolucao(dev: Devolucao, sufixo: "reprogramar", corpo: { data_prevista: string }, sucesso: string): Promise<Record<string, unknown> | null>;
+export function acaoDevolucao(dev: Devolucao, sufixo: "receber" | "cancelar", corpo: Record<string, never>, sucesso: string): Promise<Record<string, unknown> | null>;
+export function acaoDevolucao(
+  dev: Devolucao,
+  sufixo: "reprogramar" | "receber" | "cancelar",
+  corpo: { data_prevista: string } | Record<string, never>,
+  sucesso: string,
+) {
+  if (sufixo === "reprogramar") {
+    const dataPrevista = "data_prevista" in corpo ? corpo.data_prevista : "";
+    return escrever("POST /api/cobertura/devolucoes/{devolucao_id}/reprogramar", { caminho: { devolucao_id: dev.id }, corpo: { rev: dev.rev, data_prevista: dataPrevista } }, sucesso);
+  }
+  const rota = sufixo === "receber"
+    ? "POST /api/cobertura/devolucoes/{devolucao_id}/receber"
+    : "POST /api/cobertura/devolucoes/{devolucao_id}/cancelar";
+  return escrever(rota, { caminho: { devolucao_id: dev.id }, corpo: { rev: dev.rev } }, sucesso);
+}
 
-export async function cancelarDevolucao(dev: Registro) {
+export async function cancelarDevolucao(dev: Devolucao) {
   const ok = await appAntigo().confirmarAcao?.({
     titulo: "Cancelar devolução",
     mensagem: `A devolução prevista da série ${dev.serie} será cancelada.`,

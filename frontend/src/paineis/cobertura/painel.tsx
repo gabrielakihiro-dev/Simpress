@@ -13,7 +13,7 @@ import {
   type Contexto, type Folha, type Tipo,
 } from "./listas";
 import * as modelo from "./modelo";
-import { casos, type Aba, type Registro } from "./tipos";
+import { casos, type Aba, type AcaoVaga, type Disponibilidade, type ReservaCriada, type Vaga } from "./tipos";
 
 const OPCOES_CHIP: readonly { valor: Aba; rotulo: string }[] = [
   { valor: "necessidades", rotulo: "Necessidades" }, { valor: "disponiveis", rotulo: "Disponíveis" }, { valor: "reservas", rotulo: "Reservas" },
@@ -52,7 +52,7 @@ async function registrarDisponibilidade(event: FormEvent<HTMLFormElement>) {
   const botao = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
   await semRepetir(form, async () => {
     const serie = valor(form, "serie");
-    const atual: Registro | undefined = casos(ler().dados, "disponibilidade")[modelo.chaveSerie(serie)];
+    const atual: Disponibilidade | undefined = casos(ler().dados, "disponibilidade")[modelo.chaveSerie(serie)];
     const ok = await disponibilidade(serie, (botao?.value || "disponivel") as Parameters<typeof disponibilidade>[1], atual?.rev, valor(form, "cidade"));
     if (ok) form.reset();
   });
@@ -69,7 +69,7 @@ async function registrarDevolucao(event: FormEvent<HTMLFormElement>) {
   });
 }
 
-interface Aviso { texto: string; reserva?: Registro; versao: number }
+interface Aviso { texto: string; reserva?: ReservaCriada; versao: number }
 
 export function PainelCobertura() {
   const { dados, alertas, status, ocupado, bloqueado, versao } = useSyncExternalStore(assinar, ler);
@@ -85,15 +85,15 @@ export function PainelCobertura() {
   // Aviso de reserva sem relógio: vale até a próxima releitura dos dados (qualquer outra gravação ou atualização).
   const avisoVisivel = aviso && aviso.versao === versao ? aviso : null;
 
-  async function reservarComAviso(acao: Registro, vaga: Registro) {
+  async function reservarComAviso(acao: AcaoVaga, vaga: Vaga) {
     const reserva = await reservar(acao, vaga);
     if (reserva && acao.tipo === "reservar") {
-      setAviso({ texto: `${reserva.serie || vaga.serie || acao.corpo?.serie} reservado`, reserva, versao: ler().versao });
+      setAviso({ texto: `${reserva.serie || vaga.serie || acao.corpo.serie} reservado`, reserva, versao: ler().versao });
     }
     return reserva;
   }
 
-  async function desfazer(reserva: Registro) {
+  async function desfazer(reserva: ReservaCriada) {
     const ok = await desfazerReserva(reserva);
     if (ok) setAviso({ texto: `${reserva.serie} voltou para Disponíveis`, versao: ler().versao });
   }
@@ -212,7 +212,13 @@ export function PainelCobertura() {
         {avisoVisivel ? (
           <div key={avisoVisivel.texto} className="cob__aviso">
             <span>{avisoVisivel.texto}</span>
-            {escrita && avisoVisivel.reserva?.id ? <Botao rotulo="Desfazer" variante="fantasma" aoClicar={() => desfazer(avisoVisivel.reserva as Registro)} /> : null}
+            {escrita && avisoVisivel.reserva?.id ? (
+              <Botao
+                rotulo="Desfazer"
+                variante="fantasma"
+                aoClicar={() => (avisoVisivel.reserva ? desfazer(avisoVisivel.reserva) : undefined)}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
