@@ -162,7 +162,7 @@ Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter na
 
 | Painel | Linhas | Mexe no DOM | Escreve | Ponte | Na lista "Fica imperativo" | Risco |
 |---|---|---|---|---|---|---|
-| `regras-chamados` | 303 | 0 | nada | lido em `window.SimpressReact` por `aplicacao/ticket-rules.ts:19` | não | baixo |
+| `regras-chamados` | removido como painel React (E2-B1) | 0 | nada | as 20 regras continuam síncronas e publicadas pelos aliases em `window` | não | concluído |
 | `historico-apelidos` | 267 | 12 | `POST /api/equipamento/apelido/desfazer`, `DELETE /api/historico-alteracoes/{id}` (local) | síncrona e assíncrona em `aplicacao/alias-history.ts` | provável, linha 179 | médio |
 | `contatos-regionais` | 797 | 52 | `PUT`/`POST` de configuração local | `pontes.ts:159-174` (15 síncronas) | miúdos, linha 187 | médio |
 | `cartao-equipamento` | 912 | 87 | `POST` nome-pessoa, atualizar-usuario, atualizar-apelido; `PUT` modelos-chamado (local) | `pontes.ts:225-235` (5 síncronas) | miúdo, linha 187 | alto |
@@ -180,10 +180,8 @@ Regras extras desta etapa:
 - O painel continua carregando na partida enquanto tiver ponte síncrona.
 - Revisão pelo `revisor` obrigatória nos blocos de risco alto.
 
-**E2-B1 — `regras-chamados` sai de "painel"** (medium, `front-react`)
-- Objetivo: o painel não desenha nada; só publica regras em `window`. A lógica já está em `paineis/regras-chamados/regras.ts`. Os quatro consumidores (`aplicacao/ticket-rules.ts`, `sebrae-dashboard/montar.tsx`, `cockpit-chamados/estado.ts`, `cockpit-chamados/cockpit-chamados-puro.ts`) passam a importar `regras.ts` direto. Isso fecha a pendência "ticket-rules por ponte" (`migracao-react-vite.md:215`).
-- Antes de mexer: `aplicacao/ticket-rules.ts:15` explica por que lê `window.SimpressReact` a cada chamada. Se o motivo ainda vale, o bloco para e registra aqui em vez de forçar o import.
-- `window.SimpressReact["regras-chamados"]` continua publicado enquanto algum teste ou script o ler (`tests/frontend/test_bf2_regras_bridge.cjs`, `tests/e2e/react-bf2.spec.cjs`); o container só sai se nenhum teste depender dele.
+**E2-B1 — `regras-chamados` sai de "painel"** (concluído)
+- Resultado: removido como painel React; `app.ts` importa as regras diretamente e publica as 20 funções síncronas pelos aliases em `window`, preservando os consumidores legados. Não há mais painel nem ponte `ticket-rules`.
 - AC: regras de chamados iguais — PROVEN BY `tests/frontend/test_bf2_regras_bridge.cjs`, `test_cockpit_chamados.cjs`, `test_cockpit_chamados_puro.cjs`, `tests/e2e/react-bf2.spec.cjs`, `ux-ticket.spec.cjs` e `cockpit-tools.spec.cjs` verdes.
 
 **E2-B2 — `historico-apelidos`** (high, `front-react`, revisor)
@@ -231,7 +229,7 @@ Regras dos dois blocos do Transporte:
 | Ponte assíncrona, mas chamados no arranque | `unidades`, `entra-users`, `chrome-automation`, `sebrae-historico`, `sebrae-conflitos`, `historico-comparacoes` | candidatos, depois de mudar quem chama no arranque |
 | Ponte assíncrona com campo no DOM | `relatorio-mensal` | candidato se o campo do mês sair do pré-requisito |
 | Ponte síncrona | `sebrae-dashboard`, `transporte`, `pesquisa-equipamento`, `importacao-planilhas`, `cartao-equipamento`, `contatos-regionais`, `ferramentas-cockpit`, `resultado-comparacao`, `indicadores-home`, `historico-apelidos` | ficam; só saem se a ponte virar assíncrona |
-| Ouvinte, dispatcher ou leitura direta | `paineis-dados`, `backups-regionais`, `historico-transferencias`, `regras-chamados`, `ux-chamados`, `cockpit-chamados` | ficam (a Home precisa deles visíveis) |
+| Ouvinte, dispatcher ou leitura direta | `paineis-dados`, `backups-regionais`, `historico-transferencias`, `ux-chamados`, `cockpit-chamados` | ficam (a Home precisa deles visíveis) |
 
 Total: 6 + 1 + 10 + 6 = 23 painéis na partida.
 
@@ -325,6 +323,7 @@ Em cada bloco E4:
 | E1-B9 | feito (02/12/2026) | — |
 | E1-B10 | feito (02/12/2026) | — |
 | E1-B11 | feito (02/12/2026) | — |
-| E2-B1 a E2-B7 | a fazer (depende de D1) | — |
+| E2-B1 | feito (02/12/2026) | — |
+| E2-B2 a E2-B7 | a fazer (depende de D1) | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |

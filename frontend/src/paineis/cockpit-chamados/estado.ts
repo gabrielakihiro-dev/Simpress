@@ -23,8 +23,7 @@ const app = window as unknown as {
   SimpressDomUtils: (documento: Document) => Parameters<typeof criarRegrasChamados>[0];
 };
 
-// As regras vêm direto de ../regras-chamados/regras.ts: durante os montar() a ponte (frontend/src/aplicacao/ticket-rules.ts)
-// (window.SimpressReact["regras-chamados"]) ainda não existe. Instância criada na primeira consulta.
+// Instância criada na primeira consulta, com as dependências DOM disponíveis.
 let regrasCriadas: ReturnType<typeof criarRegrasChamados> | undefined;
 const regras = (): RegrasChamados => {
   regrasCriadas ??= criarRegrasChamados(app.SimpressDomUtils(document));

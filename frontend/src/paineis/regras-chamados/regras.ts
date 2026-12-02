@@ -1,5 +1,5 @@
 // Regras de acompanhamento de chamados: ordem das OS, etapas do pedido, atraso de atualização e os textos de cada
-// cartão. Porte fiel de frontend/src/aplicacao/ticket-rules.ts; a ponte desse arquivo repassa para estas funções.
+// cartão. Este módulo é importado diretamente pelo app e pelos painéis que usam as regras.
 // Sem DOM, sem fetch e sem import, só com sintaxe apagável, para os testes de tests/frontend carregarem este
 // arquivo com require() direto do Node, sem build. Os helpers de texto (escapeHtml, pluralize) entram por parâmetro.
 

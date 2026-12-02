@@ -619,7 +619,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return tip;
   }
 
-  // Triagem pelo grupo da série (regra em ticket-rules): os números contam só as séries com OS na sub-aba Abertas, não o filtro atual nem a sub-aba visível.
+  // Triagem pelo grupo da série (regra em regras.ts): os números contam só as séries com OS na sub-aba Abertas, não o filtro atual nem a sub-aba visível.
   function renderTicketTriage() {
     const records = ticketAbertas.chamados;
     const groupOf = app.grupoTriagemChamado;

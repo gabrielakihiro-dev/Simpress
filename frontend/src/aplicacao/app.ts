@@ -11,7 +11,7 @@
  * para os testes poderem iniciar de novo com outro `window` falso sem recarregar o arquivo.
  */
 import { fabricas } from "./registro.ts";
-import { createTicketRules } from "./ticket-rules.ts";
+import { criarRegrasChamados } from "../paineis/regras-chamados/regras.ts";
 import type { Acao, Acoes, ContextoApp } from "./tipos.ts";
 
 const FEATURE_ORDER = Object.freeze([
@@ -87,7 +87,7 @@ export function iniciar(app: typeof globalThis | Record<string, Acao> = globalTh
     equipmentSearchRenderer: window.SimpressEquipmentSearchRenderers,
     historyFormat: window.SimpressHistoryFormat,
     sebraeDashboardModel: window.SimpressSebraeDashboardModel,
-    ticketRules: createTicketRules(),
+    ticketRules: criarRegrasChamados(domUtils),
     transferUtils: window.SimpressTransferUtils,
     catalogSearch: window.SimpressCatalogSearch,
     recentEquipment: window.SimpressRecentEquipment,
