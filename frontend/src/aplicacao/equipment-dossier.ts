@@ -4,7 +4,7 @@
  * bridge that keeps the old action names on window (data-on-click, definirEquipamentoAtual, the accessible dialog's Esc).
  */
 import { registrar } from "./pontes.ts";
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createEquipmentDossier(context: ContextoApp): Acoes {
   const ponte = context.ponteReact("dossie-equipamento", [
@@ -13,7 +13,7 @@ export function createEquipmentDossier(context: ContextoApp): Acoes {
   // Callers ignore the promise: a React panel that did not load is logged, never an unhandled rejection.
 
   // Called by definirEquipamentoAtual. The "Ver dossiê" button is outside the dialog and stays in sync right away.
-  function atualizarDossieEquipamento(equipamento: Qualquer) {
+  function atualizarDossieEquipamento(equipamento: { serial?: string } | null | undefined) {
     const botao = document.getElementById("btn-ver-dossie") as HTMLButtonElement | null;
     if (botao) botao.disabled = !String(equipamento?.serial ?? "").trim();
     void registrar("atualizarDossieEquipamento", ponte.atualizarDossieEquipamento(equipamento));

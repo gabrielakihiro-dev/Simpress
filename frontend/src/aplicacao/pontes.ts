@@ -10,7 +10,7 @@
  * - `semArgumentos`: a ação é chamada sem repassar os argumentos do chamador.
  * A ordem das chaves devolvidas é a das listas (sincronas primeiro): é a ordem em que o app.ts publica no `window`.
  */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp, PonteAssincrona } from "./tipos.ts";
 
 export type EspecificacaoPonte = {
   painel: string;
@@ -21,18 +21,19 @@ export type EspecificacaoPonte = {
 };
 
 // Sem o painel a tela segue funcionando, só sem a ação: o erro vai ao console como "nome: mensagem".
-export const registrar = (nome: string, promessa: Promise<Qualquer>): Promise<Qualquer> => promessa.catch((erro: Qualquer) => { console.error(`${nome}: ${erro?.message}`); });
+export const registrar = (nome: string, promessa: Promise<unknown>): Promise<unknown> =>
+  promessa.catch((erro: unknown) => { console.error(`${nome}: ${(erro as { message?: string })?.message}`); });
 
-export function registrarRejeicoes(ponte: Acoes, semArgumentos = false): Acoes {
+export function registrarRejeicoes(ponte: PonteAssincrona, semArgumentos = false): PonteAssincrona {
   return Object.fromEntries(Object.entries(ponte).map(([nome, acao]) => [
-    nome, (...argumentos: Qualquer[]) => registrar(nome, semArgumentos ? acao() : acao(...argumentos)),
+    nome, (...argumentos: unknown[]) => registrar(nome, semArgumentos ? acao() : acao(...argumentos)),
   ]));
 }
 
 // Os chamadores antigos não tratam erro: nunca rejeita. Sem console: o que passa por estas ações pode ter dado pessoal.
-export function silenciarRejeicoes(ponte: Acoes): Acoes {
+export function silenciarRejeicoes(ponte: PonteAssincrona): PonteAssincrona {
   return Object.fromEntries(Object.entries(ponte).map(([nome, acao]) => [
-    nome, (...argumentos: Qualquer[]) => acao(...argumentos).catch(() => {}),
+    nome, (...argumentos: unknown[]) => acao(...argumentos).catch(() => {}),
   ]));
 }
 

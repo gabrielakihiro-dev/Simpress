@@ -1,5 +1,5 @@
 /** Comparação screen result: the render, the Resumo tabs, the filters and the annotations live in frontend/src/paineis/resultado-comparacao/; this module only forwards the calls. */
-import type { Acoes, ContextoApp, Qualquer } from "./tipos.ts";
+import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createComparisonResult(context: ContextoApp): Acoes {
   // The renderer and cockpit-tool-panels.ts call these in the same turn, so the bridge is synchronous (the panel is mounted before the first call).
@@ -12,9 +12,9 @@ export function createComparisonResult(context: ContextoApp): Acoes {
   return {
     ...ponte,
     // Without the panel the result never renders: show the error instead of leaving "Carregando comparação…" on screen.
-    renderizarResultadoComparacao: (...argumentos: Qualquer[]) => {
+    renderizarResultadoComparacao: (...argumentos: unknown[]) => {
       const resultado = ponte.renderizarResultadoComparacao(...argumentos);
-      const semPainel = !(globalThis as Qualquer).SimpressReact?.["resultado-comparacao"] && typeof document !== "undefined";
+      const semPainel = !(globalThis as { SimpressReact?: Record<string, unknown> }).SimpressReact?.["resultado-comparacao"] && typeof document !== "undefined";
       const conteudo = semPainel ? document.getElementById("comparacao-planilhas-conteudo") : null;
       if (conteudo) {
         // Same markup as renderError in frontend/src/paineis/ferramentas-cockpit/estado.ts.
@@ -27,10 +27,10 @@ export function createComparisonResult(context: ContextoApp): Acoes {
       }
       return resultado;
     },
-    atributosVersaoAnotacao: (...argumentos: Qualquer[]) => ponte.atributosVersaoAnotacao(...argumentos) ?? "",
-    irParaSecaoComparacao: (...argumentos: Qualquer[]) => ponte.irParaSecaoComparacao(...argumentos) ?? false,
-    navegarParaLinhaComparacao: (...argumentos: Qualquer[]) => ponte.navegarParaLinhaComparacao(...argumentos) ?? false,
-    renderizarAnotacaoOperacional: (...argumentos: Qualquer[]) => ponte.renderizarAnotacaoOperacional(...argumentos) ?? "",
-    carregarSemUsuarioResumo: (...argumentos: Qualquer[]) => ponte.carregarSemUsuarioResumo(...argumentos) ?? Promise.resolve(),
+    atributosVersaoAnotacao: (...argumentos: unknown[]) => ponte.atributosVersaoAnotacao(...argumentos) ?? "",
+    irParaSecaoComparacao: (...argumentos: unknown[]) => ponte.irParaSecaoComparacao(...argumentos) ?? false,
+    navegarParaLinhaComparacao: (...argumentos: unknown[]) => ponte.navegarParaLinhaComparacao(...argumentos) ?? false,
+    renderizarAnotacaoOperacional: (...argumentos: unknown[]) => ponte.renderizarAnotacaoOperacional(...argumentos) ?? "",
+    carregarSemUsuarioResumo: (...argumentos: unknown[]) => ponte.carregarSemUsuarioResumo(...argumentos) ?? Promise.resolve(),
   };
 }
