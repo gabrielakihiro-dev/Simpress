@@ -11,7 +11,194 @@ import { criarLojaOs } from "./os-loja.ts";
 import { criarLojaPlanilhas } from "./planilhas-loja.ts";
 import { criarLojaRelatorio } from "./relatorio-loja.ts";
 import type { LinhaApelido, ListaApelidos } from "./apelidos-loja.ts";
+import type { AcoesEventoHistorico } from "../historico-apelidos/historico-apelidos-puro.ts";
 import type { ContextoFerramentasCockpit, ElementoCockpit, Funcao, Qualquer, Registro } from "./tipos";
+
+interface ErroComMensagem {
+  message?: string;
+}
+
+interface RegistroOracleOs {
+  ordem_servico?: unknown;
+  solicitacao?: unknown;
+  status?: unknown;
+  sub_status?: unknown;
+  fila?: unknown;
+  fase_atendimento?: unknown;
+  logradouro?: unknown;
+  numero_endereco?: unknown;
+  bairro?: unknown;
+  cidade?: unknown;
+  ultima_atualizacao?: unknown;
+  descricao?: unknown;
+}
+
+interface EtapaPedidoSimpress {
+  chave?: string;
+  rotulo?: string;
+  data?: unknown;
+}
+
+interface RegistroSimpressOs {
+  ordens_servico?: unknown[];
+  status?: unknown[];
+  pedidos?: unknown[];
+  pedido_em_andamento?: boolean;
+  enderecos_entrega?: unknown[];
+  chamados_cliente?: unknown[];
+  etapas_pedido?: EtapaPedidoSimpress[];
+}
+
+interface RegistroChamadoOs {
+  serie?: unknown;
+  relacao?: string;
+  oracle?: RegistroOracleOs[];
+  simpress?: RegistroSimpressOs;
+}
+
+interface RelatorioOsDados {
+  chamados?: RegistroChamadoOs[];
+}
+
+interface ContagemAbertasOs {
+  os: number;
+  chamados: RegistroChamadoOs[];
+}
+
+interface RegrasChamadosApp {
+  compararOrdensServicoDecrescente: (left: unknown, right: unknown) => number;
+  atendimentosDoChamado: (record: RegistroChamadoOs) => string[];
+  etapasProcessoPedido: (simpress: RegistroSimpressOs) => EtapaPedidoSimpress[];
+  formatarDataEtapa: (value: unknown) => string;
+  idadeAtualizacaoChamado: (current: RegistroOracleOs) => { rotulo?: string } | null | undefined;
+  cidadesDoChamado: (record: RegistroChamadoOs) => string[];
+  chamadosClienteInformados: (values: unknown) => string[];
+  resumirDescricaoChamado: (descricao: unknown) => string;
+}
+
+interface LinhaComparacao {
+  serie?: unknown;
+  [chave: string]: unknown;
+}
+
+interface DadosComparacao {
+  evento_id?: string | number;
+  horario_comparacao?: string;
+  historico_salvo?: boolean;
+  contexto_historico?: boolean;
+  total_detalhes?: number;
+  total_endpoint?: number;
+  equipamentos_sincronizados?: number;
+  divergencias_local?: LinhaComparacao[];
+  divergencias_usuario?: LinhaComparacao[] | number;
+  ausentes_no_endpoint?: LinhaComparacao[];
+  ausentes_em_detalhes?: LinhaComparacao[];
+  arquivos_enviados?: { endpoint?: string; detalhes?: string };
+  [chave: string]: unknown;
+}
+
+interface EventoComparacao {
+  id?: string | number;
+  tipo?: string;
+  horario?: string;
+  somente_anotacoes_sincronizadas?: boolean;
+  comparacao?: DadosComparacao;
+  arquivos_enviados?: { endpoint?: string; detalhes?: string };
+}
+
+interface AlvoNavegacaoComparacao {
+  serial?: string;
+  category?: string;
+  destacar?: boolean;
+  [chave: string]: unknown;
+}
+
+interface EnderecoHistorico {
+  endereco?: string;
+  cidade?: string;
+  uf?: string;
+  cep?: string;
+  cnpj?: string;
+}
+
+interface EventoHistoricoApelido {
+  id?: string | number;
+  serial?: string;
+  equipamento?: string;
+  tipo?: string;
+  acao?: string;
+  horario?: string;
+  origem?: string;
+  autor?: string;
+  usuario_endpoint?: string;
+  motivo?: string;
+  apelido_anterior?: string;
+  apelido_novo?: string;
+  valor_anterior?: string;
+  valor_novo?: string;
+  usuario_anterior?: string;
+  usuario_novo?: string;
+  nome_pessoa_anterior?: string;
+  nome_pessoa_novo?: string;
+  endereco_anterior?: EnderecoHistorico | null;
+  endereco_novo?: EnderecoHistorico | null;
+}
+
+interface EquipamentoHistoricoCache {
+  serial?: string;
+  apelido?: string;
+  modelo?: string;
+  tipo?: string;
+  retirada_cidade?: string;
+}
+
+interface ItemSebrae {
+  numero?: string;
+  chamado?: string;
+  linha?: { K?: string };
+}
+
+interface DadosSebraeNovos {
+  importado?: { abertos?: ItemSebrae[]; finalizados?: ItemSebrae[] } | null;
+  novos?: { formulario?: ItemSebrae[] } | null;
+}
+
+interface ResumoFonteOs {
+  abertas?: number;
+  concluidas?: number;
+  pendentes?: number;
+  encerradas_sem_data?: number;
+}
+
+interface RelatorioMensalDados {
+  mes?: { label?: string; key?: string; parcial?: boolean; data_corte?: string };
+  gerado_em?: string;
+  inventario?: {
+    total?: number;
+    unidades?: number;
+    por_unidade?: Array<[string, string, number]>;
+    por_tipo?: Array<[string, number]>;
+    series_duplicadas?: unknown[];
+    linhas_sem_serie?: number;
+  };
+  comparacao?: { contagens?: Record<string, number>; atualizacoes_no_mes?: number; horario?: string };
+  os?: {
+    oracle?: ResumoFonteOs;
+    simpress?: ResumoFonteOs;
+    dados_insuficientes?: unknown[];
+    linhas?: unknown[];
+  };
+  sebrae?: {
+    erro?: string;
+    abertos?: number;
+    finalizados?: number;
+    sem_data?: number;
+    linhas?: unknown[];
+  };
+}
+
+type EntradaKpi = [string, string | number | null | undefined, string?];
+type EntradaDetalhe = [string, unknown];
 
 // Ferramentas do Cockpit (OS, Resumo, Histórico de apelidos, Relatório mensal, Planilhas e janela Chamado × OS):
 // porta fiel de frontend/src/aplicacao/cockpit-tool-panels.ts (BF4). Os dados do servidor são lidos por nome, como no
@@ -50,7 +237,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // Pílulas dos meses, números das sub-abas e selo do período do F8: estado.ts calcula e grava aqui; relatorio-topo.tsx desenha por portal.
   const lojaRelatorio = context.lojaRelatorio ?? criarLojaRelatorio();
   let returnTarget: ElementoCockpit | null = null;
-  let ticketData: Registro | null = null;
+  let ticketData: RelatorioOsDados | null = null;
   let ticketTriage = "";
   // Sub-abas da F6 (OS por situação): a tabela é uma só; a sub-aba é só mais um filtro (tabela-os.ts, filtrarTabelaOs({ situacao })).
   const OS_ABAS = ["abertas", "finalizadas"];
@@ -59,15 +246,15 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let ticketAbasN: Record<string, number> = { abertas: 0, finalizadas: 0 };
   // KPIs e triagem contam só a sub-aba Abertas e não mudam ao trocar de sub-aba: tabela-os.ts avisa (aoContarSituacao) as OS abertas
   // e, dos chamados do relatório, só as séries com pelo menos uma OS aberta.
-  let ticketAbertas: { os: number; chamados: Registro[] } = { os: 0, chamados: [] };
-  let comparisonEvents: Registro[] = [];
+  let ticketAbertas: ContagemAbertasOs = { os: 0, chamados: [] };
+  let comparisonEvents: EventoComparacao[] = [];
   let selectedComparisonId = "";
-  let selectedComparison: Registro | null = null;
-  let aliasEvents: Registro[] = [];
+  let selectedComparison: EventoComparacao | null = null;
+  let aliasEvents: EventoHistoricoApelido[] = [];
   let selectedAliasId = "";
   let selectedAliasPeriod: string | undefined = "todos";
-  let aliasLatest = new Map<string, Registro>();
-  const aliasEquipmentCache = new Map<string, Qualquer>();
+  let aliasLatest = new Map<string, string>();
+  const aliasEquipmentCache = new Map<string, EquipamentoHistoricoCache | null>();
   let aliasEquipmentRequest = 0;
   let aliasPaginas = 1;
   let aliasChaveFiltro = "";
@@ -76,8 +263,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let comparisonDetailRequest = 0;
   let aliasRequest = 0;
   let skipLinkHref: string | null = null;
-  let pendingComparisonTarget: Registro | null = null;
-  let pendingFreshComparison: Registro | null = null;
+  let pendingComparisonTarget: AlvoNavegacaoComparacao | null = null;
+  let pendingFreshComparison: DadosComparacao | null | undefined = null;
   // Carregar uma vez: os painéis só ficam ocultos ao trocar de aba, então voltar ao Resumo (F3) ou ao Relatório (F8)
   // reaproveita o que já está na tela; recarrega só se algo mudou (inventário, histórico, OS) desde a última carga.
   let resumoCarregado = false;
@@ -87,11 +274,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let painelChave: string | null = null;
   const HIGHLIGHT_MS = 1500;
 
-  function normalize(value: Qualquer) {
+  function normalize(value: unknown) {
     return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
   }
 
-  function filterTicketRecords(records: Qualquer, query: Qualquer, relationFilter = "todos") {
+  function filterTicketRecords(records: readonly RegistroChamadoOs[] | null | undefined, query: unknown, relationFilter = "todos") {
     const terms = normalize(query).split(/\s+/).filter(Boolean);
     return (Array.isArray(records) ? records : []).filter(record => {
       if (relationFilter !== "todos" && record?.relacao !== relationFilter) return false;
@@ -100,9 +287,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
   }
 
-  function countValue(value: Qualquer) { return Number.isFinite(value) ? value : null; }
+  function countValue(value: unknown) { return Number.isFinite(value) ? (value as number) : null; }
 
-  function comparisonMetrics(event: Qualquer) {
+  function comparisonMetrics(event: EventoComparacao | null | undefined) {
     const comparison = event?.comparacao || {};
     const userChanges = comparison.divergencias_usuario;
     return {
@@ -116,8 +303,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     };
   }
 
-  function uniqueComparisonCount(rows: Qualquer) {
-    const records = new Set();
+  function uniqueComparisonCount(rows: readonly LinhaComparacao[] | null | undefined) {
+    const records = new Set<string>();
     (Array.isArray(rows) ? rows : []).forEach(row => {
       const serial = normalize(row?.serie);
       records.add(serial || JSON.stringify(row));
@@ -125,7 +312,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return records.size;
   }
 
-  function aliasMetrics(events: Qualquer, now = new Date()) {
+  function aliasMetrics(events: readonly EventoHistoricoApelido[] | null | undefined, now = new Date()) {
     const month = now.getMonth();
     const year = now.getFullYear();
     const current = (Array.isArray(events) ? events : []).filter(event => {
@@ -140,11 +327,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     };
   }
 
-  function displayCount(value: Qualquer) { return Number.isFinite(value) ? new Intl.NumberFormat("pt-BR").format(value) : "—"; }
+  function displayCount(value: unknown) { return Number.isFinite(value) ? new Intl.NumberFormat("pt-BR").format(value as number) : "—"; }
 
   // Prévia copiável (Copiar resumo): mesmos números da tela e da XLSX; sem linhas "indisponível" (decisão de 07/11/2026).
   // `sebrae`: resposta de GET /api/sebrae/novos (situação atual); null quando não carregou. A contagem do mês vem de report.sebrae.
-  function monthlyPreviewText(report: Qualquer, sebrae: Qualquer = null) {
+  function monthlyPreviewText(report: RelatorioMensalDados | null | undefined, sebrae: DadosSebraeNovos | null = null) {
     const month = report?.mes?.label || report?.mes?.key || "mês selecionado";
     const inventory = report?.inventario || {};
     const comparison = report?.comparacao || {};
@@ -186,7 +373,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       "",
       `Base atual (não muda com o mês): ${displayCount(inventory.total)} equipamentos em ${displayCount(inventory.unidades)} unidades`,
       "Unidades com mais equipamentos (base atual):",
-      ...(topUnits.length ? topUnits.map(([city, address, total]: Qualquer) => `- ${[city, address].filter(Boolean).join(" · ")}: ${displayCount(total)}`) : ["- Sem dados de unidade."]),
+      ...(topUnits.length ? topUnits.map(([city, address, total]) => `- ${[city, address].filter(Boolean).join(" · ")}: ${displayCount(total)}`) : ["- Sem dados de unidade."]),
     );
     return lines.join("\n");
   }
@@ -194,7 +381,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function byId(id: string) { return document.getElementById(id) as ElementoCockpit; }
 
   // Ícone do sprite (ck-ico--sm), decorativo; criado por DOM porque este módulo não monta HTML.
-  function svgIcon(href: Qualquer) {
+  function svgIcon(href: string) {
     const svgNs = "http://www.w3.org/2000/svg";
     const icon = document.createElementNS(svgNs, "svg");
     icon.setAttribute("class", "ck-ico ck-ico--sm");
@@ -204,7 +391,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return icon;
   }
 
-  function element(tag: string, className = "", text: Qualquer = "") {
+  function element(tag: string, className = "", text: unknown = "") {
     const node = document.createElement(tag) as ElementoCockpit;
     if (className) node.className = className;
     if (text !== undefined && text !== null) node.textContent = String(text);
@@ -213,20 +400,20 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   const badgeStatus: Record<string, string> = { success: "ok", warning: "alerta", error: "erro" };
 
-  function badge(text: Qualquer, tone = "neutral") {
+  function badge(text: string, tone = "neutral") {
     const node = element("span", "ck-badge", text);
     if (badgeStatus[tone]) node.dataset.status = badgeStatus[tone];
     return node;
   }
 
-  function renderEmpty(target: Qualquer, message: Qualquer) {
+  function renderEmpty(target: ElementoCockpit | HTMLElement, message: string) {
     const node = element("p", "ck-lista__vazio", message);
     if (target.getAttribute("role") === "list") node.setAttribute("role", "listitem");
     target.replaceChildren(node);
   }
 
-  function renderKpis(target: Qualquer, entries: Qualquer) {
-    target.replaceChildren(...entries.map(([label, value, note]: Qualquer) => {
+  function renderKpis(target: ElementoCockpit | HTMLElement, entries: EntradaKpi[]) {
+    target.replaceChildren(...entries.map(([label, value, note]) => {
       const card = element("div", "ck-kpi");
       const shown = typeof value === "string" ? value : displayCount(value);
       card.append(element("span", "ck-kpi__rotulo", label), element("strong", "ck-kpi__valor", shown));
@@ -235,36 +422,36 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     }));
   }
 
-  function renderDetails(target: Qualquer, entries: Qualquer) {
+  function renderDetails(target: ElementoCockpit | HTMLElement, entries: EntradaDetalhe[]) {
     const list = element("dl", "ck-det-campos");
-    entries.filter(([, value]: Qualquer) => value !== null && value !== undefined && value !== "")
-      .forEach(([label, value]: Qualquer) => list.append(element("dt", "", label), element("dd", "", value)));
+    entries.filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .forEach(([label, value]) => list.append(element("dt", "", label), element("dd", "", value)));
     target.replaceChildren(list);
   }
 
-  function renderError(target: Qualquer, error: Qualquer, fallback: Qualquer) {
-    const message = error?.message || fallback;
+  function renderError(target: ElementoCockpit | HTMLElement, error: unknown, fallback: string) {
+    const message = (error as ErroComMensagem | null | undefined)?.message || fallback;
     const node = element("p", "ck-nota ck-nota--erro", message);
     if (target.getAttribute("role") === "list") node.setAttribute("role", "listitem");
     target.replaceChildren(node);
   }
 
   // Object.hasOwn: uma relação como "constructor" não pode herdar entradas do protótipo.
-  const ownEntry = (table: Qualquer, key: Qualquer) => (Object.hasOwn(table, key) ? table[key] : undefined);
-  function relationText(record: Qualquer) { return ownEntry(relationLabels, record?.relacao) || String(record?.relacao || "Relação indisponível"); }
+  const ownEntry = <T>(table: Record<string, T>, key: unknown): T | undefined => (Object.hasOwn(table, key as PropertyKey) ? table[key as string] : undefined);
+  function relationText(record: RegistroChamadoOs | null | undefined) { return ownEntry(relationLabels, record?.relacao) || String(record?.relacao || "Relação indisponível"); }
 
-  function ticketOrders(record: Qualquer) {
+  function ticketOrders(record: RegistroChamadoOs | null | undefined) {
     const oracle = (Array.isArray(record?.oracle) ? record.oracle : [])
-      .map((item: Qualquer) => item?.ordem_servico || item?.solicitacao).filter(Boolean).map(String);
+      .map(item => item?.ordem_servico || item?.solicitacao).filter(Boolean).map(String);
     const simpress = (Array.isArray(record?.simpress?.ordens_servico) ? record.simpress.ordens_servico : []).map(String);
     return { oracle, simpress };
   }
 
   // Campos do Andamento da série: fila, fase, endereço, atendimento, etapa e previsão do pedido.
   // Os helpers vêm de SimpressTicketRules (publicados em app); sem eles o campo simplesmente não aparece.
-  function ticketExtraFields(record: Qualquer) {
-    const rules = (name: Qualquer) => (typeof app?.[name] === "function" ? app[name] : null);
-    const list = (values: Qualquer) => (Array.isArray(values) ? values : []).filter(Boolean).join(", ");
+  function ticketExtraFields(record: RegistroChamadoOs): EntradaDetalhe[] {
+    const rules = <K extends keyof RegrasChamadosApp>(name: K): RegrasChamadosApp[K] | null => (typeof app?.[name] === "function" ? app[name] : null);
+    const list = (values: unknown) => (Array.isArray(values) ? values : []).filter(Boolean).join(", ");
     const compare = rules("compararOrdensServicoDecrescente");
     const oracle = [...(Array.isArray(record.oracle) ? record.oracle : [])];
     if (compare) oracle.sort((left, right) => compare(left.ordem_servico, right.ordem_servico));
@@ -272,10 +459,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     const simpress = record.simpress || {};
     const address = [current.logradouro, current.numero_endereco, current.bairro, current.cidade]
       .map(value => String(value || "").trim()).filter(Boolean).join(", ");
-    const providers = (rules("atendimentosDoChamado")?.(record) || []).filter((name: Qualquer) => name !== "Não informado");
+    const providers = (rules("atendimentosDoChamado")?.(record) || []).filter(name => name !== "Não informado");
     const stages = rules("etapasProcessoPedido")?.(simpress) || [];
-    const formatDate = rules("formatarDataEtapa") || ((value: Qualquer) => value);
-    const forecast = stages.find((stage: Qualquer) => stage.chave === "previsao_entrega" && stage.data);
+    const formatDate = rules("formatarDataEtapa") || ((value: unknown) => value);
+    const forecast = stages.find(stage => stage.chave === "previsao_entrega" && stage.data);
     const lastStage = [...stages].reverse().find(stage => stage.chave !== "previsao_entrega" && stage.data);
     const format = context.historyFormat?.formatarHorarioHistorico;
     const age = oracle.length ? rules("idadeAtualizacaoChamado")?.(current)?.rotulo : "";
@@ -297,7 +484,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Conteúdo da linha "Andamento" de uma série (callback aoExpandirSerie da tabela de OS).
-  function renderTicketDetail(record: Qualquer, target: Qualquer) {
+  function renderTicketDetail(record: RegistroChamadoOs | undefined, target: HTMLElement) {
     if (!record) return renderEmpty(target, "Série não encontrada na importação atual.");
     const { oracle, simpress } = ticketOrders(record);
     const oracleRecords = Array.isArray(record.oracle) ? record.oracle : [];
@@ -310,7 +497,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     renderDetails(fields, [
       ["Ordens no Oracle", oracle.length ? oracle.join(", ") : "Nenhuma ordem informada"],
       ["Ordens na Simpress", simpress.length ? simpress.join(", ") : "Nenhuma ordem informada"],
-      ["Status Oracle", oracleRecords.map((item: Qualquer) => [item.status, item.sub_status].filter(Boolean).join(" · ")).filter(Boolean).join(" / ")],
+      ["Status Oracle", oracleRecords.map(item => [item.status, item.sub_status].filter(Boolean).join(" · ")).filter(Boolean).join(" / ")],
       ["Status Simpress", (Array.isArray(simpressRecord.status) ? simpressRecord.status : []).filter(Boolean).join(" / ")],
       ...ticketExtraFields(record),
     ]);
@@ -322,7 +509,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     target.replaceChildren(painel);
   }
 
-  function expandTicketSeries(serie: Qualquer, target: Qualquer) {
+  function expandTicketSeries(serie: string, target: HTMLElement) {
     const records = Array.isArray(ticketData?.chamados) ? ticketData.chamados : [];
     renderTicketDetail(records.find(record => String(record.serie || "") === serie), target);
   }
@@ -330,7 +517,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // KPIs só da sub-aba Abertas: "OS abertas" e, das séries com pelo menos uma OS aberta, quantas estão em cada relação do relatório.
   function renderTicketKpis() {
     const { os, chamados } = ticketAbertas;
-    const porRelacao = (relacao: Qualquer) => chamados.filter(record => record?.relacao === relacao).length;
+    const porRelacao = (relacao: string) => chamados.filter(record => record?.relacao === relacao).length;
     const entradas = [
       ["OS abertas", os], ["Séries", chamados.length], ["Conferidas", porRelacao("conferida")], ["Divergentes", porRelacao("divergente")],
       ["Só Simpress", porRelacao("somente_simpress")], ["Só Oracle", porRelacao("somente_oracle")],
@@ -341,7 +528,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   const ticketTriageGroups = [["ativos", "Ativos", ""], ["atrasados", "3+ dias", "alerta"], ["sem_data", "Sem data", "alerta"], ["em_dia", "Atualizados <3 dias", "ok"]];
 
   // ⓘ (.info-tip) com id fixo, porque o e2e e os docs o citam. `fim`: o balão abre para a esquerda (contêiner com overflow:hidden cortava o da direita).
-  function infoTip(rotulo: Qualquer, texto: Qualquer, id: Qualquer, { fim = false } = {}) {
+  function infoTip(rotulo: string, texto: string, id: string, { fim = false } = {}) {
     const tip = element("span", fim ? "info-tip info-tip--end" : "info-tip");
     const trigger = element("button", "info-tip-trigger");
     trigger.type = "button";
@@ -388,7 +575,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // ARIA das sub-abas: selecionada, tabindex rolante e o painel único (#cockpit-tickets-os) rotulado pela aba ativa. Não mexe na tabela.
-  function marcarAbaOs(situacao: Qualquer) {
+  function marcarAbaOs(situacao: string) {
     ticketSituacao = situacao;
     OS_ABAS.forEach(nome => {
       const aba = byId(`os-aba-${nome}`);
@@ -405,18 +592,18 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   /** Seleciona a sub-aba (clique, setas, Home, End); `focar` leva o foco ao botão da aba. */
-  function selecionarAbaOs(situacao: Qualquer, { focar = false } = {}) {
+  function selecionarAbaOs(situacao: string, { focar = false } = {}) {
     if (!OS_ABAS.includes(situacao)) return;
     marcarAbaOs(situacao);
     filterTicketTable();
     if (focar) byId(`os-aba-${situacao}`)?.focus();
   }
 
-  function selectTicketTriage(event: Qualquer) {
-    const button = event.target.closest?.("[data-triagem]");
+  function selectTicketTriage(event: MouseEvent) {
+    const button = (event.target as ElementoCockpit).closest?.<ElementoCockpit>("[data-triagem]");
     if (!button) return;
     const clicado = button.dataset.triagem; // o grupo clicado, não o ativo: ao desmarcar o ativo é "" e o foco caía no body
-    ticketTriage = ticketTriage === clicado ? "" : clicado;
+    ticketTriage = ticketTriage === clicado ? "" : clicado!;
     renderTicketTriage();
     filterTicketTable();
     (byId("cockpit-tickets-triage").querySelector(`[data-triagem="${clicado}"]`) as ElementoCockpit | null)?.focus();
@@ -455,17 +642,17 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       grupoSerie: app.grupoTriagemChamado,
       // O contador "N OS · N séries" da tabela fica na barra das sub-abas, à direita.
       statusEm: byId("cockpit-tickets-contagem"),
-      aoCarregar: (report: Qualquer) => {
+      aoCarregar: (report: RelatorioOsDados) => {
         ticketData = report;
         app.sincronizarGestaoChamadosCockpit?.(report);
       },
       // KPIs e triagem só da sub-aba Abertas: recontam a cada carga (inclui o recarregamento depois de Desfazer/Conferido).
-      aoContarSituacao: (abertas: Qualquer) => {
+      aoContarSituacao: (abertas: ContagemAbertasOs) => {
         ticketAbertas = abertas;
         renderTicketKpis();
         renderTicketTriage();
       },
-      aoContarAbas: (abas: Qualquer) => {
+      aoContarAbas: (abas: Record<string, number>) => {
         ticketAbasN = abas;
         renderAbasOs();
       },
@@ -479,7 +666,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (mounted) await panels.atualizarTabelaOs(true);
   }
 
-  function destacarLinhaCockpit(element: Qualquer) {
+  function destacarLinhaCockpit(element: ElementoCockpit | HTMLElement | null | undefined) {
     if (!element?.isConnected) return;
     element.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     element.classList.add("ck-linha-destaque");
@@ -488,7 +675,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Serial (+ optional category) target: navegarParaLinhaComparacao finds the row in the rendered result (S-prefix rule included).
   // The category (sem_acesso_7_dias, divergencias_local, sem_usuario...) picks the right section when the serial is in several.
-  async function abrirComparacaoDaSerie(serial: Qualquer, categoria = "", destacar = false) {
+  async function abrirComparacaoDaSerie(serial: string, categoria = "", destacar = false) {
     const value = String(serial || "").trim();
     const category = String(categoria || "").trim();
     pendingComparisonTarget = value ? { serial: value, ...(category ? { category } : {}), ...(destacar ? { destacar: true } : {}) } : null;
@@ -502,7 +689,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Shows a result in the Resumo panel (internal tool key "comparacao"). With evento_id that event is selected; a fresh result (no evento_id)
   // is rendered at once and then replaced by the newest saved event, since annotations need evento_id.
-  async function mostrarResultadoNaAbaComparacao(comparison: Qualquer, navigationTarget = null) {
+  async function mostrarResultadoNaAbaComparacao(comparison: DadosComparacao | null | undefined, navigationTarget: AlvoNavegacaoComparacao | null = null) {
     const eventId = String(comparison?.evento_id || "");
     pendingComparisonTarget = navigationTarget;
     pendingFreshComparison = eventId ? null : comparison;
@@ -515,7 +702,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     pendingFreshComparison = null;
   }
 
-  async function openSerialInHome(serial: Qualquer) {
+  async function openSerialInHome(serial: string) {
     const input = byId("input-serial");
     if (!serial || !input) return;
     input.value = serial;
@@ -524,10 +711,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     await app.buscarSerial();
   }
 
-  function renderDetailsInto(target: Qualquer, entries: Qualquer) {
+  function renderDetailsInto(target: ElementoCockpit | HTMLElement, entries: EntradaDetalhe[]) {
     const list = element("dl", "ck-det-campos");
-    entries.filter(([, value]: Qualquer) => value !== null && value !== undefined && value !== "")
-      .forEach(([label, value]: Qualquer) => list.append(element("dt", "", label), element("dd", "", value)));
+    entries.filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .forEach(([label, value]) => list.append(element("dt", "", label), element("dd", "", value)));
     target.append(list);
   }
 
@@ -557,7 +744,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     app.abrirModalAtualizarPlanilhas();
   }
 
-  function comparisonFromEvent(event: Qualquer) {
+  function comparisonFromEvent(event: EventoComparacao) {
     return {
       ...(event.comparacao || {}),
       evento_id: event.id,
@@ -571,7 +758,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let abaPedidaAoAbrir = "";
 
   // Empties the result area while a result loads or is unavailable.
-  function clearComparisonResult(message: Qualquer, estado = "vazio") {
+  function clearComparisonResult(message: string, estado = "vazio") {
     byId("comparacao-planilhas-fontes").textContent = "";
     app.limparAbasResumo?.(abaPedidaAoAbrir);
     // O contêiner do Resumo não é região viva (lia a tabela inteira): só a mensagem de carregando/vazio é anunciada.
@@ -582,7 +769,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // keepContent: a freshly generated result is already on screen; this load only swaps in the saved event (it has evento_id).
-  async function loadComparisonDetail(eventId: Qualquer, { keepContent = false } = {}) {
+  async function loadComparisonDetail(eventId: string, { keepContent = false } = {}) {
     const request = ++comparisonDetailRequest;
     selectedComparison = null;
     if (!eventId) {
@@ -602,7 +789,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     try {
       // "Sem usuário" comes from the current inventory (not from the saved event), read in parallel with the event.
       const semUsuarioLoad = app.carregarSemUsuarioResumo?.();
-      const data = await apiFetch(`/api/historico-comparacoes/${encodeURIComponent(eventId)}`, { errorMessage: "Não foi possível abrir esta comparação." });
+      const data = await apiFetch<{ evento?: EventoComparacao | null }>(`/api/historico-comparacoes/${encodeURIComponent(eventId)}`, { errorMessage: "Não foi possível abrir esta comparação." });
       const semUsuario = await semUsuarioLoad;
       if (request !== comparisonDetailRequest || activeTool !== "comparacao") return;
       selectedComparison = data.evento || null;
@@ -612,14 +799,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       app.renderizarResultadoComparacao(comparisonFromEvent(selectedComparison), target, semUsuario);
       updateComparisonStatus();
       resumoCarregado = true;
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       if (request !== comparisonDetailRequest || activeTool !== "comparacao") return;
       if (!keepContent) {
         app.limparAbasResumo?.(abaPedidaAoAbrir);
         renderError(byId("comparacao-planilhas-conteudo"), error, "Não foi possível abrir a comparação.");
         byId("comparacao-planilhas-conteudo").dataset.estado = "erro";
       }
-      byId("cockpit-comparison-status").textContent = error.message || "Não foi possível abrir a comparação.";
+      byId("cockpit-comparison-status").textContent = (error as ErroComMensagem).message || "Não foi possível abrir a comparação.";
     }
   }
 
@@ -637,18 +824,18 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (fresh) app.renderizarResultadoComparacao(fresh, pendingComparisonTarget);
     else clearComparisonResult("Carregando histórico local…", "carregando");
     try {
-      const data = await apiFetch("/api/historico-comparacoes", { errorMessage: "Não foi possível carregar o histórico de comparações." });
+      const data = await apiFetch<{ eventos?: EventoComparacao[] }>("/api/historico-comparacoes", { errorMessage: "Não foi possível carregar o histórico de comparações." });
       if (request !== comparisonRequest || activeTool !== "comparacao") return;
       comparisonEvents = (Array.isArray(data.eventos) ? data.eventos : [])
-        .filter((event: Qualquer) => event.id && event.tipo !== "restauracao" && !event.somente_anotacoes_sincronizadas);
+        .filter((event: EventoComparacao) => event.id && event.tipo !== "restauracao" && !event.somente_anotacoes_sincronizadas);
       selectedComparisonId = comparisonEvents.some(event => String(event.id) === selectedComparisonId)
         ? selectedComparisonId : String(comparisonEvents[0]?.id || "");
       status.textContent = `${comparisonEvents.length} ${comparisonEvents.length === 1 ? "registro" : "registros"}`;
       renderComparisonSelect();
       await loadComparisonDetail(selectedComparisonId, { keepContent: Boolean(fresh) });
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       if (request !== comparisonRequest || activeTool !== "comparacao") return;
-      status.textContent = error.message || "Não foi possível carregar o histórico.";
+      status.textContent = (error as ErroComMensagem).message || "Não foi possível carregar o histórico.";
       if (!fresh) {
         app.limparAbasResumo?.(abaPedidaAoAbrir);
         renderError(byId("comparacao-planilhas-conteudo"), error, "Falha ao carregar o histórico.");
@@ -657,7 +844,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     }
   }
 
-  function aliasValue(event: Qualquer, old = false) {
+  function aliasValue(event: EventoHistoricoApelido, old = false) {
     if (event.tipo === "usuario") {
       const login = old ? event.usuario_anterior : event.usuario_novo;
       const name = old ? event.nome_pessoa_anterior : event.nome_pessoa_novo;
@@ -671,12 +858,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return String(old ? event.apelido_anterior || event.valor_anterior || "" : event.apelido_novo || event.valor_novo || "");
   }
 
-  function aliasTypeLabel(type: Qualquer) {
-    return ({ apelido: "Apelido", usuario: "Usuário", endereco: "Endereço", aviso_endpoint: "Aviso do Endpoint" } as Record<string, string>)[type]
+  function aliasTypeLabel(type?: string) {
+    return ({ apelido: "Apelido", usuario: "Usuário", endereco: "Endereço", aviso_endpoint: "Aviso do Endpoint" } as Record<string, string>)[type as string]
       || (type ? "Alteração" : "Apelido");
   }
 
-  function aliasActions(event: Qualquer) {
+  function aliasActions(event: EventoHistoricoApelido): AcoesEventoHistorico {
     return app.acoesEventoHistorico(event, aliasEvents, aliasLatest);
   }
 
@@ -688,17 +875,17 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // Séries de máquinas virtuais do próprio Sebrae (VMware, Google Cloud): fora do F7, só na exibição.
   const ALIAS_HIDDEN_SERIAL = /^(VMWARE|GOOGLECLOUD)/i;
 
-  const aliasDate = (value: Qualquer) => (value ? displayDate(value) : "Data indisponível");
+  const aliasDate = (value?: string) => (value ? displayDate(value) : "Data indisponível");
 
   const ALIAS_WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
-  const pad2 = (number: Qualquer) => String(number).padStart(2, "0");
+  const pad2 = (number: number) => String(number).padStart(2, "0");
 
   // Título do grupo por dia local: "Hoje · quarta, 11/11", "Ontem · terça, 10/11", "Segunda, 09/11".
-  function aliasDayLabel(value: Qualquer, now = new Date()) {
-    const stamp = Date.parse(value || "");
+  function aliasDayLabel(value: unknown, now = new Date()) {
+    const stamp = Date.parse((value as string) || "");
     if (!Number.isFinite(stamp)) return "Data indisponível";
     const date = new Date(stamp);
-    const sameDay = (other: Qualquer) => date.getFullYear() === other.getFullYear() && date.getMonth() === other.getMonth() && date.getDate() === other.getDate();
+    const sameDay = (other: Date) => date.getFullYear() === other.getFullYear() && date.getMonth() === other.getMonth() && date.getDate() === other.getDate();
     const weekday = ALIAS_WEEKDAY.format(date).replace(/-feira$/, "");
     const shortDate = `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}`;
     if (sameDay(now)) return `Hoje · ${weekday}, ${shortDate}`;
@@ -706,24 +893,24 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${shortDate}`;
   }
 
-  function aliasTime(value: Qualquer) {
+  function aliasTime(value?: string) {
     const stamp = Date.parse(value || "");
     if (!Number.isFinite(stamp)) return "";
     const date = new Date(stamp);
     return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
   }
 
-  function aliasChip(event: Qualquer) {
+  function aliasChip(event: EventoHistoricoApelido) {
     const chip = element("span", "ck-alias-chip", aliasTypeLabel(event.tipo));
     chip.dataset.aliasTipo = event.tipo || "apelido";
     return chip;
   }
 
-  const aliasWarningReason = (event: Qualquer) => aliasReason(event) || event.motivo || "Aviso do Endpoint";
-  const aliasWarningValue = (event: Qualquer) => event.valor_anterior || event.apelido_anterior || "valor não informado";
+  const aliasWarningReason = (event: EventoHistoricoApelido) => aliasReason(event) || event.motivo || "Aviso do Endpoint";
+  const aliasWarningValue = (event: EventoHistoricoApelido) => event.valor_anterior || event.apelido_anterior || "valor não informado";
 
   // "antes → depois"; no aviso do Endpoint, "motivo · valor".
-  function aliasChange(event: Qualquer, className: Qualquer) {
+  function aliasChange(event: EventoHistoricoApelido, className: string) {
     const change = element("span", className);
     if (event.tipo === "aviso_endpoint") {
       change.textContent = `${aliasWarningReason(event)} · ${aliasWarningValue(event)}`;
@@ -736,19 +923,19 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Só os preenchidos: "Origem: X", "Autor: Y".
-  const aliasOriginAuthor = (event: Qualquer) => [event.origem && `Origem: ${event.origem}`, event.autor && `Autor: ${event.autor}`].filter(Boolean);
+  const aliasOriginAuthor = (event: EventoHistoricoApelido) => [event.origem && `Origem: ${event.origem}`, event.autor && `Autor: ${event.autor}`].filter(Boolean);
 
-  function aliasReason(event: Qualquer) {
-    return event.tipo === "aviso_endpoint" ? ALIAS_WARNING_REASONS[event.motivo] || "" : "";
+  function aliasReason(event: EventoHistoricoApelido) {
+    return event.tipo === "aviso_endpoint" ? ALIAS_WARNING_REASONS[event.motivo as string] || "" : "";
   }
 
-  function aliasTimeline(event: Qualquer) {
+  function aliasTimeline(event: EventoHistoricoApelido) {
     const serial = String(event?.serial || "").trim().toUpperCase();
     return aliasEvents.filter(item => String(item.serial || "").trim().toUpperCase() === serial)
       .slice().sort((left, right) => (Date.parse(left.horario || "") || 0) - (Date.parse(right.horario || "") || 0));
   }
 
-  function renderAliasCurrent(section: Qualquer, equipment: Qualquer, error = "") {
+  function renderAliasCurrent(section: ElementoCockpit, equipment: EquipamentoHistoricoCache | null | undefined, error = "") {
     const head = element("div", "ck-alias-det__cab");
     head.append(element("h3", "", "Cadastro atual"));
     section.replaceChildren(head);
@@ -765,18 +952,18 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       return;
     }
     // Novo layout: o botão pequeno de copiar fica na linha do rótulo "Apelido atual"; Modelo e Local ficam lado a lado.
-    let copy: Qualquer = null;
+    let copy: ElementoCockpit | null = null;
     if (equipment.apelido) {
       copy = element("button", "ck-btn ck-btn--secundario ck-btn--sm", "Copiar apelido atual");
       copy.type = "button";
       copy.addEventListener("click", async () => {
-        copy.disabled = true;
+        copy!.disabled = true;
         try {
           await app.copiarTextoParaAreaTransferencia(equipment.apelido);
           app.showToast("Apelido copiado.", "success");
-        } catch (error: Qualquer) {
-          app.showToast(error.message || "Não foi possível copiar o apelido.", "error");
-        } finally { copy.disabled = false; }
+        } catch (error: unknown) {
+          app.showToast((error as ErroComMensagem).message || "Não foi possível copiar o apelido.", "error");
+        } finally { copy!.disabled = false; }
       });
     }
     section.append(gradeCampos([
@@ -786,41 +973,41 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     ]));
   }
 
-  async function loadAliasCurrentEquipment(event: Qualquer, section: Qualquer, request: Qualquer) {
+  async function loadAliasCurrentEquipment(event: EventoHistoricoApelido, section: ElementoCockpit, request: number) {
     const serial = String(event?.serial || "").trim();
     const key = normalize(serial);
     if (!key) return renderAliasCurrent(section, null);
     if (aliasEquipmentCache.has(key)) return renderAliasCurrent(section, aliasEquipmentCache.get(key));
     try {
-      const data = await apiFetch(`/api/buscar-expandida?q=${encodeURIComponent(serial)}&limit=20`, {
+      const data = await apiFetch<{ items?: EquipamentoHistoricoCache[] }>(`/api/buscar-expandida?q=${encodeURIComponent(serial)}&limit=20`, {
         errorMessage: "Não foi possível consultar o cadastro atual.",
       });
-      const equipment = (Array.isArray(data.items) ? data.items : []).find((item: Qualquer) => normalize(item.serial) === key) || null;
+      const equipment = (Array.isArray(data.items) ? data.items : []).find((item: EquipamentoHistoricoCache) => normalize(item.serial) === key) || null;
       aliasEquipmentCache.set(key, equipment);
       if (request === aliasEquipmentRequest && activeTool === "apelidos" && selectedAliasId === String(event.id || "")) {
         renderAliasCurrent(section, equipment);
       }
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       if (request === aliasEquipmentRequest && activeTool === "apelidos" && selectedAliasId === String(event.id || "")) {
-        renderAliasCurrent(section, null, error.message || "Não foi possível consultar o cadastro.");
+        renderAliasCurrent(section, null, (error as ErroComMensagem).message || "Não foi possível consultar o cadastro.");
       }
     }
   }
 
   // `selo`: contagem ao lado do título (fora do texto do h3).
-  function aliasBlock(title?: Qualquer, selo?: Qualquer) {
+  function aliasBlock(title?: string, selo?: HTMLElement | null) {
     const section = element("section", "ck-det-bloco ck-alias-det__bloco");
     if (title) section.append(selo ? cabecalhoBloco(title, selo) : element("h3", "", title));
     return section;
   }
 
-  function aliasCompareBox(label: Qualquer, value: Qualquer, tone: Qualquer) {
+  function aliasCompareBox(label: string, value: string, tone: string) {
     const box = element("div", `ck-alias-caixa ck-alias-caixa--${tone}`);
     box.append(element("span", "ck-alias-caixa__rotulo", label), element("strong", "ck-alias-caixa__valor", value));
     return box;
   }
 
-  function aliasTimelineItem(item: Qualquer, selected: Qualquer) {
+  function aliasTimelineItem(item: EventoHistoricoApelido, selected: EventoHistoricoApelido) {
     const entry = element("li", "ck-tempo__item");
     const mark = element("span", "ck-tempo__marca");
     mark.dataset.aliasTipo = item.tipo || "apelido";
@@ -837,7 +1024,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return entry;
   }
 
-  function renderAliasDetail(event: Qualquer) {
+  function renderAliasDetail(event: EventoHistoricoApelido | null) {
     const target = byId("cockpit-alias-detail");
     const request = ++aliasEquipmentRequest;
     if (!event) return renderEmpty(target, "Selecione uma alteração.");
@@ -852,11 +1039,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (event.serial) {
       const openHome = element("button", "ck-btn ck-btn--secundario", "Abrir na Home");
       openHome.type = "button";
-      openHome.addEventListener("click", () => { void openSerialInHome(event.serial); });
+      openHome.addEventListener("click", () => { void openSerialInHome(event.serial!); });
       actions.append(openHome);
     }
     const allowed = aliasActions(event);
-    const runAction = (button: Qualquer, action: Qualquer) => async () => {
+    const runAction = (button: ElementoCockpit, action: (evento: EventoHistoricoApelido, botao: ElementoCockpit) => Promise<boolean>) => async () => {
       actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
       const done = await action(event, button);
       if (done && activeTool === "apelidos") await loadAliases();
@@ -910,7 +1097,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     ];
     const filled = fields.filter(([, value]) => value);
     const details = filled.length ? aliasBlock("Detalhes do registro") : null;
-    if (details) details.append(gradeCampos(filled.map(([label, value]) => campoHistorico(label, String(value)))));
+    if (details) details.append(gradeCampos(filled.map(([label, value]) => campoHistorico(label!, String(value)))));
 
     // 5. Histórico deste equipamento, do mais recente ao mais antigo; a contagem fica num selo ao lado do título.
     const events = aliasTimeline(event).slice().reverse();
@@ -929,7 +1116,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   const ALIAS_TYPES = ["todos", "apelido", "usuario", "endereco", "aviso_endpoint"];
 
   // typeOverride: tipo a usar no lugar do select (contagem de cada aba); o export continua usando o select.
-  function filteredAliases(typeOverride?: Qualquer) {
+  function filteredAliases(typeOverride?: string) {
     const terms = normalize(byId("cockpit-alias-search").value).split(/\s+/).filter(Boolean);
     const type = typeOverride ?? byId("cockpit-alias-type").value;
     const actionsOnly = byId("cockpit-alias-actions-only").checked;
@@ -953,16 +1140,16 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // Aba ativa = valor do select (fonte de verdade); contagem = mesmos filtros de busca, ação e período, por tipo. Os botões nunca são recriados.
   function syncAliasTabs() {
     const current = byId("cockpit-alias-type").value;
-    const counts = new Map();
+    const counts = new Map<string, number>();
     const all = filteredAliases("todos");
     all.forEach(event => counts.set(event.tipo || "apelido", (counts.get(event.tipo || "apelido") || 0) + 1));
-    byId("cockpit-alias-tabs").querySelectorAll("[data-alias-type]").forEach((tab: Qualquer) => {
+    byId("cockpit-alias-tabs").querySelectorAll<ElementoCockpit>("[data-alias-type]").forEach(tab => {
       const type = tab.dataset.aliasType;
       const active = type === current;
       tab.setAttribute("aria-selected", String(active));
       tab.tabIndex = active ? 0 : -1;
-      const total = type === "todos" ? all.length : counts.get(type) || 0;
-      const contador = tab.querySelector("[data-alias-tab-count]");
+      const total = type === "todos" ? all.length : counts.get(type as string) || 0;
+      const contador = tab.querySelector<ElementoCockpit>("[data-alias-tab-count]")!;
       globalThis.SimpressBento?.cancelar?.(contador); // busca no meio da contagem: o valor novo não pode ser sobrescrito pelo quadro seguinte
       contador.textContent = displayCount(total);
       contador.dataset.bentoContar = String(total); // alvo da contagem que animarFiltrosAlias() repete
@@ -970,9 +1157,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Mais recente primeiro; datas inválidas no fim (a ordenação é estável).
-  function sortAliasesByDate(events: Qualquer) {
-    const stamp = (event: Qualquer) => { const value = Date.parse(event.horario || ""); return Number.isFinite(value) ? value : null; };
-    return events.slice().sort((left: Qualquer, right: Qualquer) => {
+  function sortAliasesByDate(events: readonly EventoHistoricoApelido[]) {
+    const stamp = (event: EventoHistoricoApelido) => { const value = Date.parse(event.horario || ""); return Number.isFinite(value) ? value : null; };
+    return events.slice().sort((left: EventoHistoricoApelido, right: EventoHistoricoApelido) => {
       const a = stamp(left);
       const b = stamp(right);
       if (a === null || b === null) return Number(a === null) - Number(b === null);
@@ -980,7 +1167,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
   }
 
-  function aliasRow(event: Qualquer, selected: Qualquer): LinhaApelido {
+  function aliasRow(event: EventoHistoricoApelido, selected: EventoHistoricoApelido): LinhaApelido {
     const allowed = aliasActions(event);
     return {
       tipo: event.tipo || "apelido", rotuloTipo: aliasTypeLabel(event.tipo), serie: String(event.serial || "Série indisponível"), hora: aliasTime(event.horario),
@@ -1015,7 +1202,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     }).length;
     byId("cockpit-alias-count-7days").textContent = displayCount(sevenDayCount);
     byId("cockpit-alias-count-7days").dataset.bentoContar = String(sevenDayCount);
-    byId("cockpit-alias-filters").querySelectorAll("[data-alias-period]").forEach((button: Qualquer) => {
+    byId("cockpit-alias-filters").querySelectorAll<ElementoCockpit>("[data-alias-period]").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.aliasPeriod === selectedAliasPeriod));
     });
     syncAliasTabs();
@@ -1025,19 +1212,19 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       renderAliasDetail(null);
       return;
     }
-    const selected = filtered.find((event: Qualquer) => String(event.id || "") === selectedAliasId) || filtered[0];
+    const selected = filtered.find((event: EventoHistoricoApelido) => String(event.id || "") === selectedAliasId) || filtered[0];
     selectedAliasId = String(selected?.id || "");
     // Paginação local (50 por vez): mudou busca, tipo, período, filtro de ação ou total, volta à primeira página;
     // o registro selecionado nunca fica fora da fatia exibida.
     const filterKey = chaveFiltroHistorico([byId("cockpit-alias-search").value, byId("cockpit-alias-type").value, byId("cockpit-alias-actions-only").checked, selectedAliasPeriod, aliasEvents.length]);
     if (filterKey !== aliasChaveFiltro) { aliasChaveFiltro = filterKey; aliasPaginas = 1; }
     const { visiveis, restantes } = fatiaHistorico(filtered, aliasPaginas, filtered.indexOf(selected));
-    const groups = new Map();
-    filtered.forEach((event: Qualquer, index: number) => {
+    const groups = new Map<string, { label: string; events: EventoHistoricoApelido[]; total: number }>();
+    filtered.forEach((event: EventoHistoricoApelido, index: number) => {
       const stamp = Date.parse(event.horario || "");
       const key = Number.isFinite(stamp) ? new Date(stamp).toDateString() : "";
       if (!groups.has(key)) groups.set(key, { label: aliasDayLabel(event.horario), events: [], total: 0 });
-      const group = groups.get(key);
+      const group = groups.get(key)!;
       group.total += 1;
       if (index < visiveis.length) group.events.push(event);
     });
@@ -1046,7 +1233,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       // `total`: alterações do dia no filtro atual, mesmo quando "Carregar mais" ainda não mostrou todas.
       grupos: [...groups.values()].filter(group => group.events.length).map(group => ({
         rotulo: group.label, total: group.total, complemento: plural(group.total, "alteração", "alterações"),
-        linhas: group.events.map((event: Qualquer) => aliasRow(event, selected)),
+        linhas: group.events.map((event: EventoHistoricoApelido) => aliasRow(event, selected)),
       })),
       aoCarregarMais: restantes ? loadMoreAliases : null,
     });
@@ -1069,7 +1256,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Abas: o select oculto é a fonte de verdade do filtro de tipo; setar .value não dispara "change", por isso renderAliases() direto.
-  function selectAliasType(type: Qualquer) {
+  function selectAliasType(type: string) {
     byId("cockpit-alias-type").value = type;
     renderAliases();
     animarFiltrosAlias();
@@ -1080,7 +1267,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     const tabs = byId("cockpit-alias-tabs");
     tabs.addEventListener("click", event => {
       const tab = (event.target as ElementoCockpit).closest<ElementoCockpit>("[data-alias-type]");
-      if (tab) selectAliasType(tab.dataset.aliasType);
+      if (tab) selectAliasType(tab.dataset.aliasType!);
     });
     tabs.addEventListener("keydown", event => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1099,20 +1286,20 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     target.setAttribute("aria-busy", "true");
     escreverListaAliases({ tipo: "vazio", texto: "Carregando histórico local…" });
     try {
-      const data = await apiFetch("/api/historico-alteracoes", { errorMessage: "Não foi possível carregar o histórico de alterações." });
+      const data = await apiFetch<{ eventos?: EventoHistoricoApelido[] }>("/api/historico-alteracoes", { errorMessage: "Não foi possível carregar o histórico de alterações." });
       if (request !== aliasRequest || activeTool !== "apelidos") return;
-      aliasEvents = (Array.isArray(data.eventos) ? data.eventos : []).filter((event: Qualquer) => !ALIAS_HIDDEN_SERIAL.test(String(event.serial || "").trim()));
+      aliasEvents = (Array.isArray(data.eventos) ? data.eventos : []).filter((event: EventoHistoricoApelido) => !ALIAS_HIDDEN_SERIAL.test(String(event.serial || "").trim()));
       aliasLatest = app.ultimoRegistroPorCampo(aliasEvents);
       aliasEquipmentCache.clear();
       if (!aliasEvents.some(event => String(event.id || "") === selectedAliasId)) selectedAliasId = "";
       renderAliases();
-    } catch (error: Qualquer) {
-      if (request === aliasRequest && activeTool === "apelidos") escreverListaAliases({ tipo: "erro", texto: error?.message || "Falha ao carregar o histórico." });
+    } catch (error: unknown) {
+      if (request === aliasRequest && activeTool === "apelidos") escreverListaAliases({ tipo: "erro", texto: (error as ErroComMensagem | null | undefined)?.message || "Falha ao carregar o histórico." });
     }
     finally { target.removeAttribute("aria-busy"); }
   }
 
-  function csvCell(value: Qualquer) {
+  function csvCell(value: unknown) {
     let text = String(value ?? "");
     if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;
@@ -1147,12 +1334,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
   }
 
-  function monthLabel(key: Qualquer) {
+  function monthLabel(key: string) {
     const [year, month] = key.split("-").map(Number);
     return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(year, month - 1, 1));
   }
 
-  function renderMonthlyPeriods(selectedMonth: Qualquer) {
+  function renderMonthlyPeriods(selectedMonth: string) {
     const current = currentMonth();
     const pilulas = recentMonthKeys().map(key => {
       const status = key === current
