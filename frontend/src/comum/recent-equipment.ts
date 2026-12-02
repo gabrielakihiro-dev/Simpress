@@ -3,17 +3,21 @@ export const STORAGE_KEY = "simpress:recent-equipment";
 export const LIMIT = 5;
 
 export type RecentEntry = { serial: string; apelido: string; cidade: string };
+export type RecentEquipmentInput = {
+  serial?: unknown;
+  apelido?: unknown;
+  cidade?: unknown;
+  retirada_cidade?: unknown;
+};
+export type RecentStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Qualquer = any;
-
-export function normalizeEntry(equipment: Qualquer): RecentEntry | null {
-  const serial = String(equipment?.serial ?? "").trim().toUpperCase();
+export function normalizeEntry(equipment: unknown): RecentEntry | null {
+  const serial = String((equipment as RecentEquipmentInput | null | undefined)?.serial ?? "").trim().toUpperCase();
   if (!serial) return null;
   return {
     serial,
-    apelido: String(equipment?.apelido ?? "").trim(),
-    cidade: String(equipment?.cidade ?? equipment?.retirada_cidade ?? "").trim(),
+    apelido: String((equipment as RecentEquipmentInput | null | undefined)?.apelido ?? "").trim(),
+    cidade: String((equipment as RecentEquipmentInput | null | undefined)?.cidade ?? (equipment as RecentEquipmentInput | null | undefined)?.retirada_cidade ?? "").trim(),
   };
 }
 
@@ -32,7 +36,7 @@ export function sanitizeList(list: unknown, limit: number = LIMIT): RecentEntry[
 }
 
 // Most recent first; a series already in the list moves to the top with its newest data.
-export function pushRecentEquipment(list: unknown, equipment: Qualquer, limit: number = LIMIT): RecentEntry[] {
+export function pushRecentEquipment(list: unknown, equipment: unknown, limit: number = LIMIT): RecentEntry[] {
   const entry = normalizeEntry(equipment);
   const rest = sanitizeList(list, Infinity);
   if (!entry) return rest.slice(0, limit);
@@ -49,7 +53,7 @@ export function describeEntry(entry: RecentEntry): string {
 }
 
 // `getStorage` may throw or return null (private mode, blocked storage); the list then lives in memory only.
-export function createStore(getStorage: () => Qualquer, key: string = STORAGE_KEY) {
+export function createStore(getStorage: () => RecentStorage | null | undefined, key: string = STORAGE_KEY) {
   let memory: RecentEntry[] = [];
   const storage = () => {
     try { return getStorage() || null; } catch (error) { return null; }
@@ -73,7 +77,7 @@ export function createStore(getStorage: () => Qualquer, key: string = STORAGE_KE
 
   return {
     read,
-    add: (equipment: Qualquer) => write(pushRecentEquipment(read(), equipment)),
+    add: (equipment: unknown) => write(pushRecentEquipment(read(), equipment)),
     clear(): RecentEntry[] {
       memory = [];
       try { storage()?.removeItem(key); } catch (error) { /* optional */ }
