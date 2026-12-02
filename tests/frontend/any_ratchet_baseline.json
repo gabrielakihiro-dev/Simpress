@@ -119,16 +119,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/paineis-dados/tabela-os.ts": {
-      "anyKeyword": 0,
-      "qualquer": 190,
-      "asUnknownAs": 0
-    },
-    "frontend/src/paineis/paineis-dados/tipos.ts": {
-      "anyKeyword": 2,
-      "qualquer": 1,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/pesquisa-completa/estado.ts": {
       "anyKeyword": 0,
       "qualquer": 0,

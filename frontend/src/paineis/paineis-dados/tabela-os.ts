@@ -1,26 +1,201 @@
 import { apiFetch } from "../../api.ts";
 import * as modelo from "./chamados-os.ts";
-import type { Janela, Qualquer, Registro } from "./tipos";
+import type { Janela } from "./tipos";
 import { formatNumber, orderKey, pluralize, serialKey } from "./utilitarios.ts";
+
+export type SituacaoOs = "abertas" | "finalizadas";
+type FonteOs = "oracle" | "simpress";
+type AcaoMarcaOs = "conferir" | "desfazer" | "refazer";
+type MarcaFinalizacao = NonNullable<Parameters<typeof modelo.descreverMarca>[0]>;
+
+interface SolicitacaoOracleRelatorio {
+  ordem_servico?: unknown;
+  envio_tecnico?: unknown;
+  dias_aberta?: unknown;
+  solicitacao?: unknown;
+  descricao?: unknown;
+}
+
+interface ChamadoRelatorioOs {
+  serie?: unknown;
+  relacao?: unknown;
+  simpress?: {
+    etapa_atual?: { chave?: unknown; data?: unknown } | null;
+    ordens_servico?: unknown[] | null;
+    modelos?: unknown[] | null;
+  } | null;
+  oracle?: SolicitacaoOracleRelatorio[] | null;
+}
+
+interface RelatorioOs {
+  chamados?: ChamadoRelatorioOs[] | null;
+  [chave: string]: unknown;
+}
+
+interface SolicitacaoOracleAgrupada {
+  solicitacao: string;
+  descricao: string;
+}
+
+interface LinhaOsBruta {
+  fonte: FonteOs;
+  serie: string;
+  os: string;
+  descricao: string;
+  descricaoBusca?: string;
+  entregue?: string;
+  solicitacoes?: SolicitacaoOracleAgrupada[];
+  envioTecnico?: boolean;
+  diasAberta?: number | null;
+}
+
+interface LinhaOsOracle {
+  fonte: "oracle";
+  serie: string;
+  os: string;
+  solicitacoes: SolicitacaoOracleAgrupada[];
+  envioTecnico: boolean;
+  diasAberta: number | null;
+  descricao?: string;
+  descricaoBusca?: string;
+}
+
+interface OrdemAgrupada {
+  serie: string;
+  os: string;
+  fontes: FonteOs[];
+  descricao: string;
+  descricaoBusca: string;
+  envioTecnico: boolean;
+  diasAberta: number | null;
+  entregue: string;
+}
+
+interface RegistroOsAgrupado {
+  serie: string;
+  ordens: OrdemAgrupada[];
+  fontes?: FonteOs[];
+}
+
+interface UsuarioLogadoOs {
+  usuario?: unknown;
+  candidatos?: unknown[] | null;
+  hostname?: unknown;
+  hostname_candidatos?: unknown[] | null;
+  hostname_ambiguo?: unknown;
+}
+
+interface VinculoOs {
+  fonte: FonteOs;
+  serie: string;
+  os: string;
+  ano?: number | string;
+  numero?: string;
+  chamado?: string;
+  origem?: string;
+}
+
+interface NotasOs {
+  seq: number;
+  itens: Map<string, string>;
+}
+
+interface RegistroObservacaoOs {
+  texto: string;
+  enviado: string;
+  seq: number;
+  emVoo: number;
+  timer: number;
+  fila: Promise<boolean> | null;
+  serie?: string;
+  os?: string;
+  textarea?: HTMLTextAreaElement;
+  feedback?: HTMLElement;
+}
+
+interface ItemLateralOs {
+  li: HTMLLIElement;
+  botao: HTMLButtonElement;
+}
+
+interface SoOsOpcoes {
+  serie?: string;
+  os: string | number;
+  chamado?: string;
+  lembrete?: boolean;
+}
+
+export interface OpcoesTabelaOs {
+  titulo?: string;
+  semBusca?: boolean;
+  lateral?: boolean;
+  somenteLeitura?: boolean;
+  soOs?: SoOsOpcoes | null;
+  statusEm?: HTMLElement | null;
+  incluirSemOs?: boolean;
+  aoExpandirSerie?: (serie: string, celula: HTMLTableCellElement) => void;
+  grupoSerie?: (chamado: ChamadoRelatorioOs) => string | null | undefined;
+  aoCarregar?: (relatorio: RelatorioOs) => void;
+  aoContarSituacao?: (contagem: { os: number; chamados: ChamadoRelatorioOs[] }) => void;
+  aoContarAbas?: (porAba: { abertas: number; finalizadas: number }) => void;
+  aoMudarSituacao?: (situacao: SituacaoOs) => void;
+  aoFocarAba?: () => void;
+}
+
+export interface FiltroTabelaOs {
+  busca?: string;
+  relacao?: string;
+  triagem?: string;
+  atencao?: boolean;
+  situacao?: string;
+}
+
+interface EstadoTabelaOs {
+  busca: string;
+  relacao: string;
+  triagem: string;
+  atencao: boolean;
+  limite: number;
+  grupoSerie?: (chamado: ChamadoRelatorioOs) => string | null | undefined;
+  renderizada: boolean;
+  falhaUsuarios: boolean;
+  falhaMarcas: boolean;
+  avisoFalhas: string;
+  carregada: boolean;
+  aoExpandirSerie?: (serie: string, celula: HTMLTableCellElement) => void;
+  aoCarregar?: (relatorio: RelatorioOs) => void;
+  abertas: Set<string>;
+  soOs: SoOsOpcoes | null;
+  somenteLeitura: boolean;
+  situacao: "" | SituacaoOs;
+  status: HTMLElement;
+  lateral: Map<HTMLElement, ItemLateralOs> | null;
+  selecionada: string;
+  aoContarSituacao?: (contagem: { os: number; chamados: ChamadoRelatorioOs[] }) => void;
+  aoContarAbas?: (porAba: { abertas: number; finalizadas: number }) => void;
+  aoMudarSituacao?: (situacao: SituacaoOs) => void;
+  aoFocarAba?: () => void;
+  abas: { abertas: number; finalizadas: number } | null;
+}
 
 // Criado uma vez: localeCompare com opções remonta as regras de idioma a cada comparação da ordenação.
 export const collatorOs = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
 
 // Tabela de OS do Cockpit (F6), montada em Chamados via montarTabelaOs. Porta fiel do bloco "tabela de OS" de
 // data-panels.js (legado, removido): o estado (seções montadas, pedidos em andamento) vive só dentro da fábrica.
-export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, className?: string, text?: string) => Qualquer) {
+export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, className?: string, text?: string) => HTMLElement) {
   // ----- tabela de OS (montada em Chamados via montarTabelaOs) -----
   let ticketSummaryRequestSerial = 0;
-  const textoOs = (value: Qualquer) => String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const textoOs = (value: unknown) => String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
   // Estado por seção montada via montarTabelaOs; o filtro externo só esconde linhas já renderizadas.
-  const osExternas = new Map();
-  const osSerie = new WeakMap();
+  const osExternas = new Map<HTMLElement, EstadoTabelaOs>();
+  const osSerie = new WeakMap<HTMLElement, number>();
   let osExternaSeq = 0;
-  const idLivre = (node: Qualquer, id: Qualquer) => { if (!doc.getElementById(id)) node.id = id; };
+  const idLivre = (node: HTMLElement, id: string) => { if (!doc.getElementById(id)) node.id = id; };
 
   // Triagem (grupo da série, de opcoes.grupoSerie): "ativos" aceita qualquer grupo; atencao = atrasados ou sem data.
-  function correspondeTriagemOs(st: Qualquer, grupo: Qualquer) {
+  function correspondeTriagemOs(st: EstadoTabelaOs, grupo: string) {
     if (st.atencao && grupo !== "atrasados" && grupo !== "sem_data") return false;
     if (!st.triagem) return true;
     return st.triagem === "ativos" ? Boolean(grupo) : grupo === st.triagem;
@@ -32,45 +207,45 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
   // data-busca-descricao: descrição da Oracle, sem acento; casa só por início de palavra ("ana" não acha "Mariana").
   // Equipamentos casam palavra inteira (com plural) na descrição e no data-busca; mac e macbook são sinônimos ("imac" e "macaco" ficam de fora).
   const EQUIPAMENTOS_OS = new Map([["mac", "mac(book)?s?"], ["macbook", "mac(book)?s?"], ["teclado", "teclados?"], ["mouse", "mouses?"], ["zbook", "zbooks?"], ["monitor", "monitor(es)?"]]);
-  const escaparRegex = (texto: Qualquer) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regexesBusca = new Map();
+  const escaparRegex = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regexesBusca = new Map<string, Array<(busca: string, descricao: string) => boolean>>();
   // Cada palavra do termo vira um teste; nome completo exige todas as palavras (AND).
-  function testesBuscaOs(termo: Qualquer) {
+  function testesBuscaOs(termo: string): Array<(busca: string, descricao: string) => boolean> {
     if (!regexesBusca.has(termo)) {
       if (regexesBusca.size > 50) regexesBusca.clear();
-      regexesBusca.set(termo, termo.split(/\s+/).filter(Boolean).map((palavra: Qualquer) => {
+      regexesBusca.set(termo, termo.split(/\s+/).filter(Boolean).map(palavra => {
         const equipamento = EQUIPAMENTOS_OS.get(palavra);
         const regex = new RegExp("(^|[^a-z0-9])(" + (equipamento || escaparRegex(palavra)) + ")" + (equipamento ? "(?![a-z0-9])" : ""));
         return equipamento
-          ? (busca: Qualquer, descricao: Qualquer) => regex.test(busca) || regex.test(descricao)
-          : (busca: Qualquer, descricao: Qualquer) => busca.includes(palavra) || regex.test(descricao);
+          ? (busca: string, descricao: string) => regex.test(busca) || regex.test(descricao)
+          : (busca: string, descricao: string) => busca.includes(palavra) || regex.test(descricao);
       }));
     }
-    return regexesBusca.get(termo);
+    return regexesBusca.get(termo)!;
   }
-  function casaTermoOs(termo: Qualquer, item: Qualquer) {
+  function casaTermoOs(termo: string, item: HTMLElement) {
     const busca = item.dataset.busca || "";
     if (!termo) return true;
     // Termo inteiro dentro do data-busca: comportamento anterior (série, OS, hostname, modelo...); termo com equipamento não usa o atalho ("mac" não casa "PRMAC01").
-    if (busca.includes(termo) && !termo.split(/\s+/).some((palavra: Qualquer) => EQUIPAMENTOS_OS.has(palavra))) return true;
+    if (busca.includes(termo) && !termo.split(/\s+/).some(palavra => EQUIPAMENTOS_OS.has(palavra))) return true;
     const descricao = item.dataset.buscaDescricao || "";
-    return testesBuscaOs(termo).every((teste: Qualquer) => teste(busca, descricao));
+    return testesBuscaOs(termo).every(teste => teste(busca, descricao));
   }
   // Busca, Relação, Atenção e Triagem valem nas duas sub-abas (Abertas e Finalizadas); a sub-aba é só mais uma dimensão do filtro.
-  const casaFiltrosOs = (st: Qualquer, termo: Qualquer, item: Qualquer) => casaTermoOs(termo, item)
+  const casaFiltrosOs = (st: EstadoTabelaOs, termo: string, item: HTMLElement) => casaTermoOs(termo, item)
     && (!st.relacao || st.relacao === "todos" || item.dataset.relacao === st.relacao)
     && correspondeTriagemOs(st, item.dataset.triagem || "");
   // st.situacao vazio = sem sub-aba (janela Chamado × OS): todas as linhas.
-  const naSituacaoOs = (st: Qualquer, item: Qualquer) => !st.situacao || (item.dataset.finalizada === "true") === (st.situacao === "finalizadas");
-  const casaOs = (st: Qualquer, termo: Qualquer, item: Qualquer) => casaFiltrosOs(st, termo, item) && naSituacaoOs(st, item);
-  const statusOs = (section: Qualquer) => osExternas.get(section)?.status || section.querySelector(".ticket-summary-status");
+  const naSituacaoOs = (st: EstadoTabelaOs, item: HTMLElement) => !st.situacao || (item.dataset.finalizada === "true") === (st.situacao === "finalizadas");
+  const casaOs = (st: EstadoTabelaOs, termo: string, item: HTMLElement) => casaFiltrosOs(st, termo, item) && naSituacaoOs(st, item);
+  const statusOs = (section: HTMLElement): HTMLElement => osExternas.get(section)?.status || section.querySelector<HTMLElement>(".ticket-summary-status")!;
   // OS finalizada = marca ativa para a série+OS (a mesma regra do selo "Chamado finalizado"); marcas null (leitura falhou) = tudo em Abertas.
-  const marcaAtivaOs = (marcas: Qualquer, serie: Qualquer, os: Qualquer) => Boolean(marcas?.get(osObsKey(serie, os))?.some((marca: Qualquer) => marca?.ativa));
+  const marcaAtivaOs = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, os: unknown) => Boolean(marcas?.get(osObsKey(serie, os))?.some(marca => marca?.ativa));
   // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data) também vai para Finalizadas, com ou sem vínculo UTIC.
-  const osFinalizada = (marcas: Qualquer, serie: Qualquer, order: Qualquer) => Boolean(order.entregue) || marcaAtivaOs(marcas, serie, order.os);
+  const osFinalizada = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, order: OrdemAgrupada) => Boolean(order.entregue) || marcaAtivaOs(marcas, serie, order.os);
 
   // Leituras opcionais que falharam: a tabela segue montada e um toast curto diz o que faltou (uma vez por conjunto de falhas, não a cada carga).
-  function avisarFalhasOs(st: Qualquer, userFailure: Qualquer, marcas: Qualquer) {
+  function avisarFalhasOs(st: EstadoTabelaOs | undefined, userFailure: boolean, marcas: Map<string, MarcaFinalizacao[]> | null) {
     if (!st) return;
     const falhas = [userFailure && "Usuário e hostname indisponíveis", marcas === null && "Marcas de OS finalizada indisponíveis"].filter(Boolean);
     const chave = falhas.join("|");
@@ -79,7 +254,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
   }
 
   // Números das abas (opcoes.aoContarAbas): só avisa o host quando mudam.
-  function avisarAbasOs(st: Qualquer, porAba: Qualquer) {
+  function avisarAbasOs(st: EstadoTabelaOs, porAba: { abertas: number; finalizadas: number }) {
     if (!st.aoContarAbas || st.soOs || (st.abas?.abertas === porAba.abertas && st.abas?.finalizadas === porAba.finalizadas)) return;
     st.abas = { ...porAba };
     st.aoContarAbas({ ...porAba });
@@ -87,25 +262,25 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // KPIs e triagem do host contam só a sub-aba Abertas e não mudam ao trocar de sub-aba: o host recebe as OS abertas e, dos chamados do relatório,
   // só as séries com pelo menos uma OS aberta.
-  function avisarSituacaoOs(st: Qualquer, records: Qualquer, report: Qualquer, marcas: Qualquer) {
-    const comAberta = new Set();
+  function avisarSituacaoOs(st: EstadoTabelaOs, records: RegistroOsAgrupado[], report: RelatorioOs, marcas: Map<string, MarcaFinalizacao[]> | null) {
+    const comAberta = new Set<string>();
     let os = 0;
-    records.forEach((record: Qualquer) => record.ordens.forEach((order: Qualquer) => {
+    records.forEach(record => record.ordens.forEach(order => {
       if (osFinalizada(marcas, record.serie, order)) return;
       os += 1;
       comAberta.add(serialKey(record.serie));
     }));
-    const chamados = (Array.isArray(report?.chamados) ? report.chamados : []).filter((ticket: Qualquer) => comAberta.has(serialKey(ticket?.serie)));
-    st.aoContarSituacao({ os, chamados });
+    const chamados = (Array.isArray(report?.chamados) ? report.chamados : []).filter(ticket => comAberta.has(serialKey(ticket?.serie)));
+    st.aoContarSituacao!({ os, chamados });
   }
 
-  function filtrarSecaoOs(section: Qualquer) {
+  function filtrarSecaoOs(section: HTMLElement) {
     const st = osExternas.get(section);
     if (!st) return;
     const termo = textoOs(st.busca.trim());
-    const itens = [...section.querySelectorAll("tbody tr[data-serial]")];
-    const series = new Set();
-    const mostradas = new Set();
+    const itens = [...section.querySelectorAll<HTMLTableRowElement>("tbody tr[data-serial]")];
+    const series = new Set<string>();
+    const mostradas = new Set<string>();
     // Linhas que passam nos filtros em cada sub-aba, sem o limite da página: são os números das abas.
     const porAba = { abertas: 0, finalizadas: 0 };
     let visiveis = 0;
@@ -118,18 +293,18 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       const ok = passa && daSituacao;
       item.hidden = !ok || (!termo && visiveis >= st.limite);
       if (!ok) return;
-      series.add(item.dataset.serial);
-      if (!item.hidden) mostradas.add(item.dataset.serial);
+      series.add(item.dataset.serial!);
+      if (!item.hidden) mostradas.add(item.dataset.serial!);
       visiveis += 1;
     });
-    section.querySelectorAll("tbody tr[data-andamento]").forEach((row: Qualquer) => { row.hidden = !mostradas.has(row.dataset.andamento); });
+    section.querySelectorAll<HTMLTableRowElement>("tbody tr[data-andamento]").forEach(row => { row.hidden = !mostradas.has(row.dataset.andamento!); });
     // Lista lateral (F6): cada cartão segue a visibilidade da própria linha; no modo detalhe sempre há uma OS mostrada.
-    st.lateral?.forEach((item: Qualquer, row: Qualquer) => { item.li.hidden = row.hidden; });
+    st.lateral?.forEach((item, row) => { item.li.hidden = row.hidden; });
     garantirSelecaoOs(st);
-    const mais = section.querySelector("[data-os-mais]");
+    const mais = section.querySelector<HTMLElement>("[data-os-mais]");
     if (mais) {
       mais.hidden = Boolean(termo) || visiveis <= st.limite;
-      mais.querySelector(".sebrae-mais__n").textContent = mais.hidden ? ""
+      mais.querySelector(".sebrae-mais__n")!.textContent = mais.hidden ? ""
         : "Mostrando " + formatNumber(st.limite) + " de " + formatNumber(visiveis);
     }
     if (!st.renderizada) return;
@@ -143,43 +318,43 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // Abrir uma OS escondida só pela página (não pelo filtro): amplia a página até ela. Devolve se a linha ficou visível.
   // No modo detalhe (F6 com a lista lateral) a OS revelada vira a OS mostrada à direita.
-  function revelarLinhaOs(row: Qualquer) {
+  function revelarLinhaOs(row: HTMLElement | null | undefined) {
     const ok = revelarLinhaPaginaOs(row);
-    if (ok) selecionarOsLateral(osExternas.get(row.closest(".ck-os")), row);
+    if (ok) selecionarOsLateral(osExternas.get(row!.closest<HTMLElement>(".ck-os")!), row!);
     return ok;
   }
 
-  function revelarLinhaPaginaOs(row: Qualquer) {
-    const section = row?.closest?.(".ck-os");
-    const st = osExternas.get(section);
-    if (!st || !row.hidden) return Boolean(row && !row.hidden);
+  function revelarLinhaPaginaOs(row: HTMLElement | null | undefined) {
+    const section = row?.closest?.(".ck-os") as HTMLElement | null | undefined;
+    const st = osExternas.get(section!);
+    if (!st || !row!.hidden) return Boolean(row && !row.hidden);
     const termo = textoOs(st.busca.trim());
     // A OS está na outra sub-aba: vai para ela (se passar nos filtros), volta à primeira página e avisa o host para atualizar as abas.
-    if (!naSituacaoOs(st, row)) {
-      if (!casaFiltrosOs(st, termo, row)) return false;
-      st.situacao = row.dataset.finalizada === "true" ? "finalizadas" : "abertas";
+    if (!naSituacaoOs(st, row!)) {
+      if (!casaFiltrosOs(st, termo, row!)) return false;
+      st.situacao = row!.dataset.finalizada === "true" ? "finalizadas" : "abertas";
       st.limite = OS_POR_PAGINA;
       st.aoMudarSituacao?.(st.situacao);
-      filtrarSecaoOs(section);
-      if (!row.hidden) return true;
+      filtrarSecaoOs(section!);
+      if (!row!.hidden) return true;
     }
-    const casam = [...section.querySelectorAll("tbody tr[data-serial]")].filter(item => casaOs(st, termo, item));
-    const posicao = casam.indexOf(row);
+    const casam = [...section!.querySelectorAll<HTMLTableRowElement>("tbody tr[data-serial]")].filter(item => casaOs(st, termo, item));
+    const posicao = casam.indexOf(row as HTMLTableRowElement);
     if (posicao < 0) return false;
     st.limite = Math.max(st.limite, Math.ceil((posicao + 1) / OS_POR_PAGINA) * OS_POR_PAGINA);
-    filtrarSecaoOs(section);
-    return !row.hidden;
+    filtrarSecaoOs(section!);
+    return !row!.hidden;
   }
 
   // ----- lista lateral + detalhe (só a F6, opcoes.lateral): igual ao F5, a partir de 1024 px -----
   // Pedido do usuário (19/11/2026): clicar uma OS na lista mostra só ela à direita, em blocos, com o Andamento aberto.
   // As outras linhas só somem por CSS (data-selecionada); o atributo hidden continua só dos filtros e da página.
-  const chaveLinhaOs = (row: Qualquer) => JSON.stringify([serialKey(row.dataset.serial), orderKey(row.dataset.os)]);
+  const chaveLinhaOs = (row: HTMLElement) => JSON.stringify([serialKey(row.dataset.serial), orderKey(row.dataset.os)]);
   const modoDetalheOs = () => Boolean(win.matchMedia?.("(min-width: 1024px)")?.matches);
-  function selecionarOsLateral(st: Qualquer, row: Qualquer) {
+  function selecionarOsLateral(st: EstadoTabelaOs | undefined, row: HTMLElement) {
     if (!st?.lateral?.has(row)) return;
     st.selecionada = chaveLinhaOs(row);
-    st.lateral.forEach((item: Qualquer, linha: Qualquer) => {
+    st.lateral.forEach((item, linha) => {
       const atual = linha === row;
       item.botao.setAttribute("aria-current", String(atual));
       if (atual) linha.dataset.selecionada = "true";
@@ -187,12 +362,12 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     });
     // Só no modo detalhe a OS escolhida já mostra o Andamento (a série dela, uma por vez); no celular nada abre sozinho.
     if (!modoDetalheOs()) return;
-    const toggle = [...row.closest("tbody").querySelectorAll(".ck-os__andamento-btn")].find((btn: Qualquer) => btn.dataset.serie === row.dataset.serial);
-    if (toggle && toggle.getAttribute("aria-expanded") !== "true") alternarAndamento(toggle, st, row.dataset.serial, true);
+    const toggle = [...row.closest("tbody")!.querySelectorAll<HTMLButtonElement>(".ck-os__andamento-btn")].find(btn => btn.dataset.serie === row.dataset.serial);
+    if (toggle && toggle.getAttribute("aria-expanded") !== "true") alternarAndamento(toggle, st, row.dataset.serial!, true);
   }
 
   // Sem OS mostrada (primeira carga, filtro, troca de sub-aba, OS que mudou de sub-aba): mostra a primeira visível.
-  function garantirSelecaoOs(st: Qualquer) {
+  function garantirSelecaoOs(st: EstadoTabelaOs | undefined) {
     if (!st?.lateral?.size || !modoDetalheOs()) return;
     const linhas = [...st.lateral.keys()];
     const atual = linhas.find(row => chaveLinhaOs(row) === st.selecionada);
@@ -204,15 +379,15 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     if (primeira) selecionarOsLateral(st, primeira);
   }
 
-  function renderItemLateralOs(st: Qualquer, row: Qualquer, { os, serie, selos, quem }: Qualquer) {
-    const li = el("li", "ck-os-lateral__li");
-    const botao = el("button", "ck-os-lateral__item");
+  function renderItemLateralOs(st: EstadoTabelaOs, row: HTMLElement, { os, serie, selos, quem }: { os: string; serie: string; selos: Element[]; quem: string }): ItemLateralOs {
+    const li = el("li", "ck-os-lateral__li") as HTMLLIElement;
+    const botao = el("button", "ck-os-lateral__item") as HTMLButtonElement;
     botao.type = "button";
     botao.setAttribute("aria-current", "false");
     botao.setAttribute("aria-label", `Mostrar a OS ${os}, série ${serie}`);
     if (row.dataset.triagem === "atrasados" || row.dataset.triagem === "sem_data") botao.dataset.tom = "alerta";
     const caixaSelos = el("span", "ck-os-lateral__selos");
-    selos.forEach((selo: Qualquer) => caixaSelos.append(el("span", selo.className, selo.textContent)));
+    selos.forEach(selo => caixaSelos.append(el("span", selo.className, selo.textContent!)));
     botao.append(el("span", "ck-os-lateral__num", os), caixaSelos, el("span", "ck-os-lateral__serie", serie), el("span", "ck-os-lateral__quem", quem));
     botao.addEventListener("click", () => selecionarOsLateral(st, row));
     li.append(botao);
@@ -221,25 +396,25 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // Séries de todas as OS que passam no filtro atual, em todas as páginas (o "Exportar Excel" sai igual à tela).
   // null = nenhuma tabela carregada (quem chama mantém o caminho antigo); tabela carregada sem OS devolve [].
-  function seriesFiltradasOs() {
+  function seriesFiltradasOs(): string[] | null {
     let carregada = false;
-    const series = new Set();
+    const series = new Set<string>();
     osExternas.forEach((st, section) => {
       if (st.soOs || !section.isConnected || !(st.renderizada || section.dataset.estado === "vazio")) return;
       carregada = true;
       const termo = textoOs(st.busca.trim());
-      section.querySelectorAll("tbody tr[data-serial]").forEach((item: Qualquer) => { if (casaOs(st, termo, item)) series.add(item.dataset.serial); });
+      section.querySelectorAll<HTMLTableRowElement>("tbody tr[data-serial]").forEach(item => { if (casaOs(st, termo, item)) series.add(item.dataset.serial!); });
     });
     return carregada ? [...series] : null;
   }
 
-  function filtrarTabelaOs(filtro: Qualquer = {}) {
+  function filtrarTabelaOs(filtro: FiltroTabelaOs = {}) {
     osExternas.forEach((st, section) => {
       if (st.soOs) return; // janela Chamado × OS: mostra só a OS pedida, sem filtro da F6
       const antes = [st.busca, st.relacao, st.triagem, st.atencao, st.situacao].join("|");
       if ("busca" in filtro) {
         st.busca = String(filtro.busca || "");
-        const campo = section.querySelector(".ck-os__busca input");
+        const campo = section.querySelector<HTMLInputElement>(".ck-os__busca input");
         if (campo) campo.value = st.busca;
       }
       if ("relacao" in filtro) st.relacao = String(filtro.relacao || "");
@@ -252,7 +427,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     });
   }
 
-  function montarTabelaOs(host: Qualquer, opcoes: Qualquer = {}) {
+  function montarTabelaOs(host: HTMLElement | null | undefined, opcoes: OpcoesTabelaOs = {}) {
     if (!host) return null;
     osExternas.forEach((_, s) => { if (!s.isConnected) osExternas.delete(s); });
     const existente = [...osExternas.keys()].find(s => s.parentNode === host);
@@ -273,13 +448,13 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     // aoContarSituacao({ os, chamados }) com as OS da sub-aba Abertas (KPIs e triagem), aoContarAbas({ abertas, finalizadas }) com os números das abas
     // (filtros aplicados, sem o limite da página), aoMudarSituacao(situacao) quando revelarLinhaOs troca de sub-aba e aoFocarAba() quando o foco
     // se perde porque a linha mudou de sub-aba. statusEm: elemento do host onde o status ("N OS · N séries") fica, em vez do cabeçalho.
-    const st = {
+    const st: EstadoTabelaOs = {
       busca: "", relacao: "", triagem: "", atencao: false, limite: OS_POR_PAGINA, grupoSerie: opcoes.grupoSerie, renderizada: false, falhaUsuarios: false, falhaMarcas: false, avisoFalhas: "", carregada: false,
-      aoExpandirSerie: opcoes.aoExpandirSerie, aoCarregar: opcoes.aoCarregar, abertas: new Set(),
+      aoExpandirSerie: opcoes.aoExpandirSerie, aoCarregar: opcoes.aoCarregar, abertas: new Set<string>(),
       soOs: opcoes.soOs || null, somenteLeitura: Boolean(opcoes.somenteLeitura),
       situacao: opcoes.soOs || opcoes.somenteLeitura ? "" : "abertas", status,
       // Lista lateral (Map linha → cartão), só no host da F6; selecionada: chave série+OS marcada, refeita depois de recriar a tabela.
-      lateral: opcoes.lateral && !opcoes.soOs && !opcoes.somenteLeitura ? new Map() : null, selecionada: "",
+      lateral: opcoes.lateral && !opcoes.soOs && !opcoes.somenteLeitura ? new Map<HTMLElement, ItemLateralOs>() : null, selecionada: "",
       aoContarSituacao: opcoes.aoContarSituacao, aoContarAbas: opcoes.aoContarAbas, aoMudarSituacao: opcoes.aoMudarSituacao, aoFocarAba: opcoes.aoFocarAba, abas: null,
     };
     const head = el("div", "ck-cartao__cab");
@@ -290,7 +465,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     if (!opcoes.semBusca) {
       const busca = el("label", "ck-os__busca");
       busca.append(el("span", "ck-sr", "Buscar série, OS ou usuário"));
-      const campo = el("input", "ck-entrada ck-entrada--sm");
+      const campo = el("input", "ck-entrada ck-entrada--sm") as HTMLInputElement;
       campo.type = "search";
       campo.addEventListener("input", () => { st.busca = campo.value; st.limite = OS_POR_PAGINA; filtrarSecaoOs(section); });
       busca.append(campo);
@@ -308,57 +483,59 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
   }
 
   // Erro sem detail continua "Falha <status>"; com detail, a mensagem do servidor; 2xx com JSON ilegível vira {}.
-  function osSummaryRequest(url: Qualquer, options?: Qualquer) {
+  function osSummaryRequest<T = Record<string, unknown>>(url: string, options?: RequestInit): Promise<T> {
     return apiFetch(url, { ...options, headers: { Accept: "application/json", ...(options?.headers || {}) }, errorMessage: "", responseType: "response" })
-      .then((response: Qualquer) => response.json().catch(() => ({})), (error: Qualquer) => {
-        throw error?.status && !error.message ? new Error(`Falha ${error.status}`) : error;
+      .then((response: Response) => response.json().catch(() => ({})) as Promise<T>, (error: unknown) => {
+        throw (error as { status?: unknown; message?: unknown } | undefined)?.status && !(error as { message?: unknown }).message
+          ? new Error(`Falha ${(error as { status?: unknown }).status}`)
+          : error;
       });
   }
 
   // Janela Chamado × OS (mesmo critério de chamados-os.ts): MacBook, a outra grafia só sem a série exata;
   // sem série (ou série fora do relatório), pela OS só se ela está em uma única série. seriesRelatorio: chaves de todas as séries do relatório.
-  function soEssaOs(records: Qualquer, { serie, os }: Qualquer, seriesRelatorio: Qualquer) {
+  function soEssaOs(records: RegistroOsAgrupado[], { serie, os }: SoOsOpcoes, seriesRelatorio: Map<string, string>): RegistroOsAgrupado[] {
     const alvo = orderKey(os);
     const chave = serialKey(serie);
     const outra = chave.startsWith("S") ? chave.slice(1) : `S${chave}`;
     const achada = !chave ? "" : seriesRelatorio.has(chave) ? chave : seriesRelatorio.has(outra) ? outra : "";
-    let registro = achada ? records.find((record: Qualquer) => serialKey(record.serie) === achada) : null;
+    let registro = achada ? records.find(record => serialKey(record.serie) === achada) : null;
     if (!achada) {
-      const comOs = records.filter((record: Qualquer) => record.ordens.some((order: Qualquer) => orderKey(order.os) === alvo));
-      if (new Set(comOs.map((record: Qualquer) => serialKey(record.serie))).size === 1) registro = comOs[0];
+      const comOs = records.filter(record => record.ordens.some(order => orderKey(order.os) === alvo));
+      if (new Set(comOs.map(record => serialKey(record.serie))).size === 1) registro = comOs[0];
     }
-    const ordens = registro ? registro.ordens.filter((order: Qualquer) => orderKey(order.os) === alvo) : [];
-    return ordens.length ? [{ ...registro, ordens }] : [];
+    const ordens = registro ? registro.ordens.filter(order => orderKey(order.os) === alvo) : [];
+    return ordens.length ? [{ ...registro!, ordens }] : [];
   }
 
-  function ticketOsLinkKey(record: Qualquer) {
+  function ticketOsLinkKey(record: { fonte: FonteOs; serie: unknown; os: unknown }) {
     return JSON.stringify([record.fonte, serialKey(record.serie), orderKey(record.os)]);
   }
 
   // Observação do andamento por série+OS (igual à do F5). Fica fora da tabela: recriar a tabela não perde o que ainda não foi salvo.
-  const osObs = new Map();
+  const osObs = new Map<string, RegistroObservacaoOs>();
   let osObsSeq = 0;
-  const osObsKey = (serie: Qualquer, os: Qualquer) => JSON.stringify([serialKey(serie), orderKey(os)]);
-  const feedbackOs = (node: Qualquer, texto: Qualquer, situacao = "") => { node.textContent = texto; node.dataset.estado = situacao; };
+  const osObsKey = (serie: unknown, os: unknown) => JSON.stringify([serialKey(serie), orderKey(os)]);
+  const feedbackOs = (node: HTMLElement, texto: string, situacao = "") => { node.textContent = texto; node.dataset.estado = situacao; };
 
   // ----- marca de OS finalizada (GET/PUT /api/operacoes/chamados/marcas-finalizacao) -----
   // Só apresentação e o PUT local do backend: nada vai ao SoftExpert, SharePoint, Excel ou Oracle, e desfazer nunca reabre o chamado.
   const MARCA_ROTA = "/api/operacoes/chamados/marcas-finalizacao";
-  const CONFIRMA_MARCA: Registro = Object.freeze({
+  const CONFIRMA_MARCA: Partial<Record<AcaoMarcaOs, { titulo: string; confirmar: string; mensagem: (chamado: unknown) => string }>> = Object.freeze({
     desfazer: { titulo: "Desfazer a marca de finalização?", confirmar: "Desfazer",
-      mensagem: (chamado: Qualquer) => `A marca some desta OS. O chamado ${chamado} não é reaberto no SoftExpert.` },
+      mensagem: (chamado: unknown) => `A marca some desta OS. O chamado ${chamado} não é reaberto no SoftExpert.` },
     refazer: { titulo: "Refazer a marca de finalização?", confirmar: "Refazer",
-      mensagem: (chamado: Qualquer) => `A marca volta a aparecer nesta OS. Nada é gravado no SoftExpert (chamado ${chamado}).` },
+      mensagem: (chamado: unknown) => `A marca volta a aparecer nesta OS. Nada é gravado no SoftExpert (chamado ${chamado}).` },
   });
-  const chamadoIgual = (a: Qualquer, b: Qualquer) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
+  const chamadoIgual = (a: unknown, b: unknown) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
 
-  async function alterarMarcaOs(marca: Qualquer, acao: Qualquer, { bloco, status, section }: Qualquer) {
+  async function alterarMarcaOs(marca: MarcaFinalizacao, acao: AcaoMarcaOs, { bloco, status, section }: { bloco: HTMLElement; status: HTMLElement; section: HTMLElement }) {
     const confirma = CONFIRMA_MARCA[acao];
     // Sem o diálogo de confirmação (win.confirmarAcao ausente) nada é alterado.
     if (confirma && !(await win.confirmarAcao?.({
       titulo: confirma.titulo, mensagem: confirma.mensagem(marca.chamado), confirmar: confirma.confirmar, cancelar: "Cancelar", destrutiva: false,
     }))) return;
-    const botoes = [...bloco.querySelectorAll("button")];
+    const botoes = [...bloco.querySelectorAll<HTMLButtonElement>("button")];
     botoes.forEach(botao => { botao.disabled = true; botao.setAttribute("aria-busy", "true"); });
     try {
       await osSummaryRequest(MARCA_ROTA, {
@@ -370,13 +547,13 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       doc.dispatchEvent(new win.CustomEvent("simpress:atualizar-notificacoes"));
       // A tabela foi recriada: devolve o foco ao primeiro botão da mesma marca.
       const id = bloco.dataset.marca;
-      const novo = [...section.querySelectorAll(".ck-os-marca")].find(item => item.dataset.marca === id);
+      const novo = [...section.querySelectorAll<HTMLElement>(".ck-os-marca")].find(item => item.dataset.marca === id);
       // Desfazer/Refazer muda a OS de sub-aba: a linha nova fica escondida e o foco vai para a aba ativa (se o host tiver uma).
-      if (novo && !novo.closest("tr")?.hidden) novo.querySelector("button")?.focus();
+      if (novo && !novo.closest("tr")?.hidden) novo.querySelector<HTMLButtonElement>("button")?.focus();
       else osExternas.get(section)?.aoFocarAba?.();
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       status.textContent = "Não foi possível atualizar a marca.";
-      win.showToast?.(error.message || "Não foi possível atualizar a marca.", "error");
+      win.showToast?.((error as { message?: string }).message || "Não foi possível atualizar a marca.", "error");
       botoes.forEach(botao => { botao.disabled = false; botao.removeAttribute("aria-busy"); });
       botoes[0]?.focus();
     }
@@ -384,7 +561,9 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // Bloco de uma marca na célula Chamado: selo (só se ativa), motivo, botões e histórico. Textos do servidor entram só por textContent.
   // chamadoExibido: chamado que a célula já mostra como link (não repete o texto na marca); comData: "Finalizado em DD/MM/AAAA" na marca ativa (sub-aba Finalizadas).
-  function renderMarcaOs(marca: Qualquer, { somenteLeitura, status, section, chamadoExibido = "", comData = false }: Qualquer) {
+  function renderMarcaOs(marca: MarcaFinalizacao, { somenteLeitura, status, section, chamadoExibido = "", comData = false }: {
+    somenteLeitura: boolean; status: HTMLElement; section: HTMLElement; chamadoExibido?: string; comData?: boolean;
+  }) {
     const info = modelo.descreverMarca(marca);
     const bloco = el("div", "ck-os-marca");
     bloco.dataset.marca = JSON.stringify([modelo.chaveMarca(marca.serie, marca.os), String(marca.chamado || "")]);
@@ -403,8 +582,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     if (info.motivo) bloco.append(el("p", "ck-os-marca__motivo", info.motivo));
     if (somenteLeitura) return bloco;
     const acoes = el("div", "ck-os-marca__acoes");
-    const botao = (acao: Qualquer, texto: Qualquer, classe: Qualquer) => {
-      const button = el("button", `ck-btn ${classe} ck-btn--sm ck-os-marca__botao`, texto);
+    const botao = (acao: AcaoMarcaOs, texto: string, classe: string) => {
+      const button = el("button", `ck-btn ${classe} ck-btn--sm ck-os-marca__botao`, texto) as HTMLButtonElement;
       button.type = "button";
       button.dataset.acao = acao;
       button.setAttribute("aria-label", `${texto}, chamado ${marca.chamado}`);
@@ -427,8 +606,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
   }
 
   // notas: { itens: Map(chave → texto salvo), seq } ou null quando a leitura falhou (caixa só leitura).
-  function renderOsObservacao(serie: Qualquer, os: Qualquer, notas: Qualquer, somenteLeitura = false) {
-    const textarea = el("textarea", "ck-entrada");
+  function renderOsObservacao(serie: string, os: string, notas: NotasOs | null, somenteLeitura = false) {
+    const textarea = el("textarea", "ck-entrada") as HTMLTextAreaElement;
     textarea.rows = 2;
     textarea.maxLength = 4000;
     textarea.setAttribute("aria-label", "Observação do andamento");
@@ -451,39 +630,39 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       textarea.readOnly = true;
       return [textarea];
     }
-    const pendente = reg.texto !== reg.enviado;
+    const pendente = reg!.texto !== reg!.enviado;
     const feedback = el("p", "ck-campo__ajuda sebrae-obs__feedback", pendente ? "Alteração ainda não salva…" : "Salva automaticamente.");
     feedback.setAttribute("role", "status");
     feedback.dataset.estado = pendente ? "pendente" : "";
-    Object.assign(reg, { serie, os, textarea, feedback });
+    Object.assign(reg!, { serie, os, textarea, feedback });
     textarea.addEventListener("input", () => {
-      reg.texto = textarea.value;
-      clearTimeout(reg.timer);
-      reg.timer = setTimeout(() => salvarOsObservacao(reg), 800);
+      reg!.texto = textarea.value;
+      clearTimeout(reg!.timer);
+      reg!.timer = setTimeout(() => salvarOsObservacao(reg!), 800);
       feedbackOs(feedback, "Alteração ainda não salva…", "pendente");
     });
-    textarea.addEventListener("change", () => salvarOsObservacao(reg));
-    textarea.addEventListener("blur", () => salvarOsObservacao(reg));
+    textarea.addEventListener("change", () => salvarOsObservacao(reg!));
+    textarea.addEventListener("blur", () => salvarOsObservacao(reg!));
     return [textarea, feedback];
   }
 
-  function salvarOsObservacao(reg: Qualquer) {
+  function salvarOsObservacao(reg: RegistroObservacaoOs) {
     clearTimeout(reg.timer);
     reg.fila = (reg.fila || Promise.resolve(true)).then(() => enviarOsObservacao(reg));
     return reg.fila;
   }
 
-  async function enviarOsObservacao(reg: Qualquer) {
+  async function enviarOsObservacao(reg: RegistroObservacaoOs) {
     const texto = reg.texto;
     if (texto === reg.enviado) {
-      if (reg.feedback.dataset.estado === "pendente") feedbackOs(reg.feedback, "Salva automaticamente.");
+      if (reg.feedback!.dataset.estado === "pendente") feedbackOs(reg.feedback!, "Salva automaticamente.");
       return true;
     }
-    feedbackOs(reg.feedback, "Salvando…", "salvando");
+    feedbackOs(reg.feedback!, "Salvando…", "salvando");
     reg.seq = ++osObsSeq;
     reg.emVoo += 1;
     try {
-      const dados = await osSummaryRequest("/api/operacoes/chamados/observacoes", {
+      const dados = await osSummaryRequest<{ observacao?: unknown }>("/api/operacoes/chamados/observacoes", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ serie: reg.serie, os: reg.os, observacao: texto }),
@@ -491,37 +670,37 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       reg.enviado = typeof dados.observacao === "string" ? dados.observacao : texto;
       if (reg.texto === texto) {
         reg.texto = reg.enviado;
-        if (reg.textarea.value === texto) reg.textarea.value = reg.enviado;
+        if (reg.textarea!.value === texto) reg.textarea!.value = reg.enviado;
       }
-      feedbackOs(reg.feedback, "Salva.", "ok");
+      feedbackOs(reg.feedback!, "Salva.", "ok");
       return true;
-    } catch (error: Qualquer) {
-      feedbackOs(reg.feedback, `Não foi possível salvar: ${error.message}`, "erro");
+    } catch (error: unknown) {
+      feedbackOs(reg.feedback!, `Não foi possível salvar: ${(error as { message?: string }).message}`, "erro");
       return false;
     } finally {
       reg.emVoo -= 1;
     }
   }
 
-  function ticketSummarySourceLabel(sources: Qualquer) {
+  function ticketSummarySourceLabel(sources: FonteOs | FonteOs[]) {
     const selected = Array.isArray(sources) ? sources : [sources];
-    const labels = [];
+    const labels: string[] = [];
     if (selected.includes("oracle")) labels.push("Oracle");
     if (selected.includes("simpress")) labels.push("Simpress");
     return labels.join(" + ") || "Fonte não informada";
   }
 
-  function collectTicketOsRows(report: Qualquer) {
-    const rows: Qualquer = [];
-    (Array.isArray(report?.chamados) ? report.chamados : []).forEach((ticket: Qualquer) => {
+  function collectTicketOsRows(report: RelatorioOs | null | undefined): LinhaOsBruta[] {
+    const rows: LinhaOsBruta[] = [];
+    (Array.isArray(report?.chamados) ? report.chamados : []).forEach(ticket => {
       const serie = String(ticket?.serie || "").trim();
       if (!serie) return;
       const simpress = ticket?.simpress || {};
-      const seenSimpressOrders = new Set();
+      const seenSimpressOrders = new Set<string>();
       // Etapa atual "Pedido entregue" com data completa (DD/MM/AAAA) vira o selo verde; sem data, sem selo.
       const etapa = simpress.etapa_atual;
       const entregue = etapa?.chave === "entregue" && /^\d{2}\/\d{2}\/\d{4}$/.test(String(etapa.data || "").trim()) ? String(etapa.data).trim() : "";
-      (Array.isArray(simpress.ordens_servico) ? simpress.ordens_servico : []).forEach((value: Qualquer) => {
+      (Array.isArray(simpress.ordens_servico) ? simpress.ordens_servico : []).forEach(value => {
         const os = String(value || "").trim();
         const key = orderKey(os);
         if (!key || seenSimpressOrders.has(key)) return;
@@ -529,31 +708,31 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
         rows.push({ fonte: "simpress", serie, os, descricao: "", entregue });
       });
 
-      const oracleByOrder = new Map();
-      (Array.isArray(ticket?.oracle) ? ticket.oracle : []).forEach((request: Qualquer) => {
+      const oracleByOrder = new Map<string, LinhaOsOracle>();
+      (Array.isArray(ticket?.oracle) ? ticket.oracle : []).forEach(request => {
         const os = String(request?.ordem_servico || "").trim();
         const key = orderKey(os);
         if (!key) return;
         if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null });
-        const group = oracleByOrder.get(key);
+        const group = oracleByOrder.get(key)!;
         if (request?.envio_tecnico === true) group.envioTecnico = true;
         const dias = request?.dias_aberta;
-        if (Number.isFinite(dias) && (group.diasAberta === null || dias > group.diasAberta)) group.diasAberta = dias;
+        if (Number.isFinite(dias as number) && (group.diasAberta === null || (dias as number) > group.diasAberta)) group.diasAberta = dias as number;
         const solicitacao = String(request?.solicitacao || "").trim();
         const descricao = String(request?.descricao || "").trim();
         if (solicitacao || descricao) group.solicitacoes.push({ solicitacao, descricao });
       });
       oracleByOrder.forEach(record => {
         record.descricao = record.solicitacoes.length
-          ? record.solicitacoes.map((item: Qualquer) => `${item.solicitacao ? `Solicitação ${item.solicitacao}: ` : ""}${item.descricao || "Descrição não informada"}`).join("\n")
+          ? record.solicitacoes.map(item => `${item.solicitacao ? `Solicitação ${item.solicitacao}: ` : ""}${item.descricao || "Descrição não informada"}`).join("\n")
           : "";
         // Só o texto cru das descrições, para a busca: sem "Solicitação N:" nem o rótulo "Descrição não informada".
-        record.descricaoBusca = record.solicitacoes.map((item: Qualquer) => item.descricao).filter(Boolean).join(" ");
-        rows.push(record);
+        record.descricaoBusca = record.solicitacoes.map(item => item.descricao).filter(Boolean).join(" ");
+        rows.push(record as LinhaOsBruta);
       });
     });
-    const compareOrder = (left: Qualquer, right: Qualquer) => {
-      const numeric = (value: Qualquer) => /[A-Za-z]/.test(value) ? null : value.replace(/\D/g, "");
+    const compareOrder = (left: LinhaOsBruta, right: LinhaOsBruta) => {
+      const numeric = (value: string) => /[A-Za-z]/.test(value) ? null : value.replace(/\D/g, "");
       const leftDigits = numeric(left.os);
       const rightDigits = numeric(right.os);
       if (leftDigits && rightDigits) {
@@ -568,13 +747,13 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     return rows.sort(compareOrder);
   }
 
-  function groupTicketOsRows(rows: Qualquer) {
-    const groups = new Map();
-    rows.forEach((record: Qualquer) => {
+  function groupTicketOsRows(rows: LinhaOsBruta[]): RegistroOsAgrupado[] {
+    const groups = new Map<string, RegistroOsAgrupado>();
+    rows.forEach(record => {
       const key = serialKey(record.serie) || String(record.serie).trim().toUpperCase();
       if (!groups.has(key)) groups.set(key, { serie: record.serie, ordens: [] });
-      const group = groups.get(key);
-      let order = group.ordens.find((item: Qualquer) => orderKey(item.os) === orderKey(record.os));
+      const group = groups.get(key)!;
+      let order = group.ordens.find(item => orderKey(item.os) === orderKey(record.os));
       if (!order) {
         order = { serie: record.serie, os: record.os, fontes: [], descricao: "", descricaoBusca: "", envioTecnico: false, diasAberta: null, entregue: "" };
         group.ordens.push(order);
@@ -583,7 +762,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       if (record.fonte === "simpress" && record.entregue) order.entregue = record.entregue;
       if (record.fonte === "oracle") {
         if (record.envioTecnico) order.envioTecnico = true;
-        if (Number.isFinite(record.diasAberta) && (order.diasAberta === null || record.diasAberta > order.diasAberta)) order.diasAberta = record.diasAberta;
+        if (Number.isFinite(record.diasAberta) && (order.diasAberta === null || record.diasAberta! > order.diasAberta)) order.diasAberta = record.diasAberta!;
       }
       if (record.fonte === "oracle" && record.descricao) {
         const descriptions = order.descricao ? order.descricao.split("\n") : [];
@@ -594,23 +773,23 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     });
     const result = [...groups.values()];
     result.forEach(group => {
-      group.ordens.forEach((order: Qualquer) => {
-        order.fontes = ["oracle", "simpress"].filter(source => order.fontes.includes(source));
+      group.ordens.forEach(order => {
+        order.fontes = (["oracle", "simpress"] as FonteOs[]).filter(source => order.fontes.includes(source));
       });
-      group.fontes = ["oracle", "simpress"].filter(source =>
-        group.ordens.some((order: Qualquer) => order.fontes.includes(source)));
+      group.fontes = (["oracle", "simpress"] as FonteOs[]).filter(source =>
+        group.ordens.some(order => order.fontes.includes(source)));
     });
     return result;
   }
 
-  function ticketUserLabel(user: Qualquer) {
+  function ticketUserLabel(user: UsuarioLogadoOs | null | undefined) {
     if (!user) return "Não informado";
     const candidates = Array.isArray(user.candidatos) ? user.candidatos.filter(Boolean) : [];
     if (candidates.length) return `Ambíguo: ${candidates.join(" / ")}`;
     return String(user.usuario || "Não informado");
   }
 
-  function ticketHostnameLabel(user: Qualquer) {
+  function ticketHostnameLabel(user: UsuarioLogadoOs | null | undefined) {
     if (!user) return "Não informado";
     const candidates = Array.isArray(user.hostname_candidatos) ? user.hostname_candidatos.filter(Boolean) : [];
     if (user.hostname_ambiguo) return candidates.length ? `Ambíguo: ${candidates.join(" / ")}` : "Ambíguo no cadastro";
@@ -619,7 +798,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   let ticketDescriptionSeq = 0;
   // Uma linha por OS (fontes unidas): só a Oracle traz descrição.
-  function renderTicketSummaryDescription(order: Qualquer, source: Qualquer) {
+  function renderTicketSummaryDescription(order: OrdemAgrupada, source: FonteOs) {
     const item = el("div", "ck-descricao ticket-summary-description-entry");
     const text = (source === "oracle" && order.descricao) || "Descrição não informada";
     const paragrafo = el("p", "ck-descricao__texto ticket-summary-description", text);
@@ -627,7 +806,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     // O texto fica em 3 linhas (CSS); "Ver tudo" só aparece quando pode haver corte. Sem data-expandir: o rótulo "Ver mais" do ouvinte global não vale aqui.
     if (text.length > 120 || text.split("\n").length > 3) {
       paragrafo.id = "resumo-os-descricao-" + (++ticketDescriptionSeq);
-      const more = el("button", "ck-link-btn ck-os__ver-tudo", "Ver tudo");
+      const more = el("button", "ck-link-btn ck-os__ver-tudo", "Ver tudo") as HTMLButtonElement;
       more.type = "button";
       more.setAttribute("aria-controls", paragrafo.id);
       more.setAttribute("aria-expanded", "false");
@@ -642,7 +821,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     return item;
   }
 
-  function renderTicketOsLinkEditor(record: Qualquer, saved: Qualquer, canSave: Qualquer, statusMessage: Qualquer) {
+  function renderTicketOsLinkEditor(record: { fonte: FonteOs; serie: string; os: string }, saved: VinculoOs | null | undefined, canSave: boolean, statusMessage: HTMLElement) {
     const editor = el("div", "ticket-os-link-editor");
     if (saved?.origem) editor.dataset.origem = String(saved.origem);
     if (!canSave) {
@@ -658,13 +837,13 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     if (saved?.numero) {
       const chamado = `UTIC-${year}-${saved.numero}`;
       prefix.className = "ck-link-btn ticket-os-link-prefix ticket-os-link-goto";
-      prefix.type = "button";
+      (prefix as HTMLButtonElement).type = "button";
       prefix.setAttribute("aria-label", `Abrir o chamado ${chamado} e a OS ${record.os} na janela Chamado × OS`);
       prefix.setAttribute("aria-haspopup", "dialog");
       prefix.setAttribute("data-on-click", "abrirJanelaChamadoOs");
       prefix.setAttribute("data-args", JSON.stringify([{ chamado, serie: record.serie, os: record.os }, "$this"]));
     }
-    const input = el("input", "ck-entrada ck-entrada--sm ticket-os-link-input");
+    const input = el("input", "ck-entrada ck-entrada--sm ticket-os-link-input") as HTMLInputElement;
     input.type = "text";
     input.inputMode = "numeric";
     input.pattern = "[0-9]*";
@@ -674,18 +853,18 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     input.placeholder = "0000";
     input.setAttribute("aria-label", "Número do chamado para OS " + record.os
       + ", série " + record.serie + ", fonte " + ticketSummarySourceLabel([record.fonte]));
-    const save = el("button", "ck-btn ck-btn--secundario ck-btn--sm ticket-os-link-save", saved ? "Atualizar" : "Salvar");
+    const save = el("button", "ck-btn ck-btn--secundario ck-btn--sm ticket-os-link-save", saved ? "Atualizar" : "Salvar") as HTMLButtonElement;
     save.type = "submit";
     controls.append(prefix, input, save);
     if (saved) {
-      const remove = el("button", "ck-btn ck-btn--fantasma ck-btn--sm ticket-os-link-remove", "Remover vínculo");
+      const remove = el("button", "ck-btn ck-btn--fantasma ck-btn--sm ticket-os-link-remove", "Remover vínculo") as HTMLButtonElement;
       remove.type = "button";
       remove.addEventListener("click", () => persistTicketOsLink(record, year, "", input, save, remove, statusMessage));
       controls.append(remove);
     }
     form.append(label, controls);
     input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
-    form.addEventListener("submit", (event: Qualquer) => {
+    form.addEventListener("submit", event => {
       event.preventDefault();
       const numero = input.value.trim();
       if (!/^\d{1,24}$/.test(numero)) {
@@ -702,8 +881,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // ----- célula Chamado das sub-abas da F6 (Abertas e Finalizadas) -----
   // Mesma ordem do servidor para a mesma chave: o vínculo manual (sem origem) vale sobre o da finalização, e este sobre o do Dashboard.
-  const prioridadeVinculo = (saved: Qualquer) => (saved.origem === "dashboard" ? 2 : saved.origem === "finalizacao" ? 1 : 0);
-  const chamadoDoVinculo = (saved: Qualquer) => saved?.chamado || (saved?.numero ? `UTIC-${saved.ano}-${saved.numero}` : "");
+  const prioridadeVinculo = (saved: VinculoOs) => (saved.origem === "dashboard" ? 2 : saved.origem === "finalizacao" ? 1 : 0);
+  const chamadoDoVinculo = (saved: VinculoOs | null | undefined) => saved?.chamado || (saved?.numero ? `UTIC-${saved.ano}-${saved.numero}` : "");
   const SVG_NS = "http://www.w3.org/2000/svg";
   const ICONE_CORRENTE = ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"];
 
@@ -721,7 +900,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
 
   // Abertas: só o vínculo do Dashboard vira link com o selo "Do Dashboard"; o da finalização nunca preenche o campo manual.
   // Finalizadas: o vínculo da finalização vira link com o selo "Vinculado automaticamente" (o manual, se houver, tem prioridade e segue no editor).
-  function renderChamadoSubaba(sourceRecord: Qualquer, saved: Qualquer, finalizada: Qualquer, status: Qualquer) {
+  function renderChamadoSubaba(sourceRecord: { fonte: FonteOs; serie: string; os: string }, saved: VinculoOs | null | undefined, finalizada: boolean, status: HTMLElement) {
     const origem = saved?.origem;
     const chamado = chamadoDoVinculo(saved);
     const automatico = (origem === "finalizacao" && finalizada) || origem === "dashboard";
@@ -729,7 +908,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     const bloco = el("div", "os-chamado");
     bloco.dataset.origem = origem;
     bloco.dataset.chamado = chamado;
-    const link = el("button", "ck-link-btn ck-mono os-chamado__link", chamado);
+    const link = el("button", "ck-link-btn ck-mono os-chamado__link", chamado) as HTMLButtonElement;
     link.type = "button";
     link.setAttribute("aria-label", `Abrir o chamado ${chamado} e a OS ${sourceRecord.os} na janela Chamado × OS`);
     link.setAttribute("aria-haspopup", "dialog");
@@ -742,8 +921,16 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     return bloco;
   }
 
-  async function persistTicketOsLink(record: Qualquer, year: Qualquer, numero: Qualquer, input: Qualquer, save: Qualquer, remove: Qualquer, statusMessage: Qualquer) {
-    const buttons = [save, remove].filter(Boolean);
+  async function persistTicketOsLink(
+    record: { fonte: FonteOs; serie: string; os: string },
+    year: number,
+    numero: string,
+    input: HTMLInputElement,
+    save: HTMLButtonElement,
+    remove: HTMLButtonElement | null,
+    statusMessage: HTMLElement,
+  ) {
+    const buttons = [save, remove].filter(Boolean) as HTMLButtonElement[];
     buttons.forEach(button => { button.disabled = true; button.setAttribute("aria-busy", "true"); });
     statusMessage.textContent = "Salvando vínculo…";
     try {
@@ -754,15 +941,27 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       });
       await refreshTicketSummary(true);
       statusMessage.textContent = numero ? `Vínculo salvo: UTIC-${year}-${numero}.` : "Vínculo removido.";
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       statusMessage.textContent = "Não foi possível salvar o vínculo.";
-      win.showToast?.(error.message || "Não foi possível salvar o vínculo.", "error");
+      win.showToast?.((error as { message?: string }).message || "Não foi possível salvar o vínculo.", "error");
       buttons.forEach(button => { button.disabled = false; button.removeAttribute("aria-busy"); });
       input?.focus();
     }
   }
 
-  function renderTicketSummary(section: Qualquer, records: Qualquer, users: Qualquer, links: Qualquer, canSave: Qualquer, userFailure: Qualquer, relacoes = new Map(), grupos = new Map(), modelos = new Map(), notas: Qualquer = null, marcas: Qualquer = new Map()) {
+  function renderTicketSummary(
+    section: HTMLElement,
+    records: RegistroOsAgrupado[],
+    users: Record<string, UsuarioLogadoOs>,
+    links: Map<string, VinculoOs>,
+    canSave: boolean,
+    userFailure: boolean,
+    relacoes = new Map<string, string>(),
+    grupos = new Map<string, string>(),
+    modelos = new Map<string, string>(),
+    notas: NotasOs | null = null,
+    marcas: Map<string, MarcaFinalizacao[]> | null = new Map(),
+  ) {
     const status = statusOs(section);
     const content = el("div", "ck-os__corpo ticket-summary-content");
     const externa = osExternas.get(section);
@@ -781,7 +980,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       section.append(content);
       return;
     }
-    const orderCount = records.reduce((total: Qualquer, record: Qualquer) => total + record.ordens.length, 0);
+    const orderCount = records.reduce((total, record) => total + record.ordens.length, 0);
     status.textContent = formatNumber(orderCount) + " OS · " + pluralize(records.length, "série", "séries");
     avisarFalhasOs(externa, userFailure, marcas);
     const table = el("table", "ck-tabela ck-tabela--cards ticket-summary-table");
@@ -792,7 +991,7 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     const header = doc.createElement("thead");
     const headRow = doc.createElement("tr");
     ["Fonte", "Série", "OS", "Usuário", "Hostname", "Chamado", "Descrição", "Observação do andamento"].forEach(title => {
-      const cell = el("th", "", title);
+      const cell = el("th", "", title) as HTMLTableCellElement;
       cell.scope = "col";
       headRow.append(cell);
     });
@@ -801,33 +1000,33 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     const body = doc.createElement("tbody");
     const lista = externa?.lateral ? el("ul", "ck-os-lateral") : null;
     if (lista) {
-      externa.lateral.clear();
+      externa!.lateral!.clear();
       lista.setAttribute("aria-label", "Identificação das OS");
       content.className += " ck-os__corpo--lateral";
       content.append(lista);
     }
-    records.forEach((record: Qualquer) => {
+    records.forEach(record => {
       const user = users[record.serie];
       const userText = userFailure ? "Indisponível" : ticketUserLabel(user);
       const hostText = userFailure ? "Indisponível" : ticketHostnameLabel(user);
-      record.ordens.forEach((order: Qualquer, orderIndex: Qualquer) => {
+      record.ordens.forEach((order, orderIndex) => {
         const row = doc.createElement("tr");
         row.dataset.serial = record.serie;
         row.dataset.osCount = "1";
         row.dataset.os = String(order.os);
         row.dataset.relacao = relacoes.get(serialKey(record.serie)) || "";
         row.dataset.triagem = grupos.get(serialKey(record.serie)) || "";
-        const utics = order.fontes.map((fonte: Qualquer) => links.get(ticketOsLinkKey({ fonte, serie: record.serie, os: order.os })))
-          .filter((saved: Qualquer) => saved?.numero).map((saved: Qualquer) => `UTIC-${saved.ano}-${saved.numero} ${saved.numero}`);
+        const utics = order.fontes.map(fonte => links.get(ticketOsLinkKey({ fonte, serie: record.serie, os: order.os })))
+          .filter(saved => saved?.numero).map(saved => `UTIC-${saved!.ano}-${saved!.numero} ${saved!.numero}`);
         // Valores crus: "Não informado" e "Ambíguo" são rótulos e não entram na busca.
-        const pessoa = userFailure ? {} : user || {};
+        const pessoa: UsuarioLogadoOs = userFailure ? {} : user || {};
         row.dataset.busca = textoOs([record.serie, order.os, pessoa.usuario, ...(pessoa.candidatos || []), pessoa.hostname,
           ...(pessoa.hostname_candidatos || []), modelos.get(serialKey(record.serie)) || "", ...utics,
           // Exceção aos rótulos: o selo "Técnico" entra na busca para filtrar as OS com envio técnico digitando "técnico".
           order.envioTecnico && "Técnico"].filter(Boolean).join(" "));
         // Só a descrição crua da Oracle; rótulos ("Solicitação N:", "Descrição não informada") não entram.
         row.dataset.buscaDescricao = textoOs(order.descricaoBusca);
-        const cell = (label: Qualquer, className?: Qualquer) => {
+        const cell = (label: string, className?: string) => {
           const td = el("td", className || "");
           td.setAttribute("data-label", label);
           row.append(td);
@@ -850,14 +1049,14 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
         // Peça entregue: o "Aberta há N dias" sai do selo cinza e vira sufixo do selo Entregue.
         if (temDias && !order.entregue) {
           osCell.append(el("span", "ck-os__selo ck-os__selo--dias",
-            dias === 0 ? "Aberta hoje" : dias === 1 ? "Aberta há 1 dia" : `Aberta há ${dias.toLocaleString("pt-BR")} dias`));
+            dias === 0 ? "Aberta hoje" : dias === 1 ? "Aberta há 1 dia" : `Aberta há ${dias!.toLocaleString("pt-BR")} dias`));
         }
         if (order.envioTecnico) {
           osCell.append(el("span", "ck-os__selo ck-os__selo--tecnico", "Técnico"));
         }
         // Selo da Simpress: etapa atual "Pedido entregue" com data completa.
         if (order.entregue) {
-          const sufixo = !temDias ? "" : dias === 1 ? " · 1 dia" : ` · ${dias.toLocaleString("pt-BR")} dias`;
+          const sufixo = !temDias ? "" : dias === 1 ? " · 1 dia" : ` · ${dias!.toLocaleString("pt-BR")} dias`;
           osCell.append(el("span", "ck-os__selo ck-os__selo--entregue", `Entregue · ${order.entregue}${sufixo}`));
         }
         cell("Usuário").textContent = userText;
@@ -866,14 +1065,14 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
         // OS finalizada = marca ativa ou selo Entregue; a sub-aba filtra por este atributo (a janela Chamado × OS não usa).
         // O vínculo "Vinculado automaticamente" segue só com a marca ativa (finalizada).
         const marcasDaOs = marcas?.get(osObsKey(record.serie, order.os)) || [];
-        const finalizada = marcasDaOs.some((marca: Qualquer) => marca?.ativa);
+        const finalizada = marcasDaOs.some(marca => marca?.ativa);
         row.dataset.finalizada = String(osFinalizada(marcas, record.serie, order));
         // Um único editor UTIC por linha: a fonte que já tem vínculo salvo, senão a primeira (nas sub-abas, a de maior prioridade).
-        const salvoDe = (source: Qualquer) => links.get(ticketOsLinkKey({ fonte: source, serie: record.serie, os: order.os }));
+        const salvoDe = (source: FonteOs) => links.get(ticketOsLinkKey({ fonte: source, serie: record.serie, os: order.os }));
         const comVinculo = order.fontes.filter(salvoDe);
-        const linkSource = (subabas ? comVinculo.sort((a: Qualquer, b: Qualquer) => prioridadeVinculo(salvoDe(a)) - prioridadeVinculo(salvoDe(b))) : comVinculo)[0] || order.fontes[0];
+        const linkSource = (subabas ? comVinculo.sort((a, b) => prioridadeVinculo(salvoDe(a)!) - prioridadeVinculo(salvoDe(b)!)) : comVinculo)[0] || order.fontes[0];
         let chamadoExibido = "";
-        order.fontes.forEach((source: Qualquer) => {
+        order.fontes.forEach(source => {
           const tagSlot = el("div", "ck-os-fonte");
           tagSlot.append(el("span", "ck-tag", ticketSummarySourceLabel([source])));
           sourceCell.append(tagSlot);
@@ -888,17 +1087,17 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
         });
         // Marca(s) da OS, uma por chamado. A janela Chamado × OS (somente leitura) só mostra o selo das ativas do chamado pedido.
         marcasDaOs
-          .filter((marca: Qualquer) => !externa?.somenteLeitura || (marca.ativa && (!externa.soOs?.chamado || chamadoIgual(marca.chamado, externa.soOs.chamado))))
-          .forEach((marca: Qualquer) => linkCell.append(renderMarcaOs(marca, { somenteLeitura: Boolean(externa?.somenteLeitura), status, section, chamadoExibido, comData: subabas })));
+          .filter(marca => !externa?.somenteLeitura || (marca.ativa && (!externa.soOs?.chamado || chamadoIgual(marca.chamado, externa.soOs.chamado))))
+          .forEach(marca => linkCell.append(renderMarcaOs(marca, { somenteLeitura: Boolean(externa?.somenteLeitura), status, section, chamadoExibido, comData: subabas })));
         const descCell = cell("Descrição", "ck-td--largo");
         descCell.append(renderTicketSummaryDescription(order, order.fontes.includes("oracle") ? "oracle" : "simpress"));
         cell("Observação do andamento", "ck-td--largo").append(...renderOsObservacao(record.serie, order.os, notas, externa?.somenteLeitura));
         body.append(row);
         if (lista) {
-          const item = renderItemLateralOs(externa, row, {
+          const item = renderItemLateralOs(externa!, row, {
             os: order.os, serie: record.serie, selos: [...osCell.querySelectorAll(".ck-os__selo")], quem: `${hostText} · ${userText}`,
           });
-          externa.lateral.set(row, item);
+          externa!.lateral!.set(row, item);
           lista.append(item.li);
         }
       });
@@ -909,15 +1108,15 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       const mais = el("div", "sebrae-mais ck-os__mais");
       mais.dataset.osMais = "";
       mais.hidden = true;
-      const botao = el("button", "ck-btn ck-btn--secundario ck-btn--sm sebrae-mais__botao", "Carregar mais");
+      const botao = el("button", "ck-btn ck-btn--secundario ck-btn--sm sebrae-mais__botao", "Carregar mais") as HTMLButtonElement;
       botao.type = "button";
       botao.addEventListener("click", () => {
-        const linhas = [...body.querySelectorAll("tr[data-serial]")];
+        const linhas = [...body.querySelectorAll<HTMLTableRowElement>("tr[data-serial]")];
         const antes = linhas.filter(item => !item.hidden).length;
         externa.limite += OS_POR_PAGINA;
         filtrarSecaoOs(section);
         // Sem mais páginas o botão some: o foco vai para a primeira OS nova.
-        if (mais.hidden) linhas.filter(item => !item.hidden)[antes]?.querySelector(".ticket-summary-order-link")?.focus();
+        if (mais.hidden) linhas.filter(item => !item.hidden)[antes]?.querySelector<HTMLElement>(".ticket-summary-order-link")?.focus();
       });
       mais.append(botao, el("span", "sebrae-mais__n"));
       content.append(mais);
@@ -928,8 +1127,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     section.dataset.estado = "pronto";
     if (!externa?.soOs) idLivre(table, "ck-os-tabela");
     // Salvar um vínculo recria a tabela: reabre as linhas de andamento que estavam abertas.
-    externa?.abertas.forEach((serie: Qualquer) => {
-      const toggle = [...table.querySelectorAll(".ck-os__andamento-btn")].find(btn => btn.dataset.serie === serie);
+    externa?.abertas.forEach(serie => {
+      const toggle = [...table.querySelectorAll<HTMLButtonElement>(".ck-os__andamento-btn")].find(btn => btn.dataset.serie === serie);
       if (toggle) alternarAndamento(toggle, externa, serie, true);
       else externa.abertas.delete(serie);
     });
@@ -940,8 +1139,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
   }
 
   let andamentoSeq = 0;
-  function renderAndamentoToggle(st: Qualquer, serie: Qualquer) {
-    const button = el("button", "ck-link-btn ck-os__andamento-btn", "Andamento");
+  function renderAndamentoToggle(st: EstadoTabelaOs, serie: string) {
+    const button = el("button", "ck-link-btn ck-os__andamento-btn", "Andamento") as HTMLButtonElement;
     button.type = "button";
     button.dataset.serie = serie;
     button.setAttribute("aria-expanded", "false");
@@ -950,38 +1149,38 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     return button;
   }
 
-  function alternarAndamento(button: Qualquer, st: Qualquer, serie: Qualquer, abrir = button.getAttribute("aria-expanded") !== "true") {
+  function alternarAndamento(button: HTMLButtonElement, st: EstadoTabelaOs, serie: string, abrir = button.getAttribute("aria-expanded") !== "true") {
     doc.getElementById(button.getAttribute("aria-controls") || "")?.remove();
     button.removeAttribute("aria-controls");
     button.setAttribute("aria-expanded", String(abrir));
     if (!abrir) { st.abertas.delete(serie); return; }
-    const body = button.closest("tbody");
+    const body = button.closest("tbody")!;
     // Uma OS aberta por vez: abrir outra série fecha a anterior.
     [...st.abertas].filter(outra => outra !== serie).forEach(outra => {
-      const aberto = [...body.querySelectorAll(".ck-os__andamento-btn")].find(btn => btn.dataset.serie === outra);
+      const aberto = [...body.querySelectorAll<HTMLButtonElement>(".ck-os__andamento-btn")].find(btn => btn.dataset.serie === outra);
       if (aberto) alternarAndamento(aberto, st, outra, false);
       else st.abertas.delete(outra);
     });
     st.abertas.add(serie);
-    const rows = [...body.querySelectorAll("tr[data-serial]")].filter(item => item.dataset.serial === serie);
+    const rows = [...body.querySelectorAll<HTMLTableRowElement>("tr[data-serial]")].filter(item => item.dataset.serial === serie);
     // Abrir o Andamento pela célula Série mostra a OS dessa linha (se a OS mostrada já é desta série, fica).
     const mostrada = rows.find(item => item.dataset.selecionada === "true");
     if (!mostrada) selecionarOsLateral(st, rows[0]);
     const detail = doc.createElement("tr");
     detail.id = "ck-os-andamento-" + (++andamentoSeq);
     detail.dataset.andamento = serie;
-    const cell = el("td", "ck-td--largo ck-td--sem-rotulo");
+    const cell = el("td", "ck-td--largo ck-td--sem-rotulo") as HTMLTableCellElement;
     cell.colSpan = 8;
     cell.setAttribute("role", "region");
     cell.setAttribute("aria-label", "Andamento registrado da série " + serie);
     detail.append(cell);
     rows[rows.length - 1].after(detail);
     button.setAttribute("aria-controls", detail.id);
-    st.aoExpandirSerie(serie, cell);
+    st.aoExpandirSerie!(serie, cell);
   }
 
-  async function refreshTicketSummary(force: Qualquer) {
-    const alvos: Qualquer = [];
+  async function refreshTicketSummary(force: boolean) {
+    const alvos: HTMLElement[] = [];
     osExternas.forEach((st, s) => {
       if (!s.isConnected) osExternas.delete(s);
       else if (force || !st.carregada) alvos.push(s);
@@ -989,8 +1188,8 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     if (!alvos.length) return;
     const serial = ++ticketSummaryRequestSerial;
     // Cada seção só aceita o resultado da última carga que a incluiu.
-    const vivos = () => alvos.filter((s: Qualquer) => s.isConnected && osSerie.get(s) === serial);
-    alvos.forEach((section: Qualquer) => {
+    const vivos = () => alvos.filter(s => s.isConnected && osSerie.get(s) === serial);
+    alvos.forEach(section => {
       osSerie.set(section, serial);
       section.setAttribute("aria-busy", "true");
       section.dataset.estado = "carregando";
@@ -998,24 +1197,24 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
     });
     try {
       const notasSeq = osObsSeq;
-      const reportRequest = osSummaryRequest("/api/operacoes/chamados");
+      const reportRequest = osSummaryRequest<RelatorioOs>("/api/operacoes/chamados");
       // O usuário logado depende só do relatório: o pedido sai assim que ele chega, junto das outras cargas.
-      const usersRequest = reportRequest.then(async (report: Qualquer) => {
+      const usersRequest = reportRequest.then(async report => {
         const records = groupTicketOsRows(collectTicketOsRows(report));
-        const relacoes = new Map((Array.isArray(report?.chamados) ? report.chamados : [])
-          .map((ticket: Qualquer) => [serialKey(ticket?.serie), String(ticket?.relacao || "")]));
+        const relacoes = new Map<string, string>((Array.isArray(report?.chamados) ? report.chamados : [])
+          .map((ticket): [string, string] => [serialKey(ticket?.serie), String(ticket?.relacao || "")]));
         // Registros de cada seção: a da janela Chamado × OS fica só com a OS pedida.
-        const proprios = new Map<Qualquer, Qualquer>(alvos.map((section: Qualquer) => {
+        const proprios = new Map<HTMLElement, RegistroOsAgrupado[]>(alvos.map((section): [HTMLElement, RegistroOsAgrupado[]] => {
           const st = osExternas.get(section);
           return [section, st?.soOs ? soEssaOs(records, st.soOs, relacoes) : records];
         }));
         // Só janelas na carga: o usuário logado é pedido só para as séries delas.
         const pedidas = [...new Set([...proprios.values()].flat().map(item => item.serie))];
-        let users = {};
+        let users: Record<string, UsuarioLogadoOs> = {};
         let userFailure = false;
         if (pedidas.length) {
           try {
-            const userData = await osSummaryRequest("/api/equipamentos/usuarios-logados", {
+            const userData = await osSummaryRequest<{ usuarios?: Record<string, UsuarioLogadoOs> }>("/api/equipamentos/usuarios-logados", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ series: pedidas }),
@@ -1029,41 +1228,41 @@ export function criarTabelaOs(win: Janela, doc: Qualquer, el: (tag: string, clas
       });
       const [report, linksData, notasData, marcasData, { records, relacoes, proprios, users, userFailure }] = await Promise.all([
         reportRequest,
-        osSummaryRequest("/api/operacoes/chamados/vinculos-os"),
+        osSummaryRequest<{ vinculos?: VinculoOs[] }>("/api/operacoes/chamados/vinculos-os"),
         // Falha nas observações não derruba a tabela: a caixa fica só leitura.
-        osSummaryRequest("/api/operacoes/chamados/observacoes").catch(() => null),
+        osSummaryRequest<{ observacoes?: Array<{ serie?: unknown; os?: unknown; observacao?: unknown }> }>("/api/operacoes/chamados/observacoes").catch(() => null),
         // Falha nas marcas também não derruba a tabela: o status avisa que elas estão indisponíveis.
-        osSummaryRequest(MARCA_ROTA).catch(() => null),
+        osSummaryRequest<{ marcas?: unknown[] }>(MARCA_ROTA).catch(() => null),
         usersRequest,
       ]);
       const marcas = Array.isArray(marcasData?.marcas) ? modelo.marcasPorOs(marcasData.marcas) : null;
-      const notas = Array.isArray(notasData?.observacoes) ? {
+      const notas: NotasOs | null = Array.isArray(notasData?.observacoes) ? {
         seq: notasSeq,
-        itens: new Map(notasData.observacoes.map((item: Qualquer) => [osObsKey(item.serie, item.os), String(item.observacao || "")])),
+        itens: new Map<string, string>(notasData.observacoes.map((item): [string, string] => [osObsKey(item.serie, item.os), String(item.observacao || "")])),
       } : null;
-      const modelos = new Map((Array.isArray(report?.chamados) ? report.chamados : [])
-        .map((ticket: Qualquer) => [serialKey(ticket?.serie), (Array.isArray(ticket?.simpress?.modelos) ? ticket.simpress.modelos : []).join(" ")]));
+      const modelos = new Map<string, string>((Array.isArray(report?.chamados) ? report.chamados : [])
+        .map((ticket): [string, string] => [serialKey(ticket?.serie), (Array.isArray(ticket?.simpress?.modelos) ? ticket.simpress.modelos : []).join(" ")]));
       const linkItems = Array.isArray(linksData.vinculos) ? linksData.vinculos : [];
-      const links = new Map(linkItems.map((item: Qualquer) => [ticketOsLinkKey({ fonte: item.fonte, serie: item.serie, os: item.os }), item]));
-      vivos().forEach((section: Qualquer) => {
+      const links = new Map<string, VinculoOs>(linkItems.map((item): [string, VinculoOs] => [ticketOsLinkKey({ fonte: item.fonte, serie: item.serie, os: item.os }), item]));
+      vivos().forEach(section => {
         const st = osExternas.get(section);
         if (st) st.carregada = true;
         st?.aoCarregar?.(report);
-        const grupos = new Map(st?.grupoSerie ? (Array.isArray(report?.chamados) ? report.chamados : [])
-          .map((ticket: Qualquer) => [serialKey(ticket?.serie), st.grupoSerie(ticket) || ""]) : []);
+        const grupos = new Map<string, string>(st?.grupoSerie ? (Array.isArray(report?.chamados) ? report.chamados : [])
+          .map((ticket): [string, string] => [serialKey(ticket?.serie), st.grupoSerie!(ticket) || ""]) : []);
         renderTicketSummary(section, proprios.get(section) || records, users, links, !st?.somenteLeitura, userFailure, relacoes, grupos, modelos, notas, marcas);
         if (st?.aoContarSituacao && !st.soOs) avisarSituacaoOs(st, proprios.get(section) || records, report, marcas);
       });
-    } catch (error: Qualquer) {
-      vivos().forEach((section: Qualquer) => {
+    } catch (error: unknown) {
+      vivos().forEach(section => {
         section.querySelector(".ticket-summary-content")?.remove();
         section.setAttribute("aria-busy", "false");
         section.dataset.estado = "erro";
         const st = osExternas.get(section);
         if (st) st.renderizada = false;
-        statusOs(section).textContent = error.message === "Failed to fetch"
+        statusOs(section).textContent = (error as { message?: string }).message === "Failed to fetch"
           ? "Não foi possível carregar as OS. Tente novamente."
-          : error.message || "Não foi possível carregar as OS.";
+          : (error as { message?: string }).message || "Não foi possível carregar as OS.";
       });
     }
   }
