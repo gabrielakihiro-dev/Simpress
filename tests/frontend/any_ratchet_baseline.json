@@ -74,20 +74,10 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/ferramentas-cockpit/estado.ts": {
-      "anyKeyword": 0,
-      "qualquer": 123,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/ferramentas-cockpit/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
-    },
-    "frontend/src/paineis/ferramentas-cockpit/tipos.ts": {
-      "anyKeyword": 6,
-      "qualquer": 1,
-      "asUnknownAs": 0
     },
     "frontend/src/paineis/historico-apelidos/estado.ts": {
       "anyKeyword": 0,
