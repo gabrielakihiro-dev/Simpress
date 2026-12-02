@@ -19,17 +19,17 @@ interface SebraeAntigo {
   automaticos_sugeridos?: { K?: unknown; E?: unknown };
 }
 interface SebraeEntrada {
-  importado?: { finalizados?: SebraeFinalizado[]; abertos?: SebraeAntigo[] };
-  novos?: { formulario?: SebraeNovo[] };
+  importado?: { finalizados?: SebraeFinalizado[] | null; abertos?: SebraeAntigo[] | null } | null;
+  novos?: { formulario?: SebraeNovo[] | null } | null;
 }
 interface RelatorioOracleItem { ordem_servico?: unknown; status?: unknown; sub_status?: unknown }
 interface RelatorioChamado {
   serie?: unknown;
   relacao?: unknown;
-  oracle?: RelatorioOracleItem[];
-  simpress?: { ordens_servico?: unknown[]; status?: unknown[] };
+  oracle?: RelatorioOracleItem[] | null;
+  simpress?: { ordens_servico?: unknown[] | null; status?: unknown[] | null } | null;
 }
-interface RelatorioEntrada { chamados?: RelatorioChamado[] }
+interface RelatorioEntrada { chamados?: RelatorioChamado[] | null }
 interface VinculoItem {
   chamado?: unknown;
   ano?: unknown;
@@ -38,7 +38,7 @@ interface VinculoItem {
   os?: unknown;
   origem?: unknown;
 }
-type VinculosEntrada = VinculoItem[] | { vinculos?: VinculoItem[] };
+type VinculosEntrada = VinculoItem[] | { vinculos?: VinculoItem[] | null };
 
 interface ChamadoComOs {
   chave: unknown;
@@ -63,9 +63,9 @@ interface ParChamadoOs extends ChamadoComOs {
 }
 
 interface EntradaMontarPares {
-  sebrae?: SebraeEntrada;
-  relatorio?: RelatorioEntrada;
-  vinculos?: VinculosEntrada;
+  sebrae?: SebraeEntrada | null;
+  relatorio?: RelatorioEntrada | null;
+  vinculos?: VinculosEntrada | null;
 }
 
 interface EventoMarca { em?: unknown; acao?: unknown; origem?: unknown }
@@ -90,7 +90,7 @@ const texto = (valor: unknown): string => String(valor ?? "").trim();
 const temOs = (os: unknown): boolean => Boolean(os) && os !== "—";
 
 /** Chamados como o F5 os lista (novos primeiro), já com a OS do selo `OS`. */
-function chamadosComOs(sebrae: SebraeEntrada | undefined): ChamadoComOs[] {
+function chamadosComOs(sebrae: SebraeEntrada | null | undefined): ChamadoComOs[] {
   // Novos e Antigos excluem quem está em importado.finalizados (status `ok`): emAberto em sebrae-dashboard.js:2272.
   const finalizados = new Set(lista<SebraeFinalizado>(sebrae?.importado?.finalizados).map(item => item?.numero));
   const novos: ChamadoComOs[] = lista<SebraeNovo>(sebrae?.novos?.formulario).map(item => ({
@@ -120,7 +120,7 @@ function tipoVinculo(itens: VinculoItem[], chamado: ChamadoComOs): string {
   return iguais.some(item => item.origem === "finalizacao") ? "finalizacao" : "dashboard";
 }
 
-export function montarParesChamadoOs(entrada?: EntradaMontarPares): ParChamadoOs[] {
+export function montarParesChamadoOs(entrada?: EntradaMontarPares | null): ParChamadoOs[] {
   const { sebrae, relatorio, vinculos } = entrada || {};
   const registros = new Map<string, RelatorioChamado>();
   const seriesPorOs = new Map<string, Set<string>>();
@@ -264,7 +264,7 @@ const prioridadeVinculo = (item: VinculoItem | null | undefined): number => (ite
 const chamadoDoVinculo = (item: VinculoItem | null | undefined): string => texto(item?.chamado).toUpperCase() || (item?.numero ? `UTIC-${item.ano}-${item.numero}` : "");
 
 /** Só os vínculos da melhor prioridade entre os que passam no filtro. */
-function melhoresVinculos(vinculos: VinculosEntrada | undefined, filtro: (item: VinculoItem) => unknown): VinculoItem[] {
+function melhoresVinculos(vinculos: VinculosEntrada | null | undefined, filtro: (item: VinculoItem) => unknown): VinculoItem[] {
   const itens = (Array.isArray(vinculos) ? vinculos : lista<VinculoItem>(vinculos?.vinculos)).filter(item => item && filtro(item));
   if (!itens.length) return [];
   const melhor = Math.min(...itens.map(prioridadeVinculo));
@@ -276,7 +276,7 @@ type ResultadoAmbiguo = { ambiguo: string[]; chamado?: never; os?: never; serie?
 
 // null (nada), `{ [campo], serie }` (um só valor) ou `{ ambiguo: [...] }` (mais de um valor distinto; nunca escolhe).
 // Série só quando todos os itens do valor concordam; senão fica vazia e a janela liga pela OS (soEssaOs).
-function unicoOuAmbiguo<T extends Record<string, string>, C extends keyof T & string>(
+function unicoOuAmbiguo<C extends string, T extends Record<C | "serie", string>>(
   itens: T[],
   campo: C,
   chave: (valor: string) => string,
@@ -291,7 +291,7 @@ function unicoOuAmbiguo<T extends Record<string, string>, C extends keyof T & st
 }
 
 /** Chamado ligado à OS: vínculos (manual > finalizacao > dashboard) e, sem vínculo, o F5 (abertos, sem finalizados). Casa a OS exata. */
-export function chamadoDaOs(os: unknown, { vinculos, sebrae }: { vinculos?: VinculosEntrada; sebrae?: SebraeEntrada } = {}): ResultadoUnico<"chamado"> | ResultadoAmbiguo | null {
+export function chamadoDaOs(os: unknown, { vinculos, sebrae }: { vinculos?: VinculosEntrada | null; sebrae?: SebraeEntrada | null } = {}): ResultadoUnico<"chamado"> | ResultadoAmbiguo | null {
   const alvo = orderKey(os);
   if (!alvo) return null;
   const dosVinculos = melhoresVinculos(vinculos, item => orderKey(item.os) === alvo && chamadoDoVinculo(item))
@@ -302,7 +302,7 @@ export function chamadoDaOs(os: unknown, { vinculos, sebrae }: { vinculos?: Vinc
 }
 
 /** OS ligada ao chamado pelos vínculos (manual > finalizacao > dashboard); a OS do cartão do F5 é decidida por quem chama. */
-export function osDoChamado(chamado: unknown, { vinculos }: { vinculos?: VinculosEntrada } = {}): ResultadoUnico<"os"> | ResultadoAmbiguo | null {
+export function osDoChamado(chamado: unknown, { vinculos }: { vinculos?: VinculosEntrada | null } = {}): ResultadoUnico<"os"> | ResultadoAmbiguo | null {
   const alvo = texto(chamado).toUpperCase();
   if (!alvo) return null;
   const itens = melhoresVinculos(vinculos, item => chamadoDoVinculo(item) === alvo && texto(item.os))
