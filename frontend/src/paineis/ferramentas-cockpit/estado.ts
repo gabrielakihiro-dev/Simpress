@@ -10,9 +10,11 @@ import { criarLojaApelidos } from "./apelidos-loja.ts";
 import { criarLojaOs } from "./os-loja.ts";
 import { criarLojaPlanilhas } from "./planilhas-loja.ts";
 import { criarLojaRelatorio } from "./relatorio-loja.ts";
+import type { Rotas } from "../../api-tipos.gerado";
+import type { Fonte } from "../relatorio-mensal/grafico-semanal.ts";
 import type { LinhaApelido, ListaApelidos } from "./apelidos-loja.ts";
 import type { AcoesEventoHistorico } from "../historico-apelidos/historico-apelidos-puro.ts";
-import type { ContextoFerramentasCockpit, ElementoCockpit, Funcao, Qualquer, Registro } from "./tipos";
+import type { ContextoFerramentasCockpit, ElementoCockpit } from "./tipos";
 
 interface ErroComMensagem {
   message?: string;
@@ -170,35 +172,110 @@ interface ResumoFonteOs {
   encerradas_sem_data?: number;
 }
 
+interface RegistroInsuficienteMensal {
+  fonte?: string;
+  identificadores?: Array<string | null | undefined>;
+  serie?: string;
+  motivo?: string;
+}
+
+interface LinhaOsMensal {
+  fonte?: string | null;
+  identificador?: string | number | null;
+  serie?: string | null;
+  status?: string | null;
+  criacao?: string | null;
+  conclusao?: string | null;
+  situacao?: string[] | null;
+  encerrada?: boolean | null;
+}
+
+interface LinhaSebraeMensal {
+  chave?: string;
+  chamado?: string;
+  titulo?: string;
+  serie?: string;
+  abertura?: string;
+  finalizacao?: string;
+  situacoes?: string[];
+}
+
+interface DadosOsMensal {
+  oracle?: ResumoFonteOs;
+  simpress?: ResumoFonteOs;
+  dados_insuficientes?: RegistroInsuficienteMensal[];
+  linhas?: LinhaOsMensal[];
+}
+
+interface DadosInventarioMensal {
+  total?: number;
+  unidades?: number;
+  por_unidade?: Array<[string, string, number]>;
+  por_tipo?: Array<[string, number]>;
+  series_duplicadas?: unknown[];
+  linhas_sem_serie?: number;
+}
+
 interface RelatorioMensalDados {
   mes?: { label?: string; key?: string; parcial?: boolean; data_corte?: string };
   gerado_em?: string;
-  inventario?: {
-    total?: number;
-    unidades?: number;
-    por_unidade?: Array<[string, string, number]>;
-    por_tipo?: Array<[string, number]>;
-    series_duplicadas?: unknown[];
-    linhas_sem_serie?: number;
-  };
+  inventario?: DadosInventarioMensal;
   comparacao?: { contagens?: Record<string, number>; atualizacoes_no_mes?: number; horario?: string };
-  os?: {
-    oracle?: ResumoFonteOs;
-    simpress?: ResumoFonteOs;
-    dados_insuficientes?: unknown[];
-    linhas?: unknown[];
-  };
+  os?: DadosOsMensal;
   sebrae?: {
     erro?: string;
     abertos?: number;
     finalizados?: number;
     sem_data?: number;
-    linhas?: unknown[];
+    linhas?: LinhaSebraeMensal[];
   };
+}
+
+interface VisaoMensal {
+  aba: string;
+  report: RelatorioMensalDados | null;
+  sebrae: DadosSebraeNovos | null;
+  sebraeErro: string;
+  filtro: string;
+  limiteOs: number;
+  limiteSebrae: number;
+  unidadesTodas: boolean;
+  foraAberto: boolean;
+  fonteGrafico: Fonte;
+}
+
+type DadosTendencias = Rotas["GET /api/relatorio-mensal/tendencias"]["resposta"];
+
+interface VisaoTendencias {
+  periodo: number;
+  dados: DadosTendencias | null;
+  corpo: ElementoCockpit | null;
+  pedido: number;
+  carregando: boolean;
+  velha: boolean;
+}
+
+interface VinculoOs {
+  chamado?: unknown;
+  ano?: unknown;
+  numero?: unknown;
+  serie?: unknown;
+  os?: unknown;
+  origem?: unknown;
+}
+
+interface DadosChamadoOs {
+  chamado?: string | number;
+  serie?: string;
+  os?: string | number;
+  avisoChamado?: string;
+  aviso?: string;
 }
 
 type EntradaKpi = [string, string | number | null | undefined, string?];
 type EntradaDetalhe = [string, unknown];
+type NumeroMensal = [string, unknown, string?];
+type CelulaTabelaMensal = string | number | Node | null | undefined;
 
 // Ferramentas do Cockpit (OS, Resumo, Histórico de apelidos, Relatório mensal, Planilhas e janela Chamado × OS):
 // porta fiel de frontend/src/aplicacao/cockpit-tool-panels.ts (BF4). Os dados do servidor são lidos por nome, como no
@@ -1374,45 +1451,45 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   const MONTHLY_TOP_UNITS = 8;
   const REL_ABAS = ["visao", "os", "sebrae", "base", "tendencias"];
   // `aba` só nasce aqui: o reset de loadMonthlyReport não a toca, então a aba escolhida sobrevive à troca de mês e à recarga quieta.
-  const monthlyView: Registro = { aba: "visao", report: null, sebrae: null, sebraeErro: "", filtro: "todas", limiteOs: MONTHLY_PAGE, limiteSebrae: MONTHLY_PAGE, unidadesTodas: false, foraAberto: false, fonteGrafico: "ambas" };
+  const monthlyView: VisaoMensal = { aba: "visao", report: null, sebrae: null, sebraeErro: "", filtro: "todas", limiteOs: MONTHLY_PAGE, limiteSebrae: MONTHLY_PAGE, unidadesTodas: false, foraAberto: false, fonteGrafico: "ambas" };
   const monthlySituationTone: Record<string, string> = { "Aberta no mês": "info", "Concluída no mês": "success", "Pendente no fim do mês": "warning" };
   const monthlyFilters = [["todas", "Todas", ""], ["abertas", "Abertas", "Aberta no mês"], ["concluidas", "Concluídas", "Concluída no mês"], ["pendentes", "Pendentes", "Pendente no fim do mês"]];
   const monthlyBadgeStatus: Record<string, string> = { ...badgeStatus, info: "info" };
 
-  function monthlyBadge(text: Qualquer, tone?: Qualquer) {
+  function monthlyBadge(text: string, tone?: string) {
     const node = element("span", "ck-badge", text);
-    if (monthlyBadgeStatus[tone]) node.dataset.status = monthlyBadgeStatus[tone];
+    if (monthlyBadgeStatus[tone as string]) node.dataset.status = monthlyBadgeStatus[tone as string];
     return node;
   }
 
   // Datas da API ("2026-11-05T14:12:00" ou "2026-11-05") viram texto pt-BR sem conversão de fuso: mostra o horário salvo.
-  function monthlyDate(value: Qualquer) {
+  function monthlyDate(value: unknown) {
     const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(value || ""));
     if (!match) return "";
     const [, year, month, day, hour, minute] = match;
     return hour ? `${day}/${month}/${year} às ${hour}:${minute}` : `${day}/${month}/${year}`;
   }
 
-  function plural(count: Qualquer, singular: Qualquer, pluralText: Qualquer) { return Number(count) === 1 ? singular : pluralText; }
+  function plural(count: unknown, singular: string, pluralText: string) { return Number(count) === 1 ? singular : pluralText; }
 
-  function monthlyPeriodLabel(report: Qualquer) {
+  function monthlyPeriodLabel(report: RelatorioMensalDados | null | undefined) {
     const cutoff = monthlyDate(report?.mes?.data_corte);
     return report?.mes?.parcial ? `Parcial até ${cutoff || "data indisponível"}` : "Mês encerrado";
   }
 
-  function comparisonUsedText(comparison: Qualquer) {
+  function comparisonUsedText(comparison: RelatorioMensalDados["comparacao"] | null | undefined) {
     const updates = Number(comparison?.atualizacoes_no_mes) || 0;
     const when = monthlyDate(comparison?.horario) || "nenhuma até o fim do período";
     return `Comparação usada: ${when} · ${displayCount(updates)} ${plural(updates, "atualização", "atualizações")} de inventário no mês`;
   }
 
   // Uma série só (pedidos Simpress podem reunir várias, separadas por vírgula): sem série única não há link.
-  function singleSerial(value: Qualquer) {
+  function singleSerial(value: unknown) {
     const text = String(value || "").trim();
     return text && !text.includes(",") ? text : "";
   }
 
-  function monthlyButton(text: Qualquer, onClick: Qualquer, { className = "ck-btn ck-btn--secundario ck-btn--sm", label = "", arrow = false } = {}) {
+  function monthlyButton(text: string, onClick: () => unknown, { className = "ck-btn ck-btn--secundario ck-btn--sm", label = "", arrow = false } = {}) {
     const button = element("button", className, text);
     button.type = "button";
     if (arrow) button.append(element("span", "ck-rel__seta", " →"));
@@ -1422,10 +1499,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return button;
   }
 
-  function monthlyLink(text: Qualquer, label: Qualquer, onClick: Qualquer) { return monthlyButton(text, onClick, { className: "ck-rel__link ck-mono", label }); }
+  function monthlyLink(text: string, label: string, onClick: () => unknown) { return monthlyButton(text, onClick, { className: "ck-rel__link ck-mono", label }); }
 
   // Cartão bento (seção 6 do ck-bento.css): o próprio elemento vira o cartão e o conteúdo vai para a face; id, ARIA e data-* ficam no elemento externo.
-  function monthlyCartao(card: Qualquer, tom = "", atraso = 0) {
+  function monthlyCartao<T extends HTMLElement>(card: T, tom = "", atraso = 0): T {
     const face = element("div", "ck-bento-face");
     face.append(...[...card.children]);
     card.append(face);
@@ -1435,7 +1512,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Alvo da contagem animada (SimpressBento.animarDentro); sem número válido, o "—" fica como está.
-  function monthlyContavel(node: Qualquer, value: Qualquer) {
+  function monthlyContavel(node: ElementoCockpit, value: unknown) {
     if (Number.isFinite(value)) node.dataset.bentoContar = String(value);
     return node;
   }
@@ -1460,7 +1537,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   /** Seleciona a sub-aba (clique, setas, Home, End, "Ver lista"); `focar` leva o foco ao botão da aba. */
-  function selecionarAbaRelatorio(nome: Qualquer, { focar = false } = {}) {
+  function selecionarAbaRelatorio(nome: string, { focar = false } = {}) {
     if (!REL_ABAS.includes(nome)) return;
     monthlyView.aba = nome;
     aplicarAbaRelatorio();
@@ -1470,7 +1547,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // `aba`: troca antes de focar, porque foco em painel hidden não pega.
-  function monthlyJump(headingId: Qualquer, aba = "") {
+  function monthlyJump(headingId: string, aba = "") {
     if (aba) selecionarAbaRelatorio(aba);
     const heading = byId(headingId);
     if (!heading) return;
@@ -1479,7 +1556,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Abre a aba OS (F6) filtrada pela série (a busca da F6 procura série, OS, usuário, hostname, modelo e UTIC).
-  async function openSerialInTickets(serial: Qualquer) {
+  async function openSerialInTickets(serial: unknown) {
     const search = byId("cockpit-tickets-search");
     if (search) search.value = String(serial || "").trim().toUpperCase();
     await openPanel("chamados");
@@ -1487,14 +1564,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Abre a aba Chamados (F5) numa sub-aba (Novos, Antigos…) sem filtro de chamado.
-  async function openSebraeTab(tab: Qualquer) {
+  async function openSebraeTab(tab: string) {
     await openPanel("sebrae-chamados");
     byId(`sebrae-aba-${tab}`)?.click();
   }
 
-  function monthlyNumbers(entries: Qualquer) {
+  function monthlyNumbers(entries: NumeroMensal[]) {
     const grid = element("dl", "ck-rel__numeros");
-    entries.forEach(([label, value, tone]: Qualquer) => {
+    entries.forEach(([label, value, tone]) => {
       const cell = element("div", "ck-rel__numero");
       if (tone) cell.dataset.status = tone;
       cell.append(element("dt", "ck-rel__rotulo", label), monthlyContavel(element("dd", "ck-rel__valor", displayCount(value)), value));
@@ -1504,7 +1581,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Título do cartão; `tip` (ⓘ com a explicação) fica ao lado dele, na mesma linha.
-  function monthlyCardTitle(title: Qualquer, tip: Qualquer) {
+  function monthlyCardTitle(title: string, tip?: HTMLElement) {
     const heading = element("h4", "ck-rel__cartao-titulo", title);
     if (!tip) return heading;
     const head = element("div", "ck-rel__cartao-cab");
@@ -1512,21 +1589,21 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return head;
   }
 
-  function monthlyCard(title: Qualquer, tone?: Qualquer, tip?: Qualquer) {
+  function monthlyCard(title: string, tone?: string, tip?: HTMLElement) {
     const card = element("article", "ck-rel__cartao ck-rel__atencao");
     if (tone) card.dataset.status = tone;
     card.append(monthlyCardTitle(title, tip));
     return card;
   }
 
-  function monthlyOutsideCard(rows: Qualquer) {
+  function monthlyOutsideCard(rows: RegistroInsuficienteMensal[]) {
     const card = monthlyCard("Fora das contagens", "alerta", infoTip("fora das contagens", "Datas ou vínculo insuficientes: não entram nos números do mês.", "cockpit-monthly-fora-nota"));
     const total = element("p", "ck-rel__total");
     total.append(monthlyContavel(element("strong", "ck-rel__valor", displayCount(rows.length)), rows.length), document.createTextNode(` ${plural(rows.length, "registro", "registros")}`));
     const list = element("ul", "ck-rel__fora");
     list.id = "cockpit-monthly-fora";
     list.hidden = !monthlyView.foraAberto;
-    rows.forEach((row: Qualquer) => list.append(element("li", "", `${row.fonte || "Fonte indisponível"} · ${(row.identificadores || []).filter(Boolean).join(", ") || "Identificador indisponível"} · ${row.serie || "Série indisponível"} — ${row.motivo || "Motivo indisponível"}`)));
+    rows.forEach(row => list.append(element("li", "", `${row.fonte || "Fonte indisponível"} · ${(row.identificadores || []).filter(Boolean).join(", ") || "Identificador indisponível"} · ${row.serie || "Série indisponível"} — ${row.motivo || "Motivo indisponível"}`)));
     const toggle = monthlyButton(monthlyView.foraAberto ? "Ocultar registros" : "Mostrar registros", () => {
       monthlyView.foraAberto = !monthlyView.foraAberto;
       list.hidden = !monthlyView.foraAberto;
@@ -1541,7 +1618,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Os cartões de "Precisa de atenção": OS pendentes (antes), o cartão estático Chamados (F5), que nunca é recriado, e, só com
   // registros sem data ou vínculo, "Fora das contagens" (depois).
-  function renderMonthlyAttention(report: Qualquer) {
+  function renderMonthlyAttention(report: RelatorioMensalDados) {
     const tickets = report.os || {};
     const insufficient = Array.isArray(tickets.dados_insuficientes) ? tickets.dados_insuficientes : [];
     const pending = monthlyCard("OS pendentes no fim do período", "", infoTip("as OS pendentes", "Criados até o corte e ainda sem conclusão ou entrega.", "cockpit-monthly-pendentes-nota"));
@@ -1559,7 +1636,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     byId("cockpit-monthly-kpis").replaceChildren(pending, byId("cockpit-monthly-chamados"), ...(insufficient.length ? [monthlyCartao(monthlyOutsideCard(insufficient), "ambar", 2)] : []));
   }
 
-  function monthlySection(key: Qualquer, title: Qualquer, actions: Qualquer[] = []) {
+  function monthlySection(key: string, title: string, actions: HTMLElement[] = []) {
     const section = element("section", "ck-det-bloco ck-rel__secao");
     section.dataset.relSecao = key;
     const head = element("div", "ck-rel__secao-cab");
@@ -1573,11 +1650,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Tabela que vira cartões no celular (ck-tabela--cards). Célula: texto ou nó pronto; `numeric`: colunas à direita.
-  function monthlyTable(columns: Qualquer, rows: Qualquer, numeric: number[] = []) {
+  function monthlyTable(columns: string[], rows: CelulaTabelaMensal[][], numeric: number[] = []) {
     const wrap = element("div", "ck-rel__tabela");
     const table = element("table", "ck-tabela ck-tabela--cards");
     const head = element("tr");
-    columns.forEach((label: Qualquer, index: Qualquer) => {
+    columns.forEach((label, index) => {
       const th = element("th", numeric.includes(index) ? "ck-th--dir" : "", label);
       th.scope = "col";
       head.append(th);
@@ -1585,9 +1662,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     const thead = element("thead");
     thead.append(head);
     const body = element("tbody");
-    rows.forEach((cells: Qualquer) => {
+    rows.forEach(cells => {
       const line = element("tr");
-      cells.forEach((cell: Qualquer, index: Qualquer) => {
+      cells.forEach((cell, index) => {
         const td = element("td", numeric.includes(index) ? "ck-td--dir" : "");
         td.dataset.label = columns[index];
         if (cell && typeof cell === "object") td.append(cell);
@@ -1602,7 +1679,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Rodapé só quando há mais a carregar ou já se carregou além da primeira página ("Mostrando 1 de 1" seria ruído).
-  function monthlyMore(shown: Qualquer, total: Qualquer, onMore: Qualquer) {
+  function monthlyMore(shown: number, total: number, onMore: () => void) {
     if (shown >= total && total <= MONTHLY_PAGE) return document.createDocumentFragment();
     const foot = element("div", "ck-rel__rodape");
     foot.append(element("span", "ck-rel__nota", `Mostrando ${displayCount(shown)} de ${displayCount(total)}`));
@@ -1615,18 +1692,18 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Selo da fonte na tabela de movimento: Oracle ciano, Simpress índigo (data-tom do Novo layout).
-  function monthlySourceBadge(text: Qualquer, tone: Qualquer) {
+  function monthlySourceBadge(text: string, tone: string) {
     const node = element("span", "nf8-selo", text);
     node.dataset.nlTom = tone;
     return node;
   }
 
   // Gráfico por semana (seletor de fonte no cabeçalho) e a tabela Fonte x Abertas, Concluídas, Encerradas; os totais vêm do servidor.
-  function monthlyMovementSection(report: Qualquer) {
+  function monthlyMovementSection(report: RelatorioMensalDados) {
     const tickets = report.os || {};
-    const { seletor, grafico } = montarMovimento(tickets, report.mes || {}, monthlyView.fonteGrafico, (fonte: Qualquer) => { monthlyView.fonteGrafico = fonte; });
+    const { seletor, grafico } = montarMovimento(tickets, report.mes || {}, monthlyView.fonteGrafico, fonte => { monthlyView.fonteGrafico = fonte; });
     const section = monthlySection("movimento", "Movimento do mês", [seletor]);
-    const rows = [[monthlySourceBadge("Oracle", "ciano"), tickets.oracle || {}], [monthlySourceBadge("Simpress", "indigo"), tickets.simpress || {}]]
+    const rows = ([[monthlySourceBadge("Oracle", "ciano"), tickets.oracle || {}], [monthlySourceBadge("Simpress", "indigo"), tickets.simpress || {}]] as Array<[ElementoCockpit, ResumoFonteOs]>)
       .map(([label, counts]) => [label, displayCount(counts.abertas), displayCount(counts.concluidas), displayCount(counts.encerradas_sem_data)]);
     const table = monthlyTable(["Fonte", "Abertas", "Concluídas", "Encerradas"], rows, [1, 2, 3]);
     table.querySelectorAll("th")[3].title = "Encerradas sem data de conclusão";
@@ -1635,14 +1712,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Linhas de uma fonte do relatório; a seção e o contador da aba leem pela mesma regra, então o número da aba é o da lista.
-  function monthlyRows(source: Qualquer) {
+  function monthlyRows<T>(source: { linhas?: T[] } | null | undefined): T[] {
     return Array.isArray(source?.linhas) ? source.linhas : [];
   }
 
-  function monthlyOsSection(tickets: Qualquer) {
+  function monthlyOsSection(tickets: DadosOsMensal) {
     const all = monthlyRows(tickets);
     const filter = monthlyFilters.find(([key]) => key === monthlyView.filtro) || monthlyFilters[0];
-    const rows = filter[2] ? all.filter((row: Qualquer) => (row.situacao || []).includes(filter[2])) : all;
+    const rows = filter[2] ? all.filter(row => (row.situacao || []).includes(filter[2])) : all;
     const group = element("div", "ck-rel__filtros");
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", "Filtrar por situação");
@@ -1667,11 +1744,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     }
     const shown = rows.slice(0, monthlyView.limiteOs);
     const columns = ["Fonte", "OS/Pedido", "Série", "Status", "Criação", "Conclusão", "Situação no mês"];
-    section.append(monthlyTable(columns, shown.map((row: Qualquer) => {
+    section.append(monthlyTable(columns, shown.map(row => {
       const serial = singleSerial(row.serie);
       const id = String(row.identificador || "") || "—";
       const situations = element("span", "ck-rel__selos");
-      (row.situacao || []).forEach((text: Qualquer) => situations.append(monthlyBadge(text, monthlySituationTone[text])));
+      (row.situacao || []).forEach(text => situations.append(monthlyBadge(text, monthlySituationTone[text])));
       return [
         row.fonte || "—",
         serial ? monthlyLink(id, `Ver ${id} na aba OS (F6), pela série ${serial}`, () => openSerialInTickets(serial)) : element("span", "ck-mono", id),
@@ -1690,43 +1767,43 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Chamados da aba Chamados (F5), lidos de GET /api/sebrae/novos (só leitura). Mesma regra do F5 (sebrae-dashboard.js):
   // um chamado que o site finalizou sai de Novos e de Antigos na hora, mesmo antes de reimportar o Dashboard.
-  function sebraeOpenLists(data: Qualquer) {
+  function sebraeOpenLists(data: DadosSebraeNovos | null | undefined) {
     const finalizados = data?.importado?.finalizados || [];
-    const done = new Set(finalizados.map((item: Qualquer) => item.numero));
-    const open = (item: Qualquer) => !done.has(item.numero);
+    const done = new Set(finalizados.map(item => item.numero));
+    const open = (item: ItemSebrae) => !done.has(item.numero);
     return { novos: (data?.novos?.formulario || []).filter(open), antigos: (data?.importado?.abertos || []).filter(open), finalizados };
   }
 
   // Liga uma linha da contagem do mês (report.sebrae, chave do F8) aos dados do F5 já carregados.
   // A chave do F8 nem sempre é a do F5: número antigo (5 dígitos) ou `linha:N` do F8 casam com o antigo `linha:N` do F5
   // pelo texto da coluna C (`item.chamado`), só quando o resultado é único. `chaveF5` vazia = sem link.
-  function sebraeMonthMatch(row: Qualquer, data: Qualquer) {
+  function sebraeMonthMatch(row: LinhaSebraeMensal | null | undefined, data: DadosSebraeNovos | null | undefined) {
     const chave = String(row?.chave || "");
     const chamado = String(row?.chamado || "").trim();
     const novos = data?.novos?.formulario || [];
     const abertos = data?.importado?.abertos || [];
     const finalizados = data?.importado?.finalizados || [];
-    const serie = String(row?.serie || "").trim() || String(novos.find((item: Qualquer) => item.numero === chave)?.linha?.K || "").trim();
+    const serie = String(row?.serie || "").trim() || String(novos.find(item => item.numero === chave)?.linha?.K || "").trim();
     let chaveF5 = "";
     if (chave && !chave.startsWith("linha:") && [...novos, ...abertos, ...finalizados].some(item => item.numero === chave)) chaveF5 = chave;
     else if (chamado) {
       const old = /^\d{5}$/.test(chave);
-      const same = (item: Qualquer) => old ? /(?<!\d)\d{5}(?!\d)/.exec(String(item.chamado || ""))?.[0] === chave : String(item.chamado || "").trim() === chamado;
-      const found = abertos.filter((item: Qualquer) => String(item.numero || "").startsWith("linha:") && same(item));
+      const same = (item: ItemSebrae) => old ? /(?<!\d)\d{5}(?!\d)/.exec(String(item.chamado || ""))?.[0] === chave : String(item.chamado || "").trim() === chamado;
+      const found = abertos.filter((item): item is ItemSebrae & { numero: string } => String(item.numero || "").startsWith("linha:") && same(item));
       if (found.length === 1) chaveF5 = found[0].numero;
     }
     return { chaveF5, serie };
   }
 
   // Números da contagem do mês (report.sebrae); null quando não há Dashboard importado ou a leitura falhou.
-  function sebraeMonthCounts(report: Qualquer) {
+  function sebraeMonthCounts(report: RelatorioMensalDados | null | undefined) {
     const data = report?.sebrae;
     return data && !data.erro && Number.isFinite(data.abertos) ? data : null;
   }
 
   // "Situação atual" (GET /api/sebrae/novos): dois cartões, Chamados novos (âmbar) e Antigos em aberto (fúcsia), cada um com o link
   // que abre a sub-aba do F5.
-  function monthlySebraeCurrent(section: Qualquer) {
+  function monthlySebraeCurrent(section: HTMLElement) {
     if (monthlyView.sebraeErro) {
       section.append(element("p", "ck-nota ck-nota--erro", monthlyView.sebraeErro));
       return true;
@@ -1735,8 +1812,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (!data?.importado && !data?.novos) return false;
     const lists = sebraeOpenLists(data);
     const grade = element("div", "nf8-cham-grade");
-    [["Chamados novos", lists.novos.length, "Ver novos", "novos", "ambar"], ["Antigos em aberto", lists.antigos.length, "Ver antigos", "antigos", "fucsia"]]
-      .forEach(([title, total, link, tab, tone]: Qualquer, index) => {
+    ([["Chamados novos", lists.novos.length, "Ver novos", "novos", "ambar"], ["Antigos em aberto", lists.antigos.length, "Ver antigos", "antigos", "fucsia"]] as Array<[string, number, string, string, string]>)
+      .forEach(([title, total, link, tab, tone], index) => {
         const card = element("article", "nf8-cham-cartao");
         card.append(
           element("h4", "ck-rel__cartao-titulo", title),
@@ -1750,7 +1827,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Contagem do mês (report.sebrae): números Abertos e Finalizados, chip "N sem data" no cabeçalho e a tabela de chamados.
-  function monthlySebraeMonth(card: Qualquer, cab: Qualquer, report: Qualquer, empty: Qualquer) {
+  function monthlySebraeMonth(card: HTMLElement, cab: HTMLElement, report: RelatorioMensalDados | null | undefined, empty: string) {
     const month = report?.sebrae;
     if (!month) {
       card.append(element("p", "ck-lista__vazio", empty));
@@ -1773,12 +1850,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       return;
     }
     const shown = rows.slice(0, monthlyView.limiteSebrae);
-    card.append(monthlyTable(["Chamado", "Título", "Série", "Abertura", "Finalização", "Situação no mês"], shown.map((row: Qualquer) => {
+    card.append(monthlyTable(["Chamado", "Título", "Série", "Abertura", "Finalização", "Situação no mês"], shown.map(row => {
       const { chaveF5, serie } = sebraeMonthMatch(row, monthlyView.sebrae);
       const serial = singleSerial(serie);
       const number = String(row.chamado || "").trim() || "Sem UTIC";
       const situations = element("span", "ck-rel__selos");
-      (row.situacoes || []).forEach((text: Qualquer) => situations.append(monthlyBadge(text, text === "Finalizado no mês" ? "success" : "info")));
+      (row.situacoes || []).forEach(text => situations.append(monthlyBadge(text, text === "Finalizado no mês" ? "success" : "info")));
       return [
         chaveF5 ? monthlyLink(number, `Abrir ${number} na aba Chamados (F5)`, () => app.abrirChamadoSebraeNoF5?.(chaveF5)) : element("span", "ck-mono", number),
         row.titulo || "—",
@@ -1794,7 +1871,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Título e selo "Situação atual" ficam fora dos cartões; embaixo, o cartão "Com data em <mês por extenso>" (nunca AAAA-MM).
-  function monthlySebraeSection(report: Qualquer) {
+  function monthlySebraeSection(report: RelatorioMensalDados | null | undefined) {
     const section = monthlySection("sebrae", "Chamados (F5)", [monthlyBadge("Situação atual")]);
     section.classList.add("ck-rel__atual");
     const empty = "Nenhum Dashboard importado. A importação e a busca ficam na aba Automação (F4).";
@@ -1803,7 +1880,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (!hasCurrent && !report?.sebrae) return section;
     const card = element("article", "nf8-cham-info");
     const cab = element("div", "ck-rel__cartao-cab nf8-cham-info__cab");
-    cab.append(element("h4", "ck-rel__cartao-titulo", `Com data em ${mesPorExtenso(report?.mes?.key, report?.mes?.label)}`),
+    cab.append(element("h4", "ck-rel__cartao-titulo", `Com data em ${mesPorExtenso(report?.mes?.key as string, report?.mes?.label)}`),
       infoTip("a contagem do mês", "Contagem pelo Dashboard importado (abertura em P, encerramento em R), pelos chamados novos da busca e pelos finalizados pelo site.", "cockpit-monthly-sebrae-nota"));
     card.append(cab);
     monthlySebraeMonth(card, cab, report, empty);
@@ -1811,7 +1888,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return section;
   }
 
-  function monthlyTypesCard(rows: Qualquer) {
+  function monthlyTypesCard(rows: Array<[string, number]> | undefined) {
     const card = element("section", "ck-rel__cartao");
     card.append(element("h4", "ck-rel__cartao-titulo", "Inventário por tipo"));
     const list = Array.isArray(rows) ? rows : [];
@@ -1831,7 +1908,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return card;
   }
 
-  function monthlyUnitsCard(rows: Qualquer) {
+  function monthlyUnitsCard(rows: Array<[string, string, number]> | undefined) {
     const card = element("section", "ck-rel__cartao");
     card.append(element("h4", "ck-rel__cartao-titulo", "Unidades com mais equipamentos"));
     const list = Array.isArray(rows) ? rows : [];
@@ -1861,15 +1938,15 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return card;
   }
 
-  function monthlyBaseSection(inventory: Qualquer) {
+  function monthlyBaseSection(inventory: DadosInventarioMensal) {
     const section = monthlySection("base", "Base atual", [monthlyBadge("Não muda com o mês")]);
     section.classList.add("ck-rel__atual");
     const duplicates = Array.isArray(inventory.series_duplicadas) ? inventory.series_duplicadas.length : undefined;
     const numbers = element("section", "ck-rel__cartao");
     numbers.append(monthlyNumbers([
       ["Equipamentos", inventory.total], ["Unidades", inventory.unidades],
-      ["Linhas sem série", inventory.linhas_sem_serie, inventory.linhas_sem_serie > 0 ? "alerta" : ""],
-      ["Séries duplicadas", duplicates, duplicates > 0 ? "alerta" : ""],
+      ["Linhas sem série", inventory.linhas_sem_serie, inventory.linhas_sem_serie! > 0 ? "alerta" : ""],
+      ["Séries duplicadas", duplicates, duplicates! > 0 ? "alerta" : ""],
     ]));
     numbers.setAttribute("aria-label", "Totais da base atual");
     const grid = element("div", "ck-rel__base-grade");
@@ -1878,46 +1955,46 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     return section;
   }
 
-  const monthlySectionBuilders: Record<string, Funcao> = {
-    os: (report: Qualquer) => monthlyCartao(monthlyOsSection(report.os || {}), "ciano"),
-    sebrae: (report: Qualquer) => monthlySebraeSection(report),
-    base: (report: Qualquer) => monthlyBaseSection(report.inventario || {}),
+  const monthlySectionBuilders: Record<string, (report: RelatorioMensalDados) => ElementoCockpit> = {
+    os: report => monthlyCartao(monthlyOsSection(report.os || {}), "ciano"),
+    sebrae: report => monthlySebraeSection(report),
+    base: report => monthlyBaseSection(report.inventario || {}),
   };
 
   // Refaz uma seção (filtro, "Carregar mais", "Ver todas") e devolve o foco ao controle equivalente ou ao título.
-  function refreshMonthlySection(key: Qualquer, focusSelector = "") {
+  function refreshMonthlySection(key: string, focusSelector = "") {
     const report = monthlyView.report;
     const current = byId("cockpit-monthly-details")?.querySelector(`[data-rel-secao="${key}"]`);
     if (!report || !current) return;
     const next = monthlySectionBuilders[key](report);
     // filtro e "Carregar mais" não refazem a entrada dos cartões (o da seção e os de dentro dela)
     if (next.dataset) next.dataset.semEntrada = "";
-    next.querySelectorAll(".ck-bento-cartao").forEach((cartao: ElementoCockpit) => { cartao.dataset.semEntrada = ""; });
+    next.querySelectorAll<ElementoCockpit>(".ck-bento-cartao").forEach(cartao => { cartao.dataset.semEntrada = ""; });
     current.replaceWith(next);
-    const target = (focusSelector && next.querySelector(focusSelector)) || (focusSelector ? next.querySelector("h3") : null);
+    const target = (focusSelector && next.querySelector<HTMLElement>(focusSelector)) || (focusSelector ? next.querySelector<HTMLElement>("h3") : null);
     target?.focus();
   }
 
   // Total de cada aba com contador, igual ao da lista dela; null (contador oculto) quando a fonte não veio.
-  function monthlyTabTotal(report: Qualquer, nome: Qualquer) {
+  function monthlyTabTotal(report: RelatorioMensalDados | null | undefined, nome: string) {
     const source = nome === "os" ? report?.os : sebraeMonthCounts(report);
     return Array.isArray(source?.linhas) ? source.linhas.length : null;
   }
 
   // OS pede atenção quando há linhas (tom de alerta); Chamados só informa (neutro).
-  function renderMonthlyTabCounts(report: Qualquer) {
+  function renderMonthlyTabCounts(report: RelatorioMensalDados | null | undefined) {
     lojaRelatorio.atualizar({ contagens: Object.fromEntries(["os", "sebrae"].map(nome => {
       const total = monthlyTabTotal(report, nome);
       return [nome, {
         texto: total === null ? null : displayCount(total),
-        status: nome !== "sebrae" && total > 0 ? monthlyBadgeStatus.warning : null,
+        status: nome !== "sebrae" && total! > 0 ? monthlyBadgeStatus.warning : null,
       }];
     })) });
   }
 
   // Cartão "Chamados (F5)" da Visão geral (estático no partial, dentro de #cockpit-monthly-kpis): só os números que existem (sem
   // Dashboard ou com erro, nada de zeros inventados). Abertos no mês e Finalizados; chips "N novos" (âmbar) e "N antigos" (fúcsia).
-  function renderMonthlyChamados(report: Qualquer) {
+  function renderMonthlyChamados(report: RelatorioMensalDados | null | undefined) {
     const month = sebraeMonthCounts(report);
     const data = monthlyView.sebrae;
     const nodes: ElementoCockpit[] = [];
@@ -1925,7 +2002,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     if (!monthlyView.sebraeErro && (data?.importado || data?.novos)) {
       const lists = sebraeOpenLists(data);
       const chips = element("div", "nf8-chamados__chips");
-      [["novos", lists.novos.length, "ambar"], ["antigos", lists.antigos.length, "fucsia"]].forEach(([label, value, tone]: Qualquer) => {
+      ([["novos", lists.novos.length, "ambar"], ["antigos", lists.antigos.length, "fucsia"]] as Array<[string, number, string]>).forEach(([label, value, tone]) => {
         const chip = element("span", "nf8-chip", "");
         chip.dataset.nlTom = tone;
         chip.append(monthlyContavel(element("b", "ck-num", displayCount(value)), value), document.createTextNode(` ${label}`));
@@ -1948,7 +2025,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     renderMonthlyTabCounts(null);
   }
 
-  function renderMonthly(report: Qualquer) {
+  function renderMonthly(report: RelatorioMensalDados) {
     monthlyView.report = report;
     renderMonthlyAttention(report);
     byId("cockpit-monthly-attention").hidden = false;
@@ -1966,7 +2043,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // `quiet`: recarga depois de importar OS ou de nova comparação; mantém filtros e páginas e não pisca "Carregando".
-  async function loadMonthlyReport(month: Qualquer, { quiet = false } = {}) {
+  async function loadMonthlyReport(month: string, { quiet = false } = {}) {
     const current = ++monthlyRequest;
     // Carregando e erro vão para #cockpit-monthly-estado: o invólucro dos painéis nunca é esvaziado.
     const target = byId("cockpit-monthly-estado");
@@ -1987,10 +2064,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       renderEmpty(target, "Carregando relatório mensal local…");
     }
     // Os chamados do Sebrae são opcionais: falha neles não impede o relatório.
-    const sebrae = apiFetch("/api/sebrae/novos", { errorMessage: "Não foi possível consultar os chamados do Sebrae." })
-      .then(data => ({ data, error: "" }), error => ({ data: null, error: error?.message || "Não foi possível consultar os chamados do Sebrae." }));
+    const sebrae = apiFetch<DadosSebraeNovos>("/api/sebrae/novos", { errorMessage: "Não foi possível consultar os chamados do Sebrae." })
+      .then(data => ({ data, error: "" }), (error: unknown) => ({ data: null, error: (error as ErroComMensagem | null | undefined)?.message || "Não foi possível consultar os chamados do Sebrae." }));
     try {
-      const report = await apiFetch(`/api/relatorio-mensal/dados?mes=${encodeURIComponent(month)}`, { errorMessage: "Não foi possível carregar o relatório mensal." });
+      const report = await apiFetch<RelatorioMensalDados>(`/api/relatorio-mensal/dados?mes=${encodeURIComponent(month)}`, { errorMessage: "Não foi possível carregar o relatório mensal." });
       const sebraeResult = await sebrae;
       if (current !== monthlyRequest || activeTool !== "relatorio") { relatorioDesatualizado = true; return; }
       const focused = document.activeElement as ElementoCockpit | null;
@@ -2003,11 +2080,11 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       byId("cockpit-monthly-copy").disabled = false;
       if (focusedSection) byId(`cockpit-monthly-${focusedSection}-title`)?.focus();
       else if (focusedAttention) byId("cockpit-monthly-attention-title")?.focus();
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       relatorioDesatualizado = true;
       if (current !== monthlyRequest || activeTool !== "relatorio") return;
-      byId("cockpit-monthly-status").textContent = error.message || "Falha ao carregar o relatório.";
-      app.showToast(error.message || "Falha ao carregar o relatório.", "error");
+      byId("cockpit-monthly-status").textContent = (error as ErroComMensagem).message || "Falha ao carregar o relatório.";
+      app.showToast((error as ErroComMensagem).message || "Falha ao carregar o relatório.", "error");
       if (quiet && monthlyView.report) return;
       renderError(target, error, "Falha ao carregar o relatório.");
       byId("cockpit-monthly-preview").textContent = "";
@@ -2015,7 +2092,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Tendências (30/90 dias até hoje) não dependem do mês: carregam na primeira abertura da aba e ao trocar o período; ficam em memória.
-  const tendView: Registro = { periodo: 30, dados: null, corpo: null, pedido: 0, carregando: false, velha: false };
+  const tendView: VisaoTendencias = { periodo: 30, dados: null, corpo: null, pedido: 0, carregando: false, velha: false };
 
   async function carregarTendencias() {
     const atual = ++tendView.pedido;
@@ -2023,19 +2100,19 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     tendView.velha = false;
     tendView.carregando = true;
     // Recarga silenciosa: com dado bom do mesmo período, os cartões ficam até a resposta nova chegar.
-    if (!tendView.dados) tendView.corpo.replaceChildren(avisoTendencias("Carregando tendências…", "status"));
+    if (!tendView.dados) tendView.corpo!.replaceChildren(avisoTendencias("Carregando tendências…", "status"));
     try {
-      const dados = await apiFetch(`/api/relatorio-mensal/tendencias?dias=${periodo}`, { errorMessage: "Falha ao carregar as tendências." });
+      const dados = await apiFetch<DadosTendencias>(`/api/relatorio-mensal/tendencias?dias=${periodo}`, { errorMessage: "Falha ao carregar as tendências." });
       if (atual !== tendView.pedido) return;
       tendView.dados = dados;
       tendView.carregando = false;
-      tendView.corpo.replaceChildren(montarCorpoTendencias(dados, monthlyCartao));
-      globalThis.SimpressBento?.animarDentro?.(tendView.corpo);
-    } catch (error: Qualquer) {
+      tendView.corpo!.replaceChildren(montarCorpoTendencias(dados, monthlyCartao));
+      globalThis.SimpressBento?.animarDentro?.(tendView.corpo!);
+    } catch (error: unknown) {
       if (atual !== tendView.pedido) return;
       tendView.carregando = false;
       tendView.dados = null;
-      tendView.corpo.replaceChildren(avisoTendencias(error?.message || "Falha ao carregar as tendências.", "alert"));
+      tendView.corpo!.replaceChildren(avisoTendencias((error as ErroComMensagem | null | undefined)?.message || "Falha ao carregar as tendências.", "alert"));
     }
   }
 
@@ -2070,9 +2147,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       await app.copiarTextoParaAreaTransferencia(text);
       byId("cockpit-monthly-status").textContent = "Prévia mensal copiada para a área de transferência.";
       app.showToast("Resumo mensal copiado.", "success");
-    } catch (error: Qualquer) {
-      byId("cockpit-monthly-status").textContent = error.message || "Não foi possível copiar o resumo.";
-      app.showToast(error.message || "Não foi possível copiar o resumo.", "error");
+    } catch (error: unknown) {
+      byId("cockpit-monthly-status").textContent = (error as ErroComMensagem).message || "Não foi possível copiar o resumo.";
+      app.showToast((error as ErroComMensagem).message || "Não foi possível copiar o resumo.", "error");
     }
   }
 
@@ -2098,17 +2175,17 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // ---- Telas v2: Atualizar planilhas e Unidades ----
   const historyFormat = context.historyFormat || globalThis.SimpressHistoryFormat || {};
 
-  function displayDate(value: Qualquer) {
+  function displayDate(value: unknown) {
     return typeof historyFormat.formatarHorarioHistorico === "function" ? historyFormat.formatarHorarioHistorico(value) : String(value || "—");
   }
 
-  function displaySource(value: Qualquer) {
+  function displaySource(value: unknown) {
     const text = String(value || "");
     return text && typeof historyFormat.formatarNomeFonteHistorico === "function" ? historyFormat.formatarNomeFonteHistorico(text) : text;
   }
 
-  function renderPares(target: Qualquer, entries: Qualquer) {
-    target.replaceChildren(...entries.map(([label, value]: Qualquer) => {
+  function renderPares(target: HTMLElement, entries: Array<[string, unknown]>) {
+    target.replaceChildren(...entries.map(([label, value]) => {
       const pair = element("div", "ck-par");
       const description = element("dd");
       if (value instanceof Node) description.append(value); // o nó do CNPJ leva o lápis de edição
@@ -2119,13 +2196,13 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   async function fetchUpdateEvents() {
-    const data = await apiFetch("/api/historico-comparacoes", { errorMessage: "Não foi possível carregar o histórico de planilhas." });
-    return (Array.isArray(data.eventos) ? data.eventos : []).filter((event: Qualquer) => event.id && !event.somente_anotacoes_sincronizadas);
+    const data = await apiFetch<{ eventos?: EventoComparacao[] }>("/api/historico-comparacoes", { errorMessage: "Não foi possível carregar o histórico de planilhas." });
+    return (Array.isArray(data.eventos) ? data.eventos : []).filter(event => event.id && !event.somente_anotacoes_sincronizadas);
   }
 
-  function inventoryUpdates(events: Qualquer) { return events.filter((event: Qualquer) => event.tipo !== "restauracao"); }
+  function inventoryUpdates(events: EventoComparacao[]) { return events.filter(event => event.tipo !== "restauracao"); }
 
-  function eventFiles(event: Qualquer) {
+  function eventFiles(event: EventoComparacao | null | undefined) {
     const files = event?.arquivos_enviados || event?.comparacao?.arquivos_enviados || {};
     return { endpoint: displaySource(files.endpoint), detalhes: displaySource(files.detalhes) };
   }
@@ -2141,7 +2218,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         loja.atualizar({ linhas: [], status: "Nenhuma atualização no histórico local.", mensagemLista: null });
         return;
       }
-      const data = await apiFetch(`/api/historico-comparacoes/${encodeURIComponent(events[0].id)}`, { errorMessage: "Não foi possível abrir a última atualização." });
+      const data = await apiFetch<{ evento?: EventoComparacao | null }>(`/api/historico-comparacoes/${encodeURIComponent(events[0].id!)}`, { errorMessage: "Não foi possível abrir a última atualização." });
       if (request !== sheetsRequest || activeTool !== "planilhas") return;
       const latest = data.evento || events[0];
       const metrics = comparisonMetrics(latest);
@@ -2162,9 +2239,9 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
         status: `Última atualização em ${updated}`,
         mensagemLista: null,
       });
-    } catch (error: Qualquer) {
+    } catch (error: unknown) {
       if (request !== sheetsRequest || activeTool !== "planilhas") return;
-      const message = error.message || "Não foi possível carregar as planilhas.";
+      const message = (error as ErroComMensagem).message || "Não foi possível carregar as planilhas.";
       loja.atualizar({ status: message, mensagemLista: message });
     }
   }
@@ -2182,7 +2259,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       const aba = byId(`os-aba-${nome}`);
       aba?.addEventListener("click", () => selecionarAbaOs(nome));
       aba?.addEventListener("keydown", evento => {
-        const destino = { ArrowRight: indice + 1, ArrowLeft: indice - 1, Home: 0, End: OS_ABAS.length - 1 }[evento.key];
+        const destino = ({ ArrowRight: indice + 1, ArrowLeft: indice - 1, Home: 0, End: OS_ABAS.length - 1 } as Record<string, number>)[evento.key];
         if (destino === undefined) return;
         evento.preventDefault();
         selecionarAbaOs(OS_ABAS[(destino + OS_ABAS.length) % OS_ABAS.length], { focar: true });
@@ -2190,7 +2267,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     });
     byId("cockpit-comparison-new").addEventListener("click", openNewComparison);
     byId("cockpit-comparison-event").addEventListener("change", event => {
-      selectedComparisonId = String((event.currentTarget as Qualquer).value || "");
+      selectedComparisonId = String((event.currentTarget as ElementoCockpit).value || "");
       void loadComparisonDetail(selectedComparisonId);
     });
     byId("cockpit-comparison-legacy").addEventListener("click", app.abrirModalHistoricoComparacoes);
@@ -2222,20 +2299,20 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       const aba = byId(`rel-aba-${nome}`);
       aba?.addEventListener("click", () => selecionarAbaRelatorio(nome));
       aba?.addEventListener("keydown", evento => {
-        const destino = { ArrowRight: indice + 1, ArrowLeft: indice - 1, Home: 0, End: REL_ABAS.length - 1 }[evento.key];
+        const destino = ({ ArrowRight: indice + 1, ArrowLeft: indice - 1, Home: 0, End: REL_ABAS.length - 1 } as Record<string, number>)[evento.key];
         if (destino === undefined) return;
         evento.preventDefault();
         selecionarAbaRelatorio(REL_ABAS[(destino + REL_ABAS.length) % REL_ABAS.length], { focar: true });
       });
     });
     byId("cockpit-monthly-chamados-ver")?.addEventListener("click", () => monthlyJump("cockpit-monthly-sebrae-title", "sebrae"));
-    byId("cockpit-monthly-month").addEventListener("change", event => loadMonthlyReport((event.currentTarget as Qualquer).value));
+    byId("cockpit-monthly-month").addEventListener("change", event => loadMonthlyReport((event.currentTarget as ElementoCockpit).value));
     byId("cockpit-monthly-copy").addEventListener("click", copyMonthlyPreview);
     byId("cockpit-monthly-export").addEventListener("click", exportMonthlyWorkbook);
     document.addEventListener("simpress:chamados-atualizados", refreshMonthlyAfterChange);
-    document.addEventListener("simpress:painel-atualizado", (event: Qualquer) => {
+    document.addEventListener("simpress:painel-atualizado", (event: Event) => {
       // O painel volta a cada 5 min igual: só marca F3/F8 como desatualizados quando a comparação ou o inventário mudou.
-      const painel = event.detail || {};
+      const painel = (event as CustomEvent<{ ultima_comparacao?: { id?: unknown }; ultima_atualizacao?: unknown; arquivo_origem?: unknown } | undefined>).detail || {};
       const chave = [painel.ultima_comparacao?.id, painel.ultima_atualizacao, painel.arquivo_origem].join("|");
       const mudou = chave !== painelChave; // a primeira chave vista conta como mudança: não se sabe com qual o F3/F8 carregou
       painelChave = chave;
@@ -2269,8 +2346,8 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     suspendedTab.classList.add("is-active");
     suspendedTab = null;
   }
-  function syncPanelButtons(tool: Qualquer) {
-    document.querySelectorAll(".ck-aba--painel[data-cockpit-tool]").forEach((button: Qualquer) => {
+  function syncPanelButtons(tool: string) {
+    document.querySelectorAll<ElementoCockpit>(".ck-aba--painel[data-cockpit-tool]").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.cockpitTool === tool));
     });
     const toolTabs = [...document.querySelectorAll<ElementoCockpit>('[role="tab"][data-cockpit-tool]')];
@@ -2310,14 +2387,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     skipLinkHref = null;
   }
 
-  async function openPanel(tool: Qualquer, aba = "") {
+  async function openPanel(tool: string, aba = "") {
     if (!Object.hasOwn(toolInfo, tool)) return;
     ensureEvents();
     const root = byId("cockpit-tool-panels");
     if (!root) return;
     const activeElement = document.activeElement;
     const jaAberto = activeTool === tool;
-    if (!activeTool) returnTarget = activeElement?.closest?.(".ck-aba--painel, [data-cockpit-tool]") || byId("cockpit-tools-trigger") || activeElement;
+    if (!activeTool) returnTarget = (activeElement?.closest?.(".ck-aba--painel, [data-cockpit-tool]") || byId("cockpit-tools-trigger") || activeElement) as ElementoCockpit | null;
     if (activeTool && activeTool !== tool && !goingBack) previousTool = activeTool;
     activeTool = tool;
     byId("cockpit-tools-dropdown").dataset.activeTool = tool;
@@ -2335,7 +2412,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     byId("cockpit-tool-kbd").textContent = toolKeys[tool] || "";
     byId("cockpit-tool-kbd").hidden = !toolKeys[tool];
     byId("cockpit-tool-subtitle").textContent = toolInfo[tool][1];
-    document.querySelectorAll("[data-cockpit-tool-panel]").forEach((panel: Qualquer) => { panel.hidden = panel.dataset.cockpitToolPanel !== tool; });
+    document.querySelectorAll<ElementoCockpit>("[data-cockpit-tool-panel]").forEach(panel => { panel.hidden = panel.dataset.cockpitToolPanel !== tool; });
     byId("cockpit-tool-title").focus();
     if (tool === "chamados") await loadTickets();
     if (tool === "comparacao") {
@@ -2396,10 +2473,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   }
 
   // Botão da OS (tabela de Chamados): garante o painel aberto, mostra a linha da OS, abre o Andamento da série e destaca.
-  async function abrirChamadoDaOs(_fontes: Qualquer, serie: Qualquer, os: Qualquer) {
+  async function abrirChamadoDaOs(_fontes: unknown, serie: unknown, os: unknown) {
     if (activeTool !== "chamados") await openPanel("chamados");
     const host = byId("cockpit-tickets-os");
-    const chave = (valor: Qualquer) => String(valor || "").replace(/\s+/g, "").toUpperCase();
+    const chave = (valor: unknown) => String(valor || "").replace(/\s+/g, "").toUpperCase();
     const findRow = () => [...host.querySelectorAll<ElementoCockpit>("tbody tr[data-serial]")]
       .find(row => (!serie || chave(row.dataset.serial) === chave(serie)) && (!os || row.dataset.os === String(os)));
     let row = findRow();
@@ -2427,7 +2504,19 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   // (depois do cartão, só se faltou OS) devolve `{ os, serie }` ou `{ aviso }`. Lado sem conteúdo fica vazio (o CSS o esconde).
   let janelaChamadoOs: { pedido: number; gatilho: ElementoCockpit | null; chamado: string } = { pedido: 0, gatilho: null, chamado: "" };
   async function abrirJanelaChamadoOs(
-    { chamado = "", serie = "", os = "", resolver = null, reservaOs = null }: { chamado?: Qualquer; serie?: Qualquer; os?: Qualquer; resolver?: Funcao | null; reservaOs?: Funcao | null } = {},
+    {
+      chamado = "",
+      serie = "",
+      os = "",
+      resolver = null,
+      reservaOs = null,
+    }: {
+      chamado?: string | number;
+      serie?: string;
+      os?: string | number;
+      resolver?: (() => Promise<DadosChamadoOs | null | undefined> | DadosChamadoOs | null | undefined) | null;
+      reservaOs?: ((chamado: string) => Promise<DadosChamadoOs | null | undefined> | DadosChamadoOs | null | undefined) | null;
+    } = {},
     gatilho: ElementoCockpit | null = null,
   ) {
     const pedido = janelaChamadoOs.pedido + 1;
@@ -2440,12 +2529,15 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     linkF6.hidden = true;
     app.abrirModalAcessivel("modal-chamado-os", "#chamado-os-janela-fechar", "fecharJanelaChamadoOs");
     // Um gancho que falha não derruba a janela: segue só com o que foi pedido.
-    const chamarGancho = async (gancho: Qualquer, ...args: Qualquer[]) => { try { return (await gancho(...args)) || {}; } catch (_) { return {}; } };
+    const chamarGancho = async <T extends unknown[]>(
+      gancho: (...args: T) => Promise<DadosChamadoOs | null | undefined> | DadosChamadoOs | null | undefined,
+      ...args: T
+    ): Promise<DadosChamadoOs> => { try { return (await gancho(...args)) || {}; } catch (_) { return {}; } };
     let dados = { chamado: String(chamado || ""), serie: String(serie || ""), os: String(os || ""), avisoChamado: "" };
     if (resolver) {
       const achado = await chamarGancho(resolver);
       if (pedido !== janelaChamadoOs.pedido) return;
-      dados = { ...dados, ...Object.fromEntries(["chamado", "serie", "os", "avisoChamado"].filter(chave => achado[chave]).map(chave => [chave, String(achado[chave])])) };
+      dados = { ...dados, ...Object.fromEntries((["chamado", "serie", "os", "avisoChamado"] as const).filter(chave => achado[chave]).map(chave => [chave, String(achado[chave])])) };
     }
     const cartao = dados.chamado ? await app.cartaoChamadoSebraeLeitura?.(dados.chamado) : null;
     if (pedido !== janelaChamadoOs.pedido) return;
@@ -2470,19 +2562,19 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       else hostOs.replaceChildren();
       return;
     }
-    let relatorio: Qualquer = null;
+    let relatorio: RelatorioOsDados | null = null;
     hostOs.replaceChildren(); // montarTabelaOs acrescenta a tabela: tira o "Carregando…" antes
     const section = dataPanels()?.montarTabelaOs?.(hostOs, {
       semBusca: true, soOs: { ...alvo, chamado: dados.chamado, ...(resolver || reservaOs ? { lembrete: true } : {}) }, somenteLeitura: true,
-      aoCarregar: (report: Qualquer) => { relatorio = report; },
-      aoExpandirSerie: (serieLinha: Qualquer, cell: Qualquer) => renderTicketDetail(
-        (Array.isArray(relatorio?.chamados) ? relatorio.chamados : []).find((record: Qualquer) => String(record.serie || "") === serieLinha),
+      aoCarregar: (report: RelatorioOsDados) => { relatorio = report; },
+      aoExpandirSerie: (serieLinha: string, cell: HTMLElement) => renderTicketDetail(
+        (Array.isArray(relatorio?.chamados) ? relatorio.chamados : []).find(record => String(record.serie || "") === serieLinha),
         cell),
     });
     linkF6.hidden = false;
     // Vai para a aba OS com a grafia da linha (série/OS como no relatório), senão com a pedida.
     linkF6.onclick = () => {
-      const row = section?.querySelector("tbody tr[data-serial]");
+      const row = (section as HTMLElement | null)?.querySelector<ElementoCockpit>("tbody tr[data-serial]");
       fecharJanelaChamadoOs();
       return abrirChamadoDaOs([], row?.dataset.serial || alvo.serie, row?.dataset.os || alvo.os);
     };
@@ -2509,14 +2601,14 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   // Link de um lembrete (Ferramentas > Lembretes): abre a janela Chamado × OS sem trocar de aba. Só GETs que já existem
   // (vínculos de OS e /api/sebrae/novos); falha de leitura segue só com o que foi pedido, sem quebrar a janela.
-  const lerSemFalhar = (url: Qualquer, mensagem: Qualquer) => apiFetch(url, { errorMessage: mensagem }).catch(() => null);
-  const lerVinculosOs = () => lerSemFalhar("/api/operacoes/chamados/vinculos-os", "Não foi possível consultar os vínculos de OS.").then(dados => dados?.vinculos || []);
-  function abrirReferenciaLembrete({ tipo, numero }: Registro = {}, gatilho: ElementoCockpit | null = null) {
+  const lerSemFalhar = <T = unknown>(url: string, mensagem: string) => apiFetch<T>(url, { errorMessage: mensagem }).catch(() => null);
+  const lerVinculosOs = () => lerSemFalhar<{ vinculos?: VinculoOs[] }>("/api/operacoes/chamados/vinculos-os", "Não foi possível consultar os vínculos de OS.").then(dados => dados?.vinculos || []);
+  function abrirReferenciaLembrete({ tipo, numero }: { tipo?: string; numero?: string | number } = {}, gatilho: ElementoCockpit | null = null) {
     const alvo = String(numero || "");
     if (!alvo) return undefined;
     if (tipo === "chamado") {
       // A OS do cartão do F5 vence (a janela a usa); sem ela, o vínculo salvo pelo chamado exato.
-      const reservaOs = async (chamado: Qualquer) => {
+      const reservaOs = async (chamado: string) => {
         const achado = osDoChamado(chamado, { vinculos: await lerVinculosOs() });
         if (achado?.ambiguo) return { aviso: `Mais de uma OS ligada a este chamado (${achado.ambiguo.join(", ")}). Abra pela aba OS (F6).` };
         return achado ? { os: achado.os, serie: achado.serie } : null;
@@ -2525,7 +2617,7 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     }
     if (tipo !== "os") return undefined;
     const resolver = async () => {
-      const [vinculos, sebrae] = await Promise.all([lerVinculosOs(), lerSemFalhar("/api/sebrae/novos", "Não foi possível consultar os chamados do Sebrae.")]);
+      const [vinculos, sebrae] = await Promise.all([lerVinculosOs(), lerSemFalhar<DadosSebraeNovos>("/api/sebrae/novos", "Não foi possível consultar os chamados do Sebrae.")]);
       const achado = chamadoDaOs(alvo, { vinculos, sebrae });
       if (achado?.ambiguo) return { avisoChamado: `OS ligada a mais de um chamado (${achado.ambiguo.join(", ")}).` };
       return achado ? { chamado: achado.chamado, serie: achado.serie } : null;
