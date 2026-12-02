@@ -119,16 +119,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/paineis-dados/chamados-os.ts": {
-      "anyKeyword": 0,
-      "qualquer": 38,
-      "asUnknownAs": 0
-    },
-    "frontend/src/paineis/paineis-dados/paineis.ts": {
-      "anyKeyword": 0,
-      "qualquer": 54,
-      "asUnknownAs": 0
-    },
     "frontend/src/paineis/paineis-dados/tabela-os.ts": {
       "anyKeyword": 0,
       "qualquer": 190,
@@ -137,11 +127,6 @@
     "frontend/src/paineis/paineis-dados/tipos.ts": {
       "anyKeyword": 2,
       "qualquer": 1,
-      "asUnknownAs": 0
-    },
-    "frontend/src/paineis/paineis-dados/utilitarios.ts": {
-      "anyKeyword": 0,
-      "qualquer": 15,
       "asUnknownAs": 0
     },
     "frontend/src/paineis/pesquisa-completa/estado.ts": {
