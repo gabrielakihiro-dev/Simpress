@@ -347,7 +347,7 @@
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </div>
-      <!-- O React (frontend/src/paineis/relatorio-mensal) redesenha o conteúdo deste <form> ao montar; o HTML abaixo é a cópia estática que mantém os IDs lidos por cockpit-tool-panels.js (test_dom_id_coverage). -->
+      <!-- O React (frontend/src/paineis/relatorio-mensal) redesenha o conteúdo deste <form> ao montar; o HTML abaixo é a cópia estática que mantém os IDs (test_dom_id_coverage); antes da montagem só #status-relatorio-mensal é lido, por frontend/src/paineis/ferramentas-cockpit/estado.ts. -->
       <form id="form-relatorio-mensal" class="monthly-report-form" aria-labelledby="titulo-relatorio-mensal" novalidate data-on-submit="exportarRelatorioMensal" data-react-painel="relatorio-mensal">
         <div>
           <label for="relatorio-mensal-mes" class="block text-xs text-fg-subtle mb-1 mr-rotulo">Mês <span class="required-mark mr-req" aria-hidden="true">*</span></label>

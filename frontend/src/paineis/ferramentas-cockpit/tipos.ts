@@ -79,7 +79,7 @@ export interface AppCockpit {
   copiarTextoParaAreaTransferencia: (texto: string) => Promise<unknown> | unknown;
   showToast: (mensagem: string, tipo?: string) => void;
   abrirChamadoSebraeNoF5?: (chave: string) => unknown;
-  exportarRelatorioMensal: () => Promise<unknown> | unknown;
+  exportarRelatorioMensal: (mes?: string) => Promise<unknown> | unknown;
   abrirModalHistoricoComparacoes: () => void;
   invalidarSemUsuarioResumo?: () => void;
   carregarResumoAtivos?: () => Promise<unknown> | unknown;

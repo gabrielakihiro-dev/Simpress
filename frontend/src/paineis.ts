@@ -13,10 +13,10 @@ export interface ModuloPainel {
 export const modulos = import.meta.glob<ModuloPainel>(
   [
     "./paineis/*/montar.tsx",
-    "!./paineis/{assistant-chat,chrome-automation,cobertura,configuracao-local,dossie-equipamento,editar-apelido,editar-equipamento,entra-users,historico-comparacoes,lembretes,outlook-email,pesquisa-completa,resumo-ativos,saude-local,sebrae-conflitos,sebrae-historico,unidades,ux-ticket}/montar.tsx",
+    "!./paineis/{assistant-chat,chrome-automation,cobertura,configuracao-local,dossie-equipamento,editar-apelido,editar-equipamento,entra-users,historico-comparacoes,lembretes,outlook-email,pesquisa-completa,relatorio-mensal,resumo-ativos,saude-local,sebrae-conflitos,sebrae-historico,unidades,ux-ticket}/montar.tsx",
   ],
   { eager: true },
 );
 export const modulosSobDemanda = import.meta.glob<ModuloPainel>(
-  "./paineis/{assistant-chat,chrome-automation,cobertura,configuracao-local,dossie-equipamento,editar-apelido,editar-equipamento,entra-users,historico-comparacoes,lembretes,outlook-email,pesquisa-completa,resumo-ativos,saude-local,sebrae-conflitos,sebrae-historico,unidades,ux-ticket}/montar.tsx",
+  "./paineis/{assistant-chat,chrome-automation,cobertura,configuracao-local,dossie-equipamento,editar-apelido,editar-equipamento,entra-users,historico-comparacoes,lembretes,outlook-email,pesquisa-completa,relatorio-mensal,resumo-ativos,saude-local,sebrae-conflitos,sebrae-historico,unidades,ux-ticket}/montar.tsx",
 );

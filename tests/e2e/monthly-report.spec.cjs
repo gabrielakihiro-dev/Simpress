@@ -166,6 +166,7 @@ test("the Cockpit report loads the selected month and keeps the existing XLSX do
   expect((await download).suggestedFilename()).toBe("Relatorio-mensal-2026-09.xlsx");
   expect(requestedData).toContain("2026-09");
   expect(requestedWorkbook).toEqual(["2026-09"]);
+  await expect(page.locator("#cockpit-monthly-status")).toHaveText("Planilha Exportada com Sucesso!");
   await expect(page.locator("#toast-container")).toContainText("Planilha Exportada com Sucesso!");
   await expect(page.locator("#cockpit-monthly-export")).toBeFocused(); // o botão ficou desabilitado durante o GET: o foco volta a ele
 });
