@@ -6,7 +6,7 @@ import { abrirRelatorioMensal, exportarRelatorioMensal, fecharRelatorioMensal } 
 // Chamado por frontend/src/main.tsx com o <form id="form-relatorio-mensal"> (data-react-painel="relatorio-mensal") do
 // modal Relatório mensal. As ações são chamadas pela aplicação pela ponte (frontend/src/aplicacao/pontes.ts).
 export function montar(container: HTMLElement) {
-  // flushSync: cockpit-tool-panels.js grava #relatorio-mensal-mes sem abrir o diálogo, então o campo precisa existir já.
+  // flushSync: o campo do mês já existe quando a ponte devolve as ações (abrir e exportar o leem do DOM).
   flushSync(() => { createRoot(container).render(<FormularioRelatorio />); });
   return { abrirRelatorioMensal, fecharRelatorioMensal, exportarRelatorioMensal };
 }

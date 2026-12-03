@@ -2131,16 +2131,17 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
 
   async function exportMonthlyWorkbook() {
     const month = byId("cockpit-monthly-month").value;
-    const input = byId("relatorio-mensal-mes");
-    if (!input || !month) return;
-    input.value = month;
+    if (!month) return;
     const button = byId("cockpit-monthly-export");
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     try {
-      await app.exportarRelatorioMensal();
+      // A ponte engole erro e resolve undefined: só `true` conta como sucesso.
+      const exportado = await app.exportarRelatorioMensal(month);
       const legacyStatus = byId("status-relatorio-mensal")?.textContent?.trim();
-      byId("cockpit-monthly-status").textContent = legacyStatus || "Planilha Exportada com Sucesso!";
+      byId("cockpit-monthly-status").textContent = exportado === true
+        ? "Planilha Exportada com Sucesso!"
+        : legacyStatus || "Não foi possível gerar o relatório mensal.";
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");

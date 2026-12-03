@@ -269,7 +269,7 @@ AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da p
 - AC: specs da Automação (F4), do Sebrae e do histórico de comparações verdes, abrindo cada painel pela primeira vez depois da partida — PROVEN BY saída dos specs.
 
 **E3-B3 — `relatorio-mensal`** (medium, `front-react`)
-- Tirar a dependência do campo do mês no DOM antes da abertura.
+- Tirar a dependência do campo do mês no DOM antes da abertura: `exportarRelatorioMensal(mes?)` recebe o mês do painel F8 por argumento.
 - AC: o mês escolhido aparece certo na primeira abertura — PROVEN BY spec do relatório mensal verde.
 
 **E3-B4 — Pontes síncronas que a Etapa 2 liberou** (high, `front-react`, revisor)
@@ -350,5 +350,6 @@ Em cada bloco E4:
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
 | E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
 | E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
-| E3-B2 a E3-B5 | a fazer | — |
+| E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3546 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 735380 bytes e base da catraca 955247 | PR aberto (ver GitHub) |
+| E3-B2, E3-B4, E3-B5 | B2 no PR 492; B4 e B5 a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
