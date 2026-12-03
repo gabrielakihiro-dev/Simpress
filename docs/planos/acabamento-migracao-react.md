@@ -217,7 +217,7 @@ Regras dos dois blocos do Transporte:
 
 ## Etapa 3 — Partida mais leve
 
-### Situação (30/11/2026)
+### Situação (30/11/2026, antes do E3-B1)
 
 - Na partida: 23 painéis; sob demanda: 12 (`frontend/src/paineis.ts:13-22`).
 - `vite.config.mts` gera `react-entry.js`, `aplicacao-<hash>.js` (todo `frontend/src` fora de `paineis/`, ~742 KB), `react-<hash>.js` e um arquivo por painel sob demanda.
@@ -349,5 +349,6 @@ Em cada bloco E4:
 | E2-B6 | feito (03/12/2026): `#transfer-serial`, `#transfer-alias`, banner e descrição do equipamento, `#ck-passo-retirada-serie`, nomes dos locais, 13 linhas `#cockpit-preview-*`, contagem, estado da prévia e `disabled` de `#btn-alterar-endereco` e do botão de copiar o CNPJ da entrega em React por portal e atributos, com loja `previa-exibicao.ts`; `#select-unidade-destino`, `#status-summary`/`#status-indicator`, spinner do botão de gerar, `#ux-pending-chip`, as saídas `<output>`, campos, foco, toasts e eventos ficam imperativos | PR aberto (ver GitHub) |
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
 | E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
-| E3-B1 a E3-B5 | a fazer | — |
+| E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
+| E3-B2 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
