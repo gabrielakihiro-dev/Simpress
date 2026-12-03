@@ -108,14 +108,14 @@ test("transfer tab shows the selected serial with its copy action in the upper f
   });
   harness.run("limparSelecaoEquipamento()");
   harness.run('ativarAbaTransferencia("transferencia")');
-  assert.equal(harness.element("transfer-serial").textContent, "");
+  assert.equal(harness.previaTransporte.obter().resumo.serie, "");
   assert.equal(harness.element("btn-copiar-serie").disabled, true);
 
   harness.selectEquipment({ serial: "brj5512fgd", modelo: "HP 640 G11", tipo: "Notebook" });
   harness.run('ativarAbaTransferencia("transferencia")');
-  assert.equal(harness.element("transfer-serial").textContent, "BRJ5512FGD");
-  assert.equal(harness.element("transfer-equipment-banner").dataset.state, "selected");
-  assert.equal(harness.element("transfer-equipment-description").textContent, "HP 640 G11 · Notebook");
+  assert.equal(harness.previaTransporte.obter().resumo.serie, "BRJ5512FGD");
+  assert.equal(harness.previaTransporte.obter().resumo.selecionado, true, "o banner recebe data-state=selected");
+  assert.equal(harness.previaTransporte.obter().resumo.descricao, "HP 640 G11 · Notebook");
   assert.match(appHtml, /<span id="transfer-serial-status">Copiar<\/span>/);
   assert.equal(harness.element("btn-copiar-serie").disabled, false);
 });

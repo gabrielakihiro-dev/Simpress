@@ -86,8 +86,8 @@ jobs:
         # react-b2.spec.cjs (Bloco 4c B2, 29/11/2026, 3 testes desktop + mobile, ~10 s local) entrou no 4; reconfira na CI.
         # react-cartao-equipamento.spec.cjs (E2-B4, 8 testes desktop + mobile, ~40 s local) entrou no 12, o menor no run 47034956022
         # da main (6m06; o 11 teve 7m15); reconfira na CI.
-        # react-transporte.spec.cjs (E2-B5, 12 testes desktop + mobile, ~1 min local) entrou no 12: base 6m06 (medida antes do
-        # react-cartao-equipamento, ~40 s, e do react-transporte, ~1 min) + ~1m40 = ~7m46 estimados, acima do 11 (7m15) e
+        # react-transporte.spec.cjs (E2-B5, 12 testes; 13 desde o E2-B6, 26 execuções em desktop + mobile, ~1 min local) entrou no 12: base 6m06
+        # (medida antes do react-cartao-equipamento, ~40 s, e do react-transporte, ~1 min) + ~1m40 = ~7m46 estimados, acima do 11 (7m15) e
         # longe do teto de 30 min; a CI deve reconfirmar e, se o 12 passar a ser o maior, mover um spec.
         include:
           - shard: 1

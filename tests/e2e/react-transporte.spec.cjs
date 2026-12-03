@@ -120,6 +120,7 @@ async function preparar(page) {
     padroes: [{ cidade: "Cidade Alfa", nome: "Rep Alfa Teste", email: "alfa@exemplo.invalid", telefone: "41999990001", horario: "08:00:00 às 17:00:00", almoco: "11:30:00", pausaDuracao: "1h30" }],
   } }));
   await page.route("**/api/buscar-expandida*", route => responder(route, { json: { items: [EQUIPAMENTO], total: 1, offset: 0, limit: 50, has_more: false, filters: { categories: [], cities: [], users: { sem: 0, com: 0 } } } }));
+  await page.route("**/api/buscar/chamados-os*", route => responder(route, { json: { chamados: [], os: [] } }));
   await page.route("**/api/endpoint/powershell/codigos", route => responder(route, { json: { codigos: [] } }));
   await page.route("**/api/historico-alteracoes", route => responder(route, { json: { eventos: [], total: 0 } }));
   await page.route("**/api/modelos-chamado", route => responder(route, { json: { modelos: {} } }));
@@ -210,7 +211,16 @@ const instantaneo = page => page.evaluate(() => {
   const avatar = x => `${texto(x)}|${id(x).getAttribute("aria-label")}|${id(x).getAttribute("title")}`;
   const previa = id("cockpit-transport-preview-state");
   const pendente = id("ux-pending-chip");
+  // E2-B6: as 13 linhas da pré-visualização por innerHTML (trava `<span class="ck-previa__falta">[Rótulo]</span> · ...`), os
+  // nomes dos locais com a contagem de filhos (o CSS `:empty::before` só mostra o `data-vazio` com o nó realmente vazio),
+  // a série do passo de retirada e o botão de copiar o CNPJ da entrega.
+  const LINHAS_PREVIA = ["equipment", "alias", "pickup", "pickup-cnpj", "contact", "hours", "access", "delivery", "cep", "delivery-cnpj", "recipient", "delivery-hours", "notes"];
+  const filhos = x => `${id(x).innerHTML}#${id(x).childNodes.length}`;
   return {
+    resumo: LINHAS_PREVIA.map(k => `${k}=${id(`cockpit-preview-${k}`).innerHTML}`),
+    locais: `${filhos("retirada-local-nome")}|${filhos("entrega-local-nome")}`,
+    passoSerie: filhos("ck-passo-retirada-serie"),
+    copiarCnpj: `copiar-cnpj-entrega.disabled=${id("btn-copiar-cnpj-instalacao-entrega").disabled}`,
     etapas, chips, chk, passos,
     barra: `${barra.getAttribute("aria-valuenow")}|${barra.style.getPropertyValue("--nlt-fracao")}`,
     contagem: `${texto("ck-previa-contagem-texto")}|${id("ck-previa-contagem").dataset.status}`,
@@ -240,6 +250,24 @@ const CHIPS_FIXOS = { "ret-acesso": "Elevador / Rampa / Térreo", "ret-volt": "B
 const CHIPS_SEM_EQUIPAMENTO = { serie: "", modelo: "", apelido: "", cidade: "", "ret-cidade": "", "ent-filial": "", "ent-cnpj": "", ...CHIPS_FIXOS };
 const CHIPS_EQUIPAMENTO = { ...CHIPS_SEM_EQUIPAMENTO, serie: "SN-TESTE-001", modelo: "Modelo de teste", apelido: "PRTESTE001", cidade: "Cidade Origem", "ret-cidade": "Cidade Origem" };
 const CHIPS_UNIDADE = { ...CHIPS_EQUIPAMENTO, "ent-filial": "Cidade Beta", "ent-cnpj": "22.222.222/0001-22" };
+// E2-B6: as 13 linhas da pré-visualização (innerHTML), na ordem de LINHAS_PREVIA do instantâneo.
+const FALTA = rotulo => `<span class="ck-previa__falta">[${rotulo}]</span>`;
+const LINHAS_SEM_EQUIPAMENTO = {
+  equipment: "—", alias: "—", pickup: "—", "pickup-cnpj": "—", contact: "Contato de Origem Teste · (41) 90000-0009",
+  hours: "09:00:00 às 18:00:00 · almoço 12:00:00", access: "Elevador / Rampa / Térreo · Bivolt", delivery: "—", cep: "—",
+  "delivery-cnpj": "—", recipient: `${FALTA("Destinatário")} · ${FALTA("Celular")}`,
+  "delivery-hours": "09:00:00 às 18:00:00 · 12:00:00 · 1h", notes: FALTA("Observações"),
+};
+const LINHAS_EQUIPAMENTO = {
+  ...LINHAS_SEM_EQUIPAMENTO, equipment: "SN-TESTE-001 · Modelo de teste", alias: "PRTESTE001",
+  pickup: "Cidade Origem — Rua Origem, 100 - Centro, Cidade Origem/PR", "pickup-cnpj": "00.000.000/0001-00",
+};
+const LINHAS_UNIDADE = {
+  ...LINHAS_EQUIPAMENTO, delivery: "Cidade Beta — Rua Beta, 20 - Centro - Cidade Beta/PR - CEP 80000-002", cep: "80000-002",
+  "delivery-cnpj": "22.222.222/0001-22", recipient: `Destinatario Teste · ${FALTA("Celular")}`,
+};
+const LINHAS_PREENCHIDO = { ...LINHAS_UNIDADE, recipient: "Destinatario Teste · (41) 90000-0001", notes: "Entrega de teste" };
+const linhasDaPrevia = linhas => Object.entries(linhas).map(([chave, html]) => `${chave}=${html}`);
 const BANNER_VAZIO = "empty|vazio|||true|Nenhum equipamento selecionado.";
 const BANNER_SELECIONADO = "selected|pronto|SN-TESTE-001|PRTESTE001|false|Modelo de teste · Notebook";
 
@@ -262,6 +290,10 @@ const ESTADO_INICIAL = {
   status: "ready|Faltam 4 campos obrigatórios.",
   pendente: "pending|4pendentes",
   botoes: "gerar.disabled=false|transporte.disabled=true",
+  resumo: linhasDaPrevia(LINHAS_SEM_EQUIPAMENTO),
+  locais: "#0|#0",
+  passoSerie: "#0",
+  copiarCnpj: "copiar-cnpj-entrega.disabled=true",
 };
 const ESTADO_EQUIPAMENTO = {
   etapas: [
@@ -281,6 +313,10 @@ const ESTADO_EQUIPAMENTO = {
   status: MSG_STATUS_CARREGADO,
   pendente: "pending|3pendentes",
   botoes: "gerar.disabled=false|transporte.disabled=true",
+  resumo: linhasDaPrevia(LINHAS_EQUIPAMENTO),
+  locais: "Cidade Origem#1|#0",
+  passoSerie: "SN-TESTE-001#1",
+  copiarCnpj: "copiar-cnpj-entrega.disabled=true",
 };
 const ESTADO_UNIDADE = {
   ...ESTADO_EQUIPAMENTO,
@@ -297,6 +333,9 @@ const ESTADO_UNIDADE = {
   previa: "Prévia atualizada|ready|pronto|ok",
   avatares: [AVATAR_RETIRADA, AVATAR_DESTINO, AVATAR_DESTINO],
   botoes: "gerar.disabled=false|transporte.disabled=false",
+  resumo: linhasDaPrevia(LINHAS_UNIDADE),
+  locais: "Cidade Origem#1|Cidade Beta#1",
+  copiarCnpj: "copiar-cnpj-entrega.disabled=false",
 };
 const ESTADO_PREENCHIDO = {
   ...ESTADO_UNIDADE,
@@ -310,6 +349,7 @@ const ESTADO_PREENCHIDO = {
   barra: "100|1",
   contagem: "11/11 campos|ok",
   pendente: "success|✓Campos completos",
+  resumo: linhasDaPrevia(LINHAS_PREENCHIDO),
 };
 const ESTADO_GERADO = { ...ESTADO_PREENCHIDO, passos: ["feito/null", "feito/null", "feito/null"] };
 
@@ -346,11 +386,13 @@ let consoleInesperado = [];
 test.describe("Transporte (caracterização antes da conversão para React)", () => {
   test.describe.configure({ timeout: 60_000 });
   test.beforeEach(async ({ page }, info) => {
-    consoleInesperado = [];
+    // Lista local por teste: evento atrasado de página antiga não cai no teste seguinte.
+    const lista = [];
+    consoleInesperado = lista;
     const esperados = info.title.startsWith("ponte window.SimpressReact") ? [...CONSOLE_ESPERADO, CONSOLE_404_PONTE] : CONSOLE_ESPERADO;
-    page.on("pageerror", erro => consoleInesperado.push(`pageerror: ${erro.message}`));
+    page.on("pageerror", erro => lista.push(`pageerror: ${erro.message}`));
     page.on("console", mensagem => {
-      if (mensagem.type() === "error" && !esperados.some(regex => regex.test(mensagem.text()))) consoleInesperado.push(`console.error: ${mensagem.text()}`);
+      if (mensagem.type() === "error" && !esperados.some(regex => regex.test(mensagem.text()))) lista.push(`console.error: ${mensagem.text()}`);
     });
   });
   test.afterEach(() => {
@@ -417,6 +459,15 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     // Os chips do resumo (CNPJ e filial) não são limpos pela atualização da lista: ficam com os valores antigos.
     await expect(page.locator("#nlt-chip-ent-cnpj")).toHaveText("22.222.222/0001-22");
     await expect(page.locator("#nlt-chip-ent-filial")).toHaveText("Cidade Beta");
+    // E2-B6: a pré-visualização, os nomes dos locais e a prévia também ficam como estavam (só o botão de copiar o CNPJ da
+    // entrega é recalculado pela atualização da lista).
+    const semUnidade = await instantaneo(page);
+    expect(semUnidade).toMatchObject({
+      // Neste teste o destinatário não foi preenchido: sem ele e sem o celular, a contagem fica em 7/11.
+      resumo: linhasDaPrevia({ ...LINHAS_UNIDADE, recipient: LINHAS_SEM_EQUIPAMENTO.recipient }), locais: ESTADO_UNIDADE.locais,
+      previa: ESTADO_UNIDADE.previa, contagem: "7/11 campos|alerta", banner: ESTADO_UNIDADE.banner, passoSerie: ESTADO_UNIDADE.passoSerie,
+      copiarCnpj: "copiar-cnpj-entrega.disabled=true", botoes: ESTADO_UNIDADE.botoes,
+    });
 
     // Falha ao atualizar: aviso exato e opções intactas.
     amb.unidadesStatus = 500;
@@ -447,7 +498,8 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     // o estado completo, já recalculado, é o de ESTADO_INICIAL (depois de Nova transferência).
     await expect.poll(() => instantaneo(page)).toMatchObject({
       etapas: ESTADO_INICIAL.etapas, chips: ESTADO_INICIAL.chips, passos: ESTADO_INICIAL.passos, previa: ESTADO_INICIAL.previa,
-      banner: ESTADO_INICIAL.banner, botoes: ESTADO_INICIAL.botoes,
+      banner: ESTADO_INICIAL.banner, botoes: ESTADO_INICIAL.botoes, locais: ESTADO_INICIAL.locais,
+      passoSerie: ESTADO_INICIAL.passoSerie, copiarCnpj: ESTADO_INICIAL.copiarCnpj,
     });
 
     await buscar(page, "SN-TESTE-001");
@@ -691,6 +743,91 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     await expect(page.locator("#modal-texto-transporte")).toBeVisible();
     await expect(page.locator("#textarea-texto-transporte")).toHaveValue(TEXTO_SOLICITACAO);
     await expect(page.locator("#textarea-texto-transporte")).toBeFocused();
+  });
+
+  test("banner da série e prévia: variantes pela ponte, regiões vivas reescritas a cada escrita e prévia síncrona", async ({ page }) => {
+    await preparar(page);
+    await buscar(page, "SN-TESTE-001");
+    // Tudo no mesmo turno (page.evaluate): o DOM tem de estar final quando a ponte devolve o controle, sem esperar nada.
+    const r = await page.evaluate(() => {
+      const id = x => document.getElementById(x);
+      const ponte = window.SimpressReact.transporte;
+      const IDS_VIVOS = ["transfer-equipment-description", "cockpit-transport-preview-state"];
+      const vivos = IDS_VIVOS.map(x => {
+        const registros = [];
+        const observador = new MutationObserver(lista => registros.push(...lista));
+        observador.observe(id(x), { childList: true, characterData: true, subtree: true });
+        return { x, observador, registros };
+      });
+      // Nós de texto acrescentados por região viva desde a última leitura (textContent = ... gera um por escrita, mesmo igual).
+      const escritas = () => vivos.map(v => {
+        v.registros.push(...v.observador.takeRecords());
+        const n = v.registros.filter(registro => registro.addedNodes.length).length;
+        v.registros.length = 0;
+        return n;
+      }).join("/");
+      const ler = () => {
+        const banner = id("transfer-equipment-banner");
+        const alias = id("transfer-alias");
+        return `${banner.dataset.state}|${banner.dataset.estado}|${id("transfer-serial").textContent}|${alias.textContent}|${alias.hidden}|${id("transfer-equipment-description").textContent}|${id("ck-passo-retirada-serie").textContent}`;
+      };
+      const resposta = {};
+      escritas();
+      const equipamentos = {
+        completo: { serial: " ab-1 ", apelido: " Apelido X ", modelo: "Modelo M", tipo: "Tipo T", usuarios_logados: "usuario.a", nome_pessoa: "Pessoa Teste" },
+        soSerie: { serial: "ab-2" },
+        soModelo: { serial: "ab-3", modelo: "Só modelo", usuarios_logados: "u" },
+        soNome: { serial: "ab-4", nome_pessoa: "N" },
+      };
+      ponte.atualizarResumoSerieTransferencia(equipamentos.completo);
+      resposta.completo = [ler(), escritas()];
+      ponte.atualizarResumoSerieTransferencia(equipamentos.completo);
+      resposta.repetido = [ler(), escritas()];
+      ponte.atualizarResumoSerieTransferencia(equipamentos.soSerie);
+      resposta.soSerie = [ler(), escritas()];
+      ponte.atualizarResumoSerieTransferencia(equipamentos.soModelo);
+      resposta.soModelo = [ler(), escritas()];
+      ponte.atualizarResumoSerieTransferencia(equipamentos.soNome);
+      resposta.soNome = [ler(), escritas()];
+      ponte.atualizarResumoSerieTransferencia(null);
+      resposta.nenhum = [ler(), escritas()];
+
+      // A prévia reescreve a região viva do estado a cada chamada, mesmo com o mesmo texto.
+      ponte.atualizarPreviaTransporteCockpit();
+      ponte.atualizarPreviaTransporteCockpit();
+      resposta.previaDuas = escritas();
+
+      // Digitar e preencher por código atualizam a prévia no mesmo turno.
+      const obs = id("entrega-obs");
+      const previa = () => `${id("cockpit-preview-notes").innerHTML}|${id("ck-previa-contagem-texto").textContent}|${id("ck-previa-contagem").dataset.status}`;
+      obs.value = "Obs síncrona";
+      obs.dispatchEvent(new Event("input", { bubbles: true }));
+      resposta.digitar = [previa(), escritas()];
+      obs.value = "";
+      obs.dispatchEvent(new Event("input", { bubbles: true }));
+      resposta.apagar = [previa(), escritas()];
+      ponte.adicionarObsChamado("Texto extra");
+      resposta.adicionar = [previa(), obs.value, escritas()];
+      vivos.forEach(v => v.observador.disconnect());
+      return resposta;
+    });
+    expect(r).toEqual({
+      completo: ["selected|pronto|AB-1|Apelido X|false|Modelo M · Tipo T · Usuários logados: usuario.a · Nome: Pessoa Teste|AB-1", "1/0"],
+      repetido: ["selected|pronto|AB-1|Apelido X|false|Modelo M · Tipo T · Usuários logados: usuario.a · Nome: Pessoa Teste|AB-1", "1/0"],
+      soSerie: ["selected|pronto|AB-2||true|Equipamento pesquisado e selecionado.|AB-2", "1/0"],
+      soModelo: ["selected|pronto|AB-3||true|Só modelo · Usuários logados: u|AB-3", "1/0"],
+      soNome: ["selected|pronto|AB-4||true|Nome: N|AB-4", "1/0"],
+      nenhum: ["empty|vazio|||true|Nenhum equipamento selecionado.|", "1/0"],
+      previaDuas: "0/2",
+      digitar: [`Obs síncrona|8/11 campos|alerta`, "0/1"],
+      apagar: [`${FALTA("Observações")}|7/11 campos|alerta`, "0/1"],
+      adicionar: ["Texto extra|8/11 campos|alerta", "Texto extra", "0/1"],
+    });
+    // Abrir a aba Transporte relê o equipamento realmente selecionado e reescreve série, banner e descrição.
+    await abrirTransporte(page);
+    await expect(page.locator("#transfer-equipment-description")).toHaveText("Modelo de teste · Notebook");
+    expect((await instantaneo(page)).banner).toBe(BANNER_SELECIONADO);
+    expect((await instantaneo(page)).passoSerie).toBe("SN-TESTE-001#1");
   });
 
   test("Nova transferência: confirma antes de descartar e volta ao estado inicial", async ({ page }) => {

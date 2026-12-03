@@ -14,6 +14,7 @@ const { criarPesquisaEquipamento } = require("../../../frontend/src/paineis/pesq
 const { criarLojaHome } = require("../../../frontend/src/paineis/pesquisa-equipamento/home-loja.ts");
 const { criarFormularioTransferencia } = require("../../../frontend/src/paineis/transporte/estado.ts");
 const { criarLojaEtapas } = require("../../../frontend/src/paineis/transporte/etapas-exibicao.ts");
+const { criarLojaPrevia } = require("../../../frontend/src/paineis/transporte/previa-exibicao.ts");
 const { criarContatosRegionais } = require("../../../frontend/src/paineis/contatos-regionais/estado.ts");
 const { criarLojaMensagens } = require("../../../frontend/src/paineis/contatos-regionais/mensagens.ts");
 const { criarAcoesCartaoEquipamento } = require("../../../frontend/src/paineis/cartao-equipamento/estado.ts");
@@ -247,6 +248,8 @@ function createAppHarness(fetchApi, { stubDisplay = true, confirmResult = true, 
     effects,
     localStorage,
     lojaHome: context.lojaHome,
+    // Loja de exibição do Transporte: o que o React desenharia no navegador (resumo da série, prévia, `disabled` de dois botões).
+    previaTransporte: window.exibicaoPreviaTransporte,
     element: id => document.getElementById(id),
     run(source) {
       const result = vm.runInContext(source, context);
@@ -342,6 +345,8 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
   });
   const appState = context.SimpressApp.state;
 
+  // O React desenha o resumo da série, a prévia e dois `disabled` a partir da loja; no Node os testes leem a loja (`exibicaoPrevia.obter()`).
+  const exibicaoPrevia = criarLojaPrevia();
   window.SimpressReact.transporte = criarFormularioTransferencia({
     app: appReact,
     appState,
@@ -350,7 +355,9 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
     apiFetch: requestApi,
     draftTracker: formDraftGuard.createDraftTracker(),
     exibicaoEtapas: criarLojaEtapas(),
+    exibicaoPrevia,
   });
+  window.exibicaoPreviaTransporte = exibicaoPrevia;
   window.SimpressReact["contatos-regionais"] = criarContatosRegionais({
     app: appReact,
     transferUtils,
