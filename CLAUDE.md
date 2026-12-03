@@ -7,6 +7,7 @@ Regras do Simpress para o Claude Code; a fonte única é o `AGENTS.md` (Codex, C
 - Maestro: agentes em `.claude/agents/`; siga "Delegação em subagentes" em `docs/desenvolvimento/regras-agentes.md`.
 - Nuvem: leia "Sessões na nuvem" em `docs/desenvolvimento/regras-agentes.md`.
 - Antes de abrir PR: rode `/ponytail-review` na mudança e corrija o que vier em "Corrigir antes" (regra do usuário, 24/11/2026).
+- Antes de abrir PR (regra do usuário, 03/12/2026): passe pelo maestro (`revisor` na mudança; `advisor` antes de concluir) e diga na resposta quais agentes rodou; não faça tudo direto.
 - PR aberto (regra do usuário, 24/11/2026): ligue o Auto-fix na hora (`ccd_pr` `set_monitor`, `auto_fix: true`), sem perguntar; só não mescle.
 - Advisor: mantenha `/advisor opus` ativo em todo chat e consulte-o antes de concluir síntese, arquitetura ou verificação de segurança.
 - Graphify: ao analisar arquitetura ou relações entre arquivos, siga `docs/desenvolvimento/regras-agentes.md`, seção "Graphify".
