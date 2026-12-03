@@ -49,7 +49,7 @@ const TABELA = {
   // Migrado para React no Dia 3 (G9): o formulário vive em frontend/src/paineis/relatorio-mensal/.
   // O ícone data-lucide="download" do botão agora é desenhado pelo React; este literal o mantém no subset do lucide
   // (scripts/build/lucide-subset.cjs lê static/, frontend/partials/ e frontend/src/).
-  // Quem chama (data-on-*, cockpit-tool-panels) não trata erro: como no módulo antigo, nunca rejeita.
+  // Nunca rejeita (quem chama não trata erro); o F8 lê o resultado boolean de exportarRelatorioMensal e só `true` conta como sucesso.
   monthlyReport: {
     painel: "relatorio-mensal",
     assincronas: ["abrirRelatorioMensal", "fecharRelatorioMensal", "exportarRelatorioMensal"],

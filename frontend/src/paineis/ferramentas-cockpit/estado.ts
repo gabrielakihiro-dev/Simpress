@@ -2139,9 +2139,12 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
       // A ponte engole erro e resolve undefined: só `true` conta como sucesso.
       const exportado = await app.exportarRelatorioMensal(month);
       const legacyStatus = byId("status-relatorio-mensal")?.textContent?.trim();
+      const falha = "Falha ao gerar o relatório mensal.";
       byId("cockpit-monthly-status").textContent = exportado === true
         ? "Planilha Exportada com Sucesso!"
-        : legacyStatus || "Não foi possível gerar o relatório mensal.";
+        : legacyStatus || falha;
+      // Com status legado preenchido o painel já mostrou o seu toast: só avisa quando usa o texto de falha.
+      if (exportado !== true && !legacyStatus) app.showToast(falha, "error");
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");
