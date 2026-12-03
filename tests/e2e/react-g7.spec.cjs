@@ -1260,8 +1260,8 @@ async function abrirAutomacao(page, request, executar = () => ({ status: 202, js
   return { painel, servidor };
 }
 
-// Chama a ação do painel React como o data-on-* e a ponte do código antigo chamam.
-const acaoAutomacao = (page, nome, ...args) => page.evaluate(([acao, valores]) => window.SimpressReact["chrome-automation"][acao](...valores), [nome, args]);
+// Chama a ação do painel React como o data-on-* e a ponte do código antigo chamam (chrome-automation é painel sob demanda: baixa e monta na primeira chamada).
+const acaoAutomacao = (page, nome, ...args) => page.evaluate(([acao, valores]) => window.SimpressReactSobDemanda["chrome-automation"]().then(acoes => acoes[acao](...valores)), [nome, args]);
 
 test.describe("Automação em React: casos do módulo antigo (1366 px)", () => {
   test.skip(({ viewport }) => viewport.width < 1366, "comportamento não depende da largura: roda só no desktop");
