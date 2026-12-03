@@ -226,7 +226,7 @@ Regras dos dois blocos do Transporte:
 
 | Grupo | Painéis | Por que ficam ou podem sair |
 |---|---|---|
-| Ponte assíncrona, mas chamados no arranque | `unidades`, `entra-users`, `chrome-automation`, `sebrae-historico`, `sebrae-conflitos`, `historico-comparacoes` | candidatos, depois de mudar quem chama no arranque |
+| Ponte assíncrona, mas chamados no arranque | `unidades`, `entra-users`, `chrome-automation`, `sebrae-historico`, `sebrae-conflitos`, `historico-comparacoes` | saíram da partida em E3-B1 e E3-B2 (a ponte já esperava o painel) |
 | Ponte assíncrona com campo no DOM | `relatorio-mensal` | candidato se o campo do mês sair do pré-requisito |
 | Ponte síncrona | `sebrae-dashboard`, `transporte`, `pesquisa-equipamento`, `importacao-planilhas`, `cartao-equipamento`, `contatos-regionais`, `ferramentas-cockpit`, `resultado-comparacao`, `indicadores-home`, `historico-apelidos` | ficam; só saem se a ponte virar assíncrona |
 | Ouvinte, dispatcher ou leitura direta | `paineis-dados`, `backups-regionais`, `historico-transferencias`, `ux-chamados`, `cockpit-chamados` | ficam (a Home precisa deles visíveis) |
@@ -350,6 +350,7 @@ Em cada bloco E4:
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
 | E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
 | E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
+| E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR 492 mesclado |
 | E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3546 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 735380 bytes e base da catraca 955247 | PR aberto (ver GitHub) |
-| E3-B2, E3-B4, E3-B5 | B2 no PR 492; B4 e B5 a fazer | — |
+| E3-B4, E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
