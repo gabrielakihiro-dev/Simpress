@@ -16,6 +16,7 @@ const { criarFormularioTransferencia } = require("../../../frontend/src/paineis/
 const { criarContatosRegionais } = require("../../../frontend/src/paineis/contatos-regionais/estado.ts");
 const { criarLojaMensagens } = require("../../../frontend/src/paineis/contatos-regionais/mensagens.ts");
 const { criarAcoesCartaoEquipamento } = require("../../../frontend/src/paineis/cartao-equipamento/estado.ts");
+const { criarLojaExibicao } = require("../../../frontend/src/paineis/cartao-equipamento/exibicao.ts");
 const { criarIndicadoresHome } = require("../../../frontend/src/paineis/indicadores-home/estado.ts");
 // estado.ts importa "./renderizador" sem extensão: o hook completa ".ts" antes do require.
 require("./resolver-ts-sem-extensao.cjs");
@@ -402,6 +403,7 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
       }]));
     },
     loggedUserMarkers,
+    exibicao: criarLojaExibicao(),
   });
 }
 

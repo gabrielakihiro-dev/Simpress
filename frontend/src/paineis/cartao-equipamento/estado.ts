@@ -1,5 +1,6 @@
 import type { EstadoApp } from "../../estado-app";
 import type { ApiFetchOptions } from "../../api";
+import type { SaidaExibicao } from "./exibicao";
 
 interface EquipamentoCartao extends Record<string, unknown> {
   serial?: string;
@@ -53,6 +54,8 @@ export interface ContextoCartaoEquipamento {
     textoAmbiguo?(candidatos: unknown): string;
     tituloManual?(data: unknown): string;
   };
+  /** Textos e estados de exibição do cartão (desenhados pelo React em painel-exibicao.tsx). */
+  exibicao: SaidaExibicao;
 }
 
 const elemento = <T extends HTMLElement = ElementoCartao>(id: string): T => document.getElementById(id) as T;
@@ -77,7 +80,7 @@ interface EstadoEdicaoCadastral {
 }
 export function criarAcoesCartaoEquipamento(context: ContextoCartaoEquipamento) {
   "use strict";
-  const { app, appState } = context;
+  const { app, appState, exibicao } = context;
 
   // Since the React migration (Dia 2, G10) the equipment and alias dialogs live in frontend/src/paineis/editar-equipamento/
   // and editar-apelido/: React does the validation, the POST and the button/toast texts, and hands the saved equipment back.
@@ -135,7 +138,6 @@ export function criarAcoesCartaoEquipamento(context: ContextoCartaoEquipamento) 
 
   // Usuário logado: vem do Endpoint; quando ele não informa, permite digitar o usuário manualmente.
   function atualizarUsuarioLogadoCard(eq: EquipamentoCartao | null = null) {
-    const texto = elemento("card-usuarios-logados");
     const acoes = elemento("card-usuario-manual-acoes");
     const formulario = elemento("form-usuario-manual");
     const usuario = String(eq?.usuarios_logados || "").trim();
@@ -143,40 +145,33 @@ export function criarAcoesCartaoEquipamento(context: ContextoCartaoEquipamento) 
     // Série repetida no Endpoint: mostra os candidatos sem escolher um; o manual continua possível.
     const marcadores = context.loggedUserMarkers;
     const ambiguo = marcadores?.textoAmbiguo?.(eq?.usuarios_logados_candidatos) || "";
-    const titulo = [manual ? marcadores?.tituloManual?.(eq?.usuarios_logados_informado_em) : "", ambiguo ? marcadores?.TITULO_AMBIGUO : ""]
-      .filter(Boolean).join(". ");
-    texto.textContent = [usuario ? `${usuario}${manual ? " (M)" : ""}` : "", ambiguo].filter(Boolean).join(" · ");
-    if (titulo) texto.title = titulo;
-    else texto.removeAttribute("title");
-    texto.classList.toggle("equipment-user-ambiguous", Boolean(ambiguo) && !usuario);
-    texto.classList.toggle("hidden", !usuario && !ambiguo);
+    exibicao.definirUsuarioLogado({
+      usuario,
+      manual,
+      textoAmbiguo: ambiguo,
+      tituloManual: manual ? marcadores?.tituloManual?.(eq?.usuarios_logados_informado_em) || "" : "",
+      tituloAmbiguo: ambiguo ? marcadores?.TITULO_AMBIGUO || "" : "",
+    });
     acoes.classList.toggle("hidden", !manual);
     // Sem usuário no Endpoint nem manual: mostra o campo para digitar.
     formulario.classList.toggle("hidden", Boolean(usuario) || !eq?.serial);
     if (!usuario) elemento("input-usuario-manual").value = "";
     const nome = String(eq?.nome_pessoa || "").trim();
-    const nomeTexto = elemento("card-nome-pessoa");
     const nomeForm = elemento("form-nome-pessoa");
     const nomeEditarButton = elemento("btn-editar-nome-pessoa");
-    nomeTexto.textContent = nome ? `${nome}${eq?.nome_pessoa_origem === "manual" ? " (manual)" : ""}` : "";
-    nomeTexto.classList.toggle("hidden", !nome);
+    exibicao.definirNomePessoa(nome, eq?.nome_pessoa_origem === "manual");
     nomeForm.classList.toggle("hidden", !eq?.nome_pessoa_editavel || Boolean(nome));
     nomeEditarButton?.classList.toggle("hidden", !eq?.nome_pessoa_editavel || !nome);
-    if (nomeEditarButton) {
-      nomeEditarButton.textContent = "Editar nome";
-      nomeEditarButton.setAttribute("aria-expanded", "false");
-    }
+    exibicao.definirBotaoEditarNome(false);
     elemento("input-nome-pessoa").value = eq?.nome_pessoa_origem === "manual" ? nome : "";
   }
 
   function editarNomePessoa() {
     const formulario = elemento("form-nome-pessoa");
     const campo = elemento("input-nome-pessoa");
-    const button = elemento("btn-editar-nome-pessoa");
     const abrir = formulario.classList.contains("hidden");
     formulario.classList.toggle("hidden", !abrir);
-    button.textContent = abrir ? "Cancelar edição" : "Editar nome";
-    button.setAttribute("aria-expanded", String(abrir));
+    exibicao.definirBotaoEditarNome(abrir);
     if (abrir) campo.focus();
     else {
       const equipment = appState.currentEquipamento;
@@ -296,8 +291,7 @@ export function criarAcoesCartaoEquipamento(context: ContextoCartaoEquipamento) 
       dado.classList.toggle("ck-dado--alterado", alterado);
       if (alterado) total += 1;
     });
-    const texto = total === 0 ? "nenhuma alteração" : `${total} ${total === 1 ? "alteração" : "alterações"}`;
-    elemento("ck-dados-edicao-texto").textContent = `Editando dados cadastrais · ${texto}`;
+    exibicao.definirContadorEdicao(total);
   }
 
   function restaurarExibicaoCadastral() {
