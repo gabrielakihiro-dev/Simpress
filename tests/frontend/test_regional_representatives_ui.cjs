@@ -3,6 +3,7 @@ const test = require("node:test");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
 const { apiFetch } = require("../../frontend/src/api.ts");
 const { criarContatosRegionais: createRegionalContacts } = require("../../frontend/src/paineis/contatos-regionais/estado.ts");
+const { criarLojaMensagens } = require("../../frontend/src/paineis/contatos-regionais/mensagens.ts");
 
 function fakeElement() {
   const attrs = {};
@@ -42,10 +43,11 @@ function setup({ saved = {}, fetchImpl, manualTimers = false } = {}) {
   global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); if (!manualTimers) queueMicrotask(() => timers.shift().fn()); };
   global.document = { getElementById: get, createElement: fakeElement };
   global.fetch = fetchImpl || (async () => ({ ok: true, json: async () => ({ alteracoes: saved, padroes: PADROES, arquivo_invalido: false }) }));
-  const feature = createRegionalContacts({ app, transferUtils, apiFetch });
+  const mensagens = criarLojaMensagens();
+  const feature = createRegionalContacts({ app, transferUtils, apiFetch, mensagens });
   Object.assign(app, feature);
   const restore = () => { global.document = previous.document; global.fetch = previous.fetch; global.setTimeout = previous.setTimeout; };
-  return { feature, get, toasts, calls, timers, restore };
+  return { feature, get, toasts, calls, timers, restore, mensagens };
 }
 
 const nomeNaLista = (select, cidade) => select.options.find(o => o.value === cidade)?.textContent;
@@ -117,8 +119,10 @@ test("encodes the city and removes the Value error prefix from validation messag
   };
   await env.feature.salvarRepresentanteRegional();
   assert.equal(env.calls.at(-1)[1], "/api/config/representantes-regionais/Foz%20do%20Igua%C3%A7u");
-  assert.equal(env.get("status-representante-regional").textContent, "Informe um e-mail válido.; Telefone inválido.");
-  assert.equal(env.get("status-representante-regional").attrs.role, "alert");
+  // Só a loja: texto e papel gravados. O e2e (react-contatos-regionais.spec.cjs) confere no DOM texto e role de erros simples; a junção de dois erros com "; " só é provada aqui.
+  const { texto, papel } = env.mensagens.obter().status["representante-regional"];
+  assert.equal(texto, "Informe um e-mail válido.; Telefone inválido.");
+  assert.equal(papel, "alert");
   assert.deepEqual(env.toasts, []);
   assert.equal(env.get("btn-salvar-representante-regional").disabled, false);
 });
@@ -359,4 +363,48 @@ test("warns once when the local defaults file is invalid", async t => {
   assert.deepEqual(env.toasts, [
     ["O arquivo local de padrões dos representantes está inválido: nomes, e-mails e telefones ficaram em branco e não é possível salvar edições até corrigi-lo.", "warning"],
   ]);
+});
+
+test("the origin contact warning and the client warning follow the loaded configuration (store, drawn by React)", async t => {
+  const config = extra => ({ ok: true, json: async () => ({ retirada_contato: "", retirada_email: "", retirada_telefone: "", contato_origem_configurado: false, ...extra }) });
+  const env = setup({ fetchImpl: async () => config({ cliente_configurado: true }) });
+  t.after(env.restore);
+  await env.feature.carregarConfiguracaoTransferencia();
+  const aviso = env.mensagens.obter();
+  const { versao: versaoInicial, ...avisoOrigem } = aviso.avisoContatoOrigem;
+  assert.deepEqual(avisoOrigem, {
+    texto: "Contato de origem não configurado nesta instalação. Preencha nome, e-mail e celular abaixo para esta transferência ou salve um contato padrão.",
+    visivel: true,
+  });
+  assert.deepEqual(aviso.avisoCliente, { visivel: false });
+  global.fetch = async () => config({ contato_origem_configurado: true, contato_origem_arquivo_invalido: true });
+  await env.feature.carregarConfiguracaoTransferencia();
+  const { versao, ...avisoInvalido } = env.mensagens.obter().avisoContatoOrigem;
+  assert.deepEqual(avisoInvalido, {
+    texto: "O arquivo config/contato_origem.json não pôde ser lido. Preencha o contato abaixo ou salve-o novamente.",
+    visivel: false,
+  });
+  assert.ok(versao > versaoInicial, "cada escrita do aviso sobe a versão");
+});
+
+test("loja de mensagens: o aviso do contato de origem sobe a versão a cada escrita, mesmo com o mesmo texto", () => {
+  const loja = criarLojaMensagens("texto do partial");
+  assert.deepEqual(loja.obter().avisoContatoOrigem, { texto: "texto do partial", visivel: false, versao: 0 });
+  loja.definirAvisoContatoOrigem("igual", true);
+  loja.definirAvisoContatoOrigem("igual", true);
+  assert.deepEqual(loja.obter().avisoContatoOrigem, { texto: "igual", visivel: true, versao: 2 });
+  assert.equal(loja.obter().status["contato-origem"].versao, 0, "o aviso não mexe nas versões dos status");
+});
+
+test("origin contact dialog: opening clears the status, an empty field is refused as alert and nothing is sent", async t => {
+  const env = setup();
+  t.after(env.restore);
+  env.feature.abrirConfiguracaoContatoOrigem();
+  assert.deepEqual(env.mensagens.obter().status["contato-origem"], { texto: "", papel: "status", versao: 1 });
+  global.fetch = async () => { env.calls.push(["fetch"]); return { ok: true, json: async () => ({}) }; };
+  await env.feature.salvarConfiguracaoContatoOrigem();
+  const { texto, papel } = env.mensagens.obter().status["contato-origem"];
+  assert.equal(texto, 'Preencha o campo "contato".');
+  assert.equal(papel, "alert");
+  assert.deepEqual(env.calls, []);
 });
