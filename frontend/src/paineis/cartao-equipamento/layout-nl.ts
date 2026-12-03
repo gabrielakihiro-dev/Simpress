@@ -1,4 +1,5 @@
 import type { EstadoApp } from "../../estado-app";
+import type { SaidaExibicao } from "./exibicao";
 
 // Novo layout da Home (F1): só apresentação. Contador do texto do chamado, "Restaurar modelo", cidade ao lado do modelo,
 // modo do PowerShell em controle segmentado e o editor do comando ("Ver inteiro"). Nada aqui executa ou aperta Enter:
@@ -162,16 +163,15 @@ function escolherModoPowerShell(op: HTMLElement) {
 }
 
 // A cidade vem de appState.retiradaCidadeSelecionada, mas só vale se o "Local atual" começa por ela (a aba Transporte
-// também escreve nesse campo, com um padrão).
-function sincronizarCidade(appState: Pick<EstadoApp, "retiradaCidadeSelecionada">) {
-  const alvo = porId("card-cidade");
-  if (!alvo) return;
+// também escreve nesse campo, com um padrão). O texto em `#card-cidade` é desenhado pelo React (loja de exibição).
+function sincronizarCidade(appState: Pick<EstadoApp, "retiradaCidadeSelecionada">, exibicao: Pick<SaidaExibicao, "definirCidade">) {
+  if (!porId("card-cidade")) return;
   const local = porId("card-localizacao")?.textContent?.trim() ?? "";
   const cidade = String(appState.retiradaCidadeSelecionada || "").trim();
-  alvo.textContent = cidade && local.startsWith(cidade) ? cidade : "";
+  exibicao.definirCidade(cidade && local.startsWith(cidade) ? cidade : "");
 }
 
-export function instalarLayoutNl(appState: Pick<EstadoApp, "retiradaCidadeSelecionada">) {
+export function instalarLayoutNl(appState: Pick<EstadoApp, "retiradaCidadeSelecionada">, exibicao: Pick<SaidaExibicao, "definirCidade">) {
   if (instalado || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
   instalado = true;
 
@@ -201,7 +201,7 @@ export function instalarLayoutNl(appState: Pick<EstadoApp, "retiradaCidadeSeleci
     const conteudo = porId("ticket-templates-content");
     if (conteudo) new MutationObserver(atualizarContadorChamado).observe(conteudo, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
     const local = porId("card-localizacao");
-    if (local) new MutationObserver(() => sincronizarCidade(appState)).observe(local, { childList: true, characterData: true, subtree: true });
+    if (local) new MutationObserver(() => sincronizarCidade(appState, exibicao)).observe(local, { childList: true, characterData: true, subtree: true });
     const cartao = porId("card-equipamento");
     if (cartao) {
       new MutationObserver(() => { atualizarContadorChamado(); atualizarComandoPowerShell(); }).observe(cartao, { attributes: true, attributeFilter: ["class"] });
@@ -210,5 +210,5 @@ export function instalarLayoutNl(appState: Pick<EstadoApp, "retiradaCidadeSeleci
   atualizarContadorChamado();
   sincronizarModoPowerShell();
   atualizarComandoPowerShell();
-  sincronizarCidade(appState);
+  sincronizarCidade(appState, exibicao);
 }

@@ -6,6 +6,7 @@ const { criarRenderizadorResultado } = require("../../frontend/src/paineis/resul
 const { createEquipmentSearchRenderers } = require("../../frontend/src/ui/equipment-search-renderers.ts");
 const { createLoggedUserMarkers } = require("../../frontend/src/ui/logged-user-markers.ts");
 const { criarAcoesCartaoEquipamento } = require("../../frontend/src/paineis/cartao-equipamento/estado.ts");
+const { criarLojaExibicao } = require("../../frontend/src/paineis/cartao-equipamento/exibicao.ts");
 
 const dom = createDomUtils({ createElement: () => ({ setAttribute() {} }) });
 // nome_pessoa vem de um CSV externo: precisa chegar escapado em todo innerHTML.
@@ -136,7 +137,7 @@ function instalarDocumento() {
 }
 
 async function salvarNome({ apiFetch, atual }) {
-  const { elementos, eventos } = instalarDocumento();
+  const { eventos } = instalarDocumento();
   const toasts = [];
   const aplicados = [];
   const appState = { currentEquipamento: atual };
@@ -149,22 +150,24 @@ async function salvarNome({ apiFetch, atual }) {
     },
   };
   document.getElementById("input-nome-pessoa").value = "  Ana Lima ";
-  const editor = criarAcoesCartaoEquipamento({ app, appState, ponteReact: PONTE_FALSA });
+  const exibicao = criarLojaExibicao();
+  const editor = criarAcoesCartaoEquipamento({ app, appState, ponteReact: PONTE_FALSA, exibicao });
   const botao = document.getElementById("btn-salvar-nome-pessoa");
   const chamada = editor.salvarNomePessoa();
   const ocupado = botao.disabled;
   await chamada;
-  return { botao, ocupado, toasts, aplicados, eventos, elementos };
+  return { botao, ocupado, toasts, aplicados, eventos, exibicao };
 }
 
 test("o campo de nome fica oculto quando já existe nome e pode ser aberto para edição manual", () => {
   try {
-    const { elementos } = instalarDocumento();
+    instalarDocumento();
     const equipamento = {
       serial: "AAA111", usuarios_logados: "ana.lima", nome_pessoa: "Ana Lima",
       nome_pessoa_origem: "manual", nome_pessoa_editavel: true,
     };
-    const editor = criarAcoesCartaoEquipamento({ app: {}, appState: { currentEquipamento: equipamento }, ponteReact: PONTE_FALSA });
+    const exibicao = criarLojaExibicao();
+    const editor = criarAcoesCartaoEquipamento({ app: {}, appState: { currentEquipamento: equipamento }, ponteReact: PONTE_FALSA, exibicao });
     const formulario = document.getElementById("form-nome-pessoa");
     const editar = document.getElementById("btn-editar-nome-pessoa");
     const campo = document.getElementById("input-nome-pessoa");
@@ -175,14 +178,13 @@ test("o campo de nome fica oculto quando já existe nome e pode ser aberto para 
 
     editor.editarNomePessoa();
     assert.equal(formulario.classList.contains("hidden"), false);
-    assert.equal(editar.textContent, "Cancelar edição");
-    assert.equal(editar.attrs["aria-expanded"], "true");
+    assert.deepEqual(exibicao.obter().botaoEditarNome, { texto: "Cancelar edição", expandido: true });
     assert.equal(campo.focused, true);
 
     campo.value = "Outro nome";
     editor.editarNomePessoa();
     assert.equal(formulario.classList.contains("hidden"), true);
-    assert.equal(editar.textContent, "Editar nome");
+    assert.deepEqual(exibicao.obter().botaoEditarNome, { texto: "Editar nome", expandido: false });
     assert.equal(campo.value, "Ana Lima");
 
     editor.atualizarUsuarioLogadoCard({ ...equipamento, nome_pessoa: "" });
@@ -209,7 +211,7 @@ test("salvarNomePessoa aplica o equipamento devolvido e avisa quando a base aind
     assert.deepEqual(ok.aplicados, [devolvido]);
     assert.deepEqual(ok.toasts, [["Nome da pessoa salvo.", "success"]]);
     assert.deepEqual(ok.eventos, ["simpress:usuarios-equipamento-atualizados"]);
-    assert.equal(ok.elementos.get("card-nome-pessoa").textContent, "Ana Lima (manual)");
+    assert.deepEqual(ok.exibicao.obter().nomePessoa, { texto: "Ana Lima (manual)", oculto: false });
 
     const adiado = await salvarNome({ atual, apiFetch: async () => ({ equipamento: devolvido, base_atualizada: false }) });
     assert.deepEqual(adiado.aplicados, [devolvido]);

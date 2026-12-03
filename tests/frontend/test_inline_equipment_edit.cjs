@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const { criarAcoesCartaoEquipamento } = require("../../frontend/src/paineis/cartao-equipamento/estado.ts");
+const { criarLojaExibicao } = require("../../frontend/src/paineis/cartao-equipamento/exibicao.ts");
 
 const root = path.resolve(__dirname, "../..");
 
@@ -68,17 +69,19 @@ function criarEditor(equipamento, { apiFetch } = {}) {
     definirEquipamentoAtual: eq => { appState.currentEquipamento = eq; appState.equipamentoSelectionRevision += 1; },
     atualizarIndicadoresPosSalvamento() {},
   };
-  const editor = criarAcoesCartaoEquipamento({ app, appState, ponteReact: PONTE_FALSA });
+  const exibicao = criarLojaExibicao();
+  const editor = criarAcoesCartaoEquipamento({ app, appState, ponteReact: PONTE_FALSA, exibicao });
   const entrada = nome => campos[nome].children.find(filho => filho.dataset?.campoEdicao === nome);
-  return { editor, chamadas, toasts, entrada };
+  return { editor, chamadas, toasts, entrada, exibicao };
 }
 
 const BASE = { serial: "AAA111", apelido: "NB-01", usuarios_logados: "", usuarios_logados_origem: "", nome_pessoa: "", nome_pessoa_editavel: false };
 
 test("a edição em linha envia só os campos alterados", async () => {
-  const { editor, chamadas, entrada } = criarEditor(BASE);
+  const { editor, chamadas, entrada, exibicao } = criarEditor(BASE);
   try {
     editor.editarDadosCadastrais();
+    assert.equal(exibicao.obter().contadorEdicao.texto, "Editando dados cadastrais · nenhuma alteração");
     entrada("apelido").value = "  NB-02 ";
     await editor.salvarDadosCadastrais();
     assert.deepEqual(chamadas, [["/api/equipamento/atualizar-apelido", { serial: "AAA111", apelido: "NB-02" }]]);
