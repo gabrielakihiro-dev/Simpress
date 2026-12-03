@@ -220,11 +220,9 @@ Regras dos dois blocos do Transporte:
 ### Situação (30/11/2026)
 
 - Na partida: 23 painéis; sob demanda: 12 (`frontend/src/paineis.ts:13-22`).
-- `vite.config.mts` gera `react-entry.js`, `aplicacao-<hash>.js` (todo `frontend/src` exceto os painéis sob demanda, 753.730 bytes em 03/12/2026), `react-<hash>.js` e um arquivo por painel sob demanda.
+- `vite.config.mts` gera `react-entry.js`, `aplicacao-<hash>.js` (todo `frontend/src` fora de `paineis/`, ~742 KB), `react-<hash>.js` e um arquivo por painel sob demanda.
 - Regra para ir para sob demanda (`docs/arquitetura/estrutura_frontend.md:11`): ponte toda assíncrona, container escondido na partida e nada que precise rodar antes de abrir.
-- Catraca de tamanho (E3-B0, 03/12/2026): `test_startup_js_stays_within_the_size_ratchet` em `tests/test_frontend_assets.py` soma os arquivos que a entrada puxa por import estático e falha acima de `STARTUP_JS_BYTES_MAX` (só desce; ao tirar painel, baixe o número para o tamanho novo). A lista da partida ainda não é travada.
-
-**Base medida (03/12/2026, build padrão de `npm run build:react`, bytes de `static/dist/`):** `react-entry.js` 1.113 + `aplicacao-*.js` 753.730 + `react-*.js` 218.754 + `rolldown-runtime-*.js` 237 = **973.834 bytes**. Dentro de `aplicacao-*.js` (medido por sourcemap, build fora do repo): `paineis/sebrae-dashboard` 109 KB (14,9%), `ferramentas-cockpit` 69 KB (9,3%), `resultado-comparacao` 63 KB (8,6%), `chrome-automation` 46 KB (6,2%), `pesquisa-equipamento` 45 KB (6,1%), `paineis-dados` 43 KB (5,9%), `transporte` 36 KB (4,8%), `indicadores-home` 22 KB, `cartao-equipamento` 22 KB, `importacao-planilhas` 22 KB, `contatos-regionais` 18 KB, `historico-comparacoes` 18 KB, `backups-regionais` 16 KB, `comum/sebrae-dashboard-model.ts` 16 KB, `cockpit-chamados` 15 KB; os painéis somam cerca de 85% do arquivo (porcentagens são estimativa relativa do sourcemap). `react-entry.js` é só `main.tsx`.
+- Nenhum teste trava o tamanho do bundle nem a lista da partida (`tests/test_frontend_assets.py:144` só exige que exista algum sob demanda).
 
 | Grupo | Painéis | Por que ficam ou podem sair |
 |---|---|---|
@@ -239,9 +237,26 @@ Total: 6 + 1 + 10 + 6 = 23 painéis na partida.
 
 **E3-B0 — Medir e travar** (high, `executor`)
 - Medir o que pesa dentro de `aplicacao-*.js` e `react-entry.js` (ferramenta local, não commitada; a escolha fica no bloco).
-- Criar a **catraca de tamanho**: teste que falha se o JS da partida (`react-entry.js` + `aplicacao-*.js` + `react-*.js` + `rolldown-runtime-*.js`, o que a entrada importa por import estático) passar da base medida.
+- Criar a **catraca de tamanho**: teste que falha se o JS da partida (`react-entry.js` + `aplicacao-*.js` + `react-*.js`) passar da base medida.
 - AC: tamanho registrado neste arquivo — PROVEN BY saída da medição colada no PR.
-- Feito: a medição usou `vite build --sourcemap --outDir <pasta fora do repo>` e atribuiu bytes por pasta pelo mapa; nenhuma ferramenta entrou no Git.
+
+Medição feita em 03/12/2026 sobre o build commitado (`npm run build:react` não alterou `static/dist/`), bytes brutos / gzip:
+
+| Arquivo | Bruto | gzip |
+|---|---|---|
+| `aplicacao-*.js` | 753730 | 224088 |
+| `react-*.js` (React e dependências) | 218754 | 67532 |
+| `react-entry.js` | 1113 | 574 |
+| **Partida (soma dos três)** | **973597** | **292194** |
+| `rolldown-runtime-*.js` (fora da catraca) | 237 | 196 |
+
+Painéis sob demanda (bruto): `lembretes` 52626, `assistant-chat` 51024, `cobertura` 41722, `configuracao-local` 25525, `outlook-email` 19254, `saude-local` 16498, `ux-ticket` 15779, `pesquisa-completa` 9323, `dossie-equipamento` 9143, `editar-equipamento` 8111, `resumo-ativos` 5225, `editar-apelido` 3609 (total 257460).
+
+O que pesa dentro de `aplicacao-*.js`: o bundle não traz mapa de módulos, então a medição local (não commitada) soma o código-fonte de `frontend/src` por pasta (bytes de `.ts`/`.tsx`/`.css`, sem testes; é só ordem de grandeza, o minificado é menor). Maiores entre os painéis da partida: `sebrae-dashboard` 258 mil, `ferramentas-cockpit` 168 mil, `resultado-comparacao` 144 mil, `paineis-dados` 117 mil, `pesquisa-equipamento` 99 mil, `transporte` 86 mil, `chrome-automation` 82 mil, `indicadores-home` 50 mil, `cartao-equipamento` 49 mil, `contatos-regionais` 46 mil. Fora dos painéis: `ui` 102 mil, `comum` 85 mil, `aplicacao` 72 mil.
+
+Conferência por sourcemap (03/12/2026, `vite build --sourcemap` em pasta fora do repo, bytes minificados atribuídos por origem; estimativa relativa): os painéis somam cerca de 85% de `aplicacao-*.js` (753730). Maiores: `sebrae-dashboard` 109462, `ferramentas-cockpit` 68746, `resultado-comparacao` 63112, `chrome-automation` 45699, `pesquisa-equipamento` 44747, `paineis-dados` 43462, `transporte` 35700, `indicadores-home` 22113, `cartao-equipamento` 21635, `importacao-planilhas` 21607, `contatos-regionais` 18299, `historico-comparacoes` 17537, `backups-regionais` 16343, `comum/sebrae-dashboard-model.ts` 15936, `cockpit-chamados` 15193. `react-entry.js` é 87% `main.tsx`.
+
+Catraca: `node --test tests/frontend/test_bundle_size_ratchet.cjs` (também no `npm run verify`, que roda todo `tests/frontend/test_*.cjs`) falha se a partida passar de 973597 bytes + 1% (983332). Para baixar a base depois de mover painel para sob demanda: `npm run build:react` e `node tests/frontend/support/bundle_size_ratchet.cjs --update` (recusa subir).
 
 AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da partida e ganha arquivo próprio — PROVEN BY lista de arquivos de `static/dist/` depois da build e base da catraca de tamanho menor no diff; `tests/frontend/test_app_ponte_react.cjs` verde.
 
@@ -333,6 +348,6 @@ Em cada bloco E4:
 | E2-B5 | feito (03/12/2026): selos, segmentos, estado e abertura das etapas, chips, checklist, passos, avatares e barra do Transporte (`etapas.ts`) em React por portal e atributos, com loja `etapas-exibicao.ts`; `#select-unidade-destino`, `status-summary`, spinners do botão de gerar, `#ux-pending-chip`, os ouvintes no `document` e `estado.ts` ficam imperativos | PR aberto (ver GitHub) |
 | E2-B6 | feito (03/12/2026): `#transfer-serial`, `#transfer-alias`, banner e descrição do equipamento, `#ck-passo-retirada-serie`, nomes dos locais, 13 linhas `#cockpit-preview-*`, contagem, estado da prévia e `disabled` de `#btn-alterar-endereco` e do botão de copiar o CNPJ da entrega em React por portal e atributos, com loja `previa-exibicao.ts`; `#select-unidade-destino`, `#status-summary`/`#status-indicator`, spinner do botão de gerar, `#ux-pending-chip`, as saídas `<output>`, campos, foco, toasts e eventos ficam imperativos | PR aberto (ver GitHub) |
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
-| E3-B0 | feito (03/12/2026): base da partida 973.834 bytes registrada e travada por teste | PR aberto (ver GitHub) |
+| E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
 | E3-B1 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |

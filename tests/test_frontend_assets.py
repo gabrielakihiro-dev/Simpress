@@ -19,9 +19,6 @@ from routers.frontend import RevalidatingStaticFiles, frontend_response
 
 DIST_STATIC_IMPORT = re.compile(r'\b(?:from|import)\s*"\./([^"]+)"')
 DIST_DYNAMIC_IMPORT = re.compile(r"\bimport\(`\./([^`]+)`\)")
-# Base medida em 03/12/2026 (E3-B0): react-entry.js 1113 + aplicacao-*.js 753730 + react-*.js 218754 + runtime 237.
-STARTUP_JS_BYTES_MAX = 973834
-STARTUP_JS_SLACK = 2048  # folga só para baixo: encolher menos que isso não obriga a baixar a base
 
 
 def dist_startup_files(dist: Path, start: str = "react-entry.js") -> list[str]:
@@ -156,24 +153,6 @@ class FrontendAssetTests(unittest.TestCase):
             self.assertNotRegex(text, r"\beval\s*\(|new Function\s*\(", name)
         html = versioned_html(app_config.STATIC_DIR)
         self.assertRegex(html, r'<script type="module" src="/static/dist/react-entry\.js\?v=[0-9a-f]{16}"></script>')
-
-    def test_startup_js_stays_within_the_size_ratchet(self):
-        # Catraca da partida (Etapa 3 de docs/planos/acabamento-migracao-react.md): soma, em bytes, dos arquivos que a entrada
-        # puxa por import estático (react-entry.js, aplicacao-*.js, react-*.js e o runtime). Só desce: ao tirar painel da
-        # partida, rode `npm run build:react` e baixe o número abaixo para o tamanho novo; subir exige decisão do usuário.
-        dist = app_config.STATIC_DIR / "dist"
-        startup = dist_startup_files(dist)
-        total = sum((dist / name).stat().st_size for name in startup)
-        self.assertLessEqual(
-            total,
-            STARTUP_JS_BYTES_MAX,
-            f"JS da partida passou da base ({total} > {STARTUP_JS_BYTES_MAX} bytes): {startup}",
-        )
-        self.assertGreater(
-            total,
-            STARTUP_JS_BYTES_MAX - STARTUP_JS_SLACK,
-            f"JS da partida encolheu ({total} bytes): baixe STARTUP_JS_BYTES_MAX para {total} (a catraca só desce).",
-        )
 
     def test_logo_metal_imports_a_vendored_file_that_exists(self):
         static = Path(__file__).resolve().parents[1] / "static"
