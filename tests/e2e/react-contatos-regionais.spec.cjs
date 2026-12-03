@@ -420,7 +420,7 @@ test("representantes regionais: cidade com acento é codificada na URL do PUT e 
   expect(writes).toHaveLength(1);
 });
 
-test("ponte síncrona window.SimpressReact['contatos-regionais'] expõe as funções e formata o telefone", async ({ page }) => {
+test("ponte window.SimpressReact['contatos-regionais'] (lida direto, sem a ponte assíncrona do app) expõe as funções e formata o telefone", async ({ page }) => {
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => Boolean(window.SimpressReact?.["contatos-regionais"]))).toBe(true);
   const nomes = [
