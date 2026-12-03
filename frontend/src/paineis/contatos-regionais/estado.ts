@@ -1,3 +1,5 @@
+import type { SaidaMensagens } from "./mensagens";
+
 type TipoFormulario = "retirada" | "entrega";
 type ApiFetch = <T = unknown>(url: string, options?: RequestInit & { errorMessage?: string }) => Promise<T>;
 interface TransferUtils { formatBrazilPhone(valor: unknown): string; }
@@ -54,12 +56,14 @@ export interface ContextoContatosRegionais {
   app: AppRegional;
   transferUtils: TransferUtils;
   apiFetch: ApiFetch;
+  /** Mensagens dos modais e avisos de configuração: o React as desenha (montar.tsx). */
+  mensagens: SaidaMensagens;
 }
 
 /** Contatos e configurações usados pela retirada, entrega e representantes regionais. */
 export function criarContatosRegionais(context: ContextoContatosRegionais) {
   "use strict";
-  const { app, transferUtils } = context;
+  const { app, transferUtils, mensagens } = context;
   const elemento = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
   const mensagemErro = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 
@@ -128,7 +132,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     const contrato = document.getElementById("stat-contrato");
     if (contrato) contrato.textContent = dadosClienteAtuais.contrato || "—";
     const naoConfigurado = config.cliente_configurado === false;
-    document.getElementById("aviso-cliente-config")?.classList.toggle("hidden", !naoConfigurado);
+    mensagens.definirAvisoCliente(naoConfigurado);
     // First access: open the form once, unless another dialog is already in front of the user.
     if (naoConfigurado && !abriuClienteAutomaticamente) {
       abriuClienteAutomaticamente = true;
@@ -150,12 +154,10 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     });
     // The answer of the origin contact PUT carries no client fields: leave the client data alone then.
     if ("cliente_configurado" in config) aplicarConfiguracaoCliente(config);
-    const aviso = document.getElementById("aviso-contato-origem");
-    if (aviso) {
-      const texto = document.getElementById("aviso-contato-origem-texto");
-      if (texto) texto.textContent = config.contato_origem_arquivo_invalido ? AVISO_ARQUIVO_CONTATO_INVALIDO : AVISO_CONTATO_ORIGEM;
-      aviso.classList.toggle("hidden", config.contato_origem_configurado !== false);
-    }
+    mensagens.definirAvisoContatoOrigem(
+      config.contato_origem_arquivo_invalido ? AVISO_ARQUIVO_CONTATO_INVALIDO : AVISO_CONTATO_ORIGEM,
+      config.contato_origem_configurado === false,
+    );
   }
 
   async function carregarConfiguracaoTransferencia() {
@@ -185,9 +187,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       input.setAttribute("aria-required", String(!doAmbiente));
     });
     document.getElementById("contato-origem-ambiente")?.classList.toggle("hidden", !algumAmbiente);
-    const status = elemento<HTMLDivElement>("status-contato-origem");
-    status.setAttribute("role", "status");
-    status.textContent = "";
+    mensagens.definirStatus("contato-origem", "", "status");
     const primeiroEditavel = CAMPOS_CONTATO_ORIGEM.map(([, , id]) => document.getElementById(id) as HTMLInputElement | null)
       .find(input => input && !input.readOnly);
     app.abrirModalAcessivel(
@@ -204,7 +204,6 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
   async function salvarConfiguracaoContatoOrigem() {
     if (salvandoContatoOrigem) return;
     const modal = elemento<HTMLDivElement>("modal-contato-origem");
-    const status = elemento<HTMLDivElement>("status-contato-origem");
     const button = elemento<HTMLButtonElement>("btn-salvar-contato-origem");
     const fontes = configuracaoContatoOrigem?.contato_origem_fontes || {};
     const payload: Record<string, string> = {};
@@ -213,8 +212,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       // Environment values stay out of the local file; the server keeps them in front.
       payload[chave] = fontes[campoApi] === "ambiente" ? "" : (input?.value || "").trim();
       if (fontes[campoApi] !== "ambiente" && !payload[chave]) {
-        status.setAttribute("role", "alert");
-        status.textContent = `Preencha o campo "${input?.labels?.[0]?.textContent.replace("*", "").replace(":", "").trim() || chave}".`;
+        mensagens.definirStatus("contato-origem", `Preencha o campo "${input?.labels?.[0]?.textContent.replace("*", "").replace(":", "").trim() || chave}".`, "alert");
         input?.focus();
         return;
       }
@@ -222,8 +220,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     salvandoContatoOrigem = true;
     button.disabled = true;
     modal.setAttribute("aria-busy", "true");
-    status.setAttribute("role", "status");
-    status.textContent = "Salvando o contato de origem…";
+    mensagens.definirStatus("contato-origem", "Salvando o contato de origem…", "status");
     try {
       const result = await context.apiFetch<ConfigTransferencia>("/api/config/transferencia/contato-origem", {
         method: "PUT",
@@ -236,8 +233,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       app.fecharModalAcessivel("modal-contato-origem");
       app.showToast("Contato de origem salvo.", "success");
     } catch (error) {
-      status.setAttribute("role", "alert");
-      status.textContent = mensagemErro(error, "Não foi possível salvar o contato de origem.");
+      mensagens.definirStatus("contato-origem", mensagemErro(error, "Não foi possível salvar o contato de origem."), "alert");
     } finally {
       salvandoContatoOrigem = false;
       button.disabled = false;
@@ -251,9 +247,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
 
   async function abrirConfiguracaoCliente() {
     if (salvandoCliente) return;
-    const status = elemento<HTMLDivElement>("status-cliente-config");
-    status.setAttribute("role", "status");
-    status.textContent = "";
+    mensagens.definirStatus("cliente-config", "", "status");
     let cliente: ConfigCliente = {};
     let modeloDisponivel = true;
     try {
@@ -264,8 +258,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       modeloDisponivel = transferencia.modelo_transferencia_disponivel !== false;
     } catch (error) {
       console.warn("Não foi possível ler os dados do cliente salvos:", error);
-      status.setAttribute("role", "alert");
-      status.textContent = "Não foi possível ler os dados atuais. Preencha os campos e salve.";
+      mensagens.definirStatus("cliente-config", "Não foi possível ler os dados atuais. Preencha os campos e salve.", "alert");
     }
     const fontes: Record<string, string> = cliente.cliente_fontes || {};
     const campos: [string, "contrato" | "cnpj_faturamento"][] = [["cliente-config-contrato", "contrato"], ["cliente-config-cnpj", "cnpj_faturamento"]];
@@ -305,14 +298,12 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
   async function salvarConfiguracaoCliente() {
     if (salvandoCliente) return;
     const modal = elemento<HTMLDivElement>("modal-cliente-config");
-    const status = elemento<HTMLDivElement>("status-cliente-config");
     const button = elemento<HTMLButtonElement>("btn-salvar-cliente-config");
     const contrato = elemento<HTMLInputElement>("cliente-config-contrato");
     const cnpj = elemento<HTMLInputElement>("cliente-config-cnpj");
     const series = elemento<HTMLTextAreaElement>("cliente-config-series");
     const recusar = (input: HTMLInputElement | HTMLTextAreaElement, mensagem: string) => {
-      status.setAttribute("role", "alert");
-      status.textContent = mensagem;
+      mensagens.definirStatus("cliente-config", mensagem, "alert");
       input.focus();
     };
     // Values from the environment stay out of the local file; the server keeps them in front.
@@ -331,8 +322,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     salvandoCliente = true;
     button.disabled = true;
     modal.setAttribute("aria-busy", "true");
-    status.setAttribute("role", "status");
-    status.textContent = "Salvando os dados do cliente…";
+    mensagens.definirStatus("cliente-config", "Salvando os dados do cliente…", "status");
     try {
       const result = await context.apiFetch<ConfigCliente>("/api/config/cliente", {
         method: "PUT",
@@ -346,8 +336,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       app.showToast("Dados do cliente salvos.", "success");
       carregarConfiguracaoTransferencia();
     } catch (error) {
-      status.setAttribute("role", "alert");
-      status.textContent = mensagemErro(error, "Não foi possível salvar os dados do cliente.");
+      mensagens.definirStatus("cliente-config", mensagemErro(error, "Não foi possível salvar os dados do cliente."), "alert");
     } finally {
       salvandoCliente = false;
       button.disabled = false;
@@ -498,9 +487,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     campoRepresentante("almoco").value = naoFecha ? "" : (representante.almoco || "");
     campoRepresentante("pausa").value = representante.pausaDuracao || "";
     alternarAlmocoRepresentanteRegional();
-    const status = elemento<HTMLDivElement>("status-representante-regional");
-    status.setAttribute("role", "status");
-    status.textContent = "";
+    mensagens.definirStatus("representante-regional", "", "status");
     atualizarBotoesRepresentante(false);
     app.abrirModalAcessivel(ID_MODAL_REPRESENTANTE, "#representante-regional-nome", "fecharEdicaoRepresentanteRegional");
   }
@@ -511,12 +498,10 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
 
   async function enviarRepresentanteRegional(metodo: "PUT" | "DELETE", corpo: Record<string, string> | null, textoStatus: string, fallback: string, toast: string) {
     const modal = elemento<HTMLDivElement>(ID_MODAL_REPRESENTANTE);
-    const status = elemento<HTMLDivElement>("status-representante-regional");
     salvandoRepresentante = true;
     atualizarBotoesRepresentante(true);
     modal.setAttribute("aria-busy", "true");
-    status.setAttribute("role", "status");
-    status.textContent = textoStatus;
+    mensagens.definirStatus("representante-regional", textoStatus, "status");
     try {
       const result = await context.apiFetch<ResultadoRepresentantes>(`/api/config/representantes-regionais/${encodeURIComponent(cidadeEdicaoRepresentante)}`, {
         method: metodo,
@@ -528,8 +513,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
       app.fecharModalAcessivel(ID_MODAL_REPRESENTANTE);
       app.showToast(toast, "success");
     } catch (error) {
-      status.setAttribute("role", "alert");
-      status.textContent = mensagemErroRepresentante(error, fallback);
+      mensagens.definirStatus("representante-regional", mensagemErroRepresentante(error, fallback), "alert");
     } finally {
       salvandoRepresentante = false;
       atualizarBotoesRepresentante(false);
@@ -561,9 +545,7 @@ export function criarContatosRegionais(context: ContextoContatosRegionais) {
     if (salvandoRepresentante) return;
     const { corpo, erro } = lerRepresentanteRegional();
     if (erro) {
-      const status = elemento<HTMLDivElement>("status-representante-regional");
-      status.setAttribute("role", "alert");
-      status.textContent = erro[1];
+      mensagens.definirStatus("representante-regional", erro[1], "alert");
       campoRepresentante(erro[0]).focus();
       return;
     }

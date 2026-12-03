@@ -14,6 +14,7 @@ const { criarPesquisaEquipamento } = require("../../../frontend/src/paineis/pesq
 const { criarLojaHome } = require("../../../frontend/src/paineis/pesquisa-equipamento/home-loja.ts");
 const { criarFormularioTransferencia } = require("../../../frontend/src/paineis/transporte/estado.ts");
 const { criarContatosRegionais } = require("../../../frontend/src/paineis/contatos-regionais/estado.ts");
+const { criarLojaMensagens } = require("../../../frontend/src/paineis/contatos-regionais/mensagens.ts");
 const { criarAcoesCartaoEquipamento } = require("../../../frontend/src/paineis/cartao-equipamento/estado.ts");
 const { criarIndicadoresHome } = require("../../../frontend/src/paineis/indicadores-home/estado.ts");
 // estado.ts importa "./renderizador" sem extensão: o hook completa ".ts" antes do require.
@@ -351,6 +352,7 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
     app: appReact,
     transferUtils,
     apiFetch: requestApi,
+    mensagens: criarLojaMensagens(),
   });
 
   window.SimpressReact["indicadores-home"] = criarIndicadoresHome({

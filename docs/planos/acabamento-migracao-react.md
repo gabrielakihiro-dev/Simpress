@@ -325,6 +325,7 @@ Em cada bloco E4:
 | E1-B11 | feito (02/12/2026) | — |
 | E2-B1 | feito (02/12/2026) | — |
 | E2-B2 | feito (03/12/2026): `historico-apelidos` declarativo, trava de clique duplo no estado do componente | PR aberto (ver GitHub) |
-| E2-B3 a E2-B7 | a fazer | — |
+| E2-B3 | feito (03/12/2026): mensagens de status e avisos dos 3 modais de contatos-regionais em React (portal); selects e travas de salvar ficam imperativos | PR aberto (ver GitHub) |
+| E2-B4 a E2-B7 | a fazer | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
