@@ -7,6 +7,7 @@ const { pathToFileURL } = require("node:url");
 
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
 const { criarFormularioTransferencia } = require("../../frontend/src/paineis/transporte/estado.ts");
+const { criarLojaEtapas } = require("../../frontend/src/paineis/transporte/etapas-exibicao.ts");
 
 function fakeElement() {
   return {
@@ -78,6 +79,7 @@ function bootTransferForm() {
   const form = criarFormularioTransferencia({
     app, appState, motion: null, transferUtils, apiFetch: app.apiFetch,
     draftTracker: window.SimpressFormDraftGuard.createDraftTracker(),
+    exibicaoEtapas: criarLojaEtapas(),
   });
   return { form, app, appState, document, calls, toasts };
 }

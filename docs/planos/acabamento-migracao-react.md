@@ -202,7 +202,7 @@ Regras dos dois blocos do Transporte:
 - Spec de característica (`tests/e2e/react-transporte.spec.cjs`) escrito no E2-B5, antes de qualquer código, com o corpo do `POST /api/gerar-planilha` e a lista de unidades no select.
 
 **E2-B5 — `transporte`, parte 1 (`etapas.ts`)** (high, `front-react`, revisor)
-- AC: `react-piloto.spec.cjs`, `cockpit-tools.spec.cjs` e `react-transporte.spec.cjs` verdes antes e depois — PROVEN BY saída dos specs colada no PR.
+- AC: `react-piloto.spec.cjs`, `cockpit-tools.spec.cjs`, `react-transporte.spec.cjs` (que também falha em `pageerror` ou `console.error` inesperado), `react-final-c.spec.cjs` (`-g "Duplicar destino"`) e `cockpit-layout.spec.cjs` verdes antes e depois — PROVEN BY saída dos specs colada no PR.
 
 **E2-B6 — `transporte`, parte 2 (`estado.ts`)** (high, `front-react`, revisor)
 - AC: `react-transporte.spec.cjs` (inclusive o corpo do `POST /api/gerar-planilha` e as opções de `#select-unidade-destino` depois de trocar de unidade), `ui.spec.cjs` e `cockpit-tools.spec.cjs` verdes — PROVEN BY saída dos specs colada no PR. Docs: `04-transporte-tres-colunas.md`, `03-home-split-view.md`.
@@ -327,6 +327,7 @@ Em cada bloco E4:
 | E2-B2 | feito (03/12/2026): `historico-apelidos` declarativo, trava de clique duplo no estado do componente | PR aberto (ver GitHub) |
 | E2-B3 | feito (03/12/2026): mensagens de status e avisos dos 3 modais de contatos-regionais em React (portal); selects e travas de salvar ficam imperativos | PR aberto (ver GitHub) |
 | E2-B4 | feito (03/12/2026): textos e estados de exibição do cartão (cidade, usuário, nome da pessoa, botão "Editar nome", contador da edição cadastral) em React por portal; `#badge-apelido` fica imperativo (3 escritores em 3 painéis), assim como input inline, travas, foco, toasts, `ponteReact`, modelos de chamado e `layout-nl.ts` | PR aberto (ver GitHub) |
-| E2-B5 a E2-B7 | a fazer | — |
+| E2-B5 | feito (03/12/2026): selos, segmentos, estado e abertura das etapas, chips, checklist, passos, avatares e barra do Transporte (`etapas.ts`) em React por portal e atributos, com loja `etapas-exibicao.ts`; `#select-unidade-destino`, `status-summary`, spinners do botão de gerar, `#ux-pending-chip`, os ouvintes no `document` e `estado.ts` ficam imperativos | PR aberto (ver GitHub) |
+| E2-B6 e E2-B7 | a fazer | — |
 | E3-B0 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |

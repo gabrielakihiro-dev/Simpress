@@ -2,6 +2,7 @@ import type { EstadoApp } from "../../estado-app";
 import type { Unidade } from "../unidades/estado";
 import type { ApiFetchOptions } from "../../api";
 import { criarEtapasTransporte } from "./etapas.ts";
+import type { SaidaEtapas } from "./etapas-exibicao.ts";
 
 type TipoDadoLocal = "cep" | "faturamento" | "instalacao";
 type TipoDadoEntrega = "faturamento" | "instalacao";
@@ -109,6 +110,8 @@ export interface ContextoTransferencia {
   transferUtils: UtilitariosTransferencia;
   apiFetch(url: string, options: ApiFetchOptions & { responseType: "response" }): Promise<Response>;
   draftTracker: RastreadorRascunho;
+  /** Loja de exibição das etapas (etapas-exibicao.ts): o React desenha selos, chips, checklist, passos, avatares e barra. */
+  exibicaoEtapas: SaidaEtapas;
 }
 
 const elemento = <T extends HTMLElement = ElementoTransferencia>(id: string): T => document.getElementById(id) as T;
@@ -135,7 +138,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     cidadeEntrega: () => String(elemento("entrega-local-nome")?.textContent || "").trim(),
     // Antes de o painel de contatos montar, a ponte síncrona registra erro no console: até lá o contrato conta como faltando.
     contrato: () => (window.SimpressReact?.["contatos-regionais"] ? String(dadosCliente().contrato || "").trim() : ""),
-  });
+  }, context.exibicaoEtapas);
 
   function atualizarResumoSerieTransferencia(equipment: EquipamentoTransporte | null | undefined): void {
     const banner = elemento("transfer-equipment-banner");
