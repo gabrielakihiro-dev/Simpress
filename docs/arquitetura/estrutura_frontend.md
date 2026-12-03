@@ -20,6 +20,10 @@ O hash no nome troca o endereço de cada pedaço a cada build (o `?v=` só exist
 
 `frontend/src/aplicacao/app.ts` monta o contexto comum, cria as funcionalidades na mesma ordem declarada no `FEATURE_ORDER` e publica as ações esperadas pelos atributos `data-on-*` e pelos diálogos acessíveis.
 
+### Imperativo de propósito nos painéis declarativos
+
+Nos painéis convertidos (`historico-apelidos`, `contatos-regionais`, `cartao-equipamento` e `transporte`), o React desenha só textos e estados de exibição, por loja sem DOM, portal nos nós do partial e `flushSync` nas pontes síncronas. Ficam imperativos, por desenho: nó com mais de um escritor (`#badge-apelido`; `#status-summary`, escrito por `transporte/estado.ts` e por `pesquisa-equipamento/estado.ts`), nó de outro painel (`#select-unidade-destino`, dono `unidades`), `<option>` dos selects de representante, input inline do cartão, travas e `aria-busy` de botões de escrita, spinners, downloads e toasts. A lista completa, com arquivo e linha de cada `innerHTML`/`createElement` restante, está em "Fica imperativo de propósito" em `docs/planos/migracao-react-vite.md`.
+
 ## Estilos e cascata
 
 A ordem dos estilos em `static/index.html` é deliberada:
