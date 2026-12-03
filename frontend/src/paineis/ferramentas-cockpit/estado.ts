@@ -1104,7 +1104,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   function renderAliasDetail(event: EventoHistoricoApelido | null) {
     const target = byId("cockpit-alias-detail");
     const request = ++aliasEquipmentRequest;
-    if (!event) return renderEmpty(target, "Selecione uma alteração.");
+    if (!event) {
+      app.montarAcoesDetalheHistorico?.(null);
+      return renderEmpty(target, "Selecione uma alteração.");
+    }
     target.replaceChildren();
 
     // 1. Cabeçalho: tipo, data, série e ações.
@@ -1113,42 +1116,15 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
     const meta = element("div", "ck-alias-det__meta");
     meta.append(aliasChip(event), element("span", "ck-alias-det__data", aliasDate(event.horario)));
     const actions = element("div", "ck-alias-det__acoes");
-    if (event.serial) {
-      const openHome = element("button", "ck-btn ck-btn--secundario", "Abrir na Home");
-      openHome.type = "button";
-      openHome.addEventListener("click", () => { void openSerialInHome(event.serial!); });
-      actions.append(openHome);
-    }
     const allowed = aliasActions(event);
-    const runAction = (button: ElementoCockpit, action: (evento: EventoHistoricoApelido, botao: ElementoCockpit) => Promise<boolean>) => async () => {
-      actions.querySelectorAll("button").forEach(item => { item.disabled = true; });
-      const done = await action(event, button);
-      if (done && activeTool === "apelidos") await loadAliases();
-      else actions.querySelectorAll("button").forEach(item => { item.disabled = false; });
-    };
-    // Novo layout: "Restaurar anterior" e "Restaurar e excluir" dividem uma linha de duas colunas.
-    const pair = element("div", "ck-alias-det__par");
-    if (allowed.desfazer) {
-      const undo = element("button", "ck-btn ck-btn--primario", "Restaurar anterior");
-      undo.type = "button";
-      undo.addEventListener("click", runAction(undo, app.desfazerEventoHistoricoApelidos));
-      pair.append(undo);
-    }
-    if (allowed.excluir) {
-      const remove = element("button", "ck-btn ck-btn--perigo", allowed.rotuloExcluir);
-      remove.type = "button";
-      remove.addEventListener("click", runAction(remove, app.excluirRegistroHistorico));
-      pair.append(remove);
-    }
-    if (pair.children.length) actions.append(pair);
-    if (!allowed.desfazer && !allowed.excluir) {
-      const reason = event.acao === "hostname_backup"
-        ? "Automático: hostname de backup"
-        : event.tipo === "endereco"
-        ? "Endereços são atualizados pela planilha Simpress e não podem ser restaurados manualmente."
-        : "Há uma alteração mais recente para este campo, ou nenhuma ação está disponível para este registro.";
-      actions.append(element("p", "ck-nota", reason));
-    }
+    app.montarAcoesDetalheHistorico?.(actions, {
+      evento: event,
+      permitido: allowed,
+      abrirNaHome: event.serial ? () => { void openSerialInHome(event.serial!); } : undefined,
+      aoConcluir: async sucesso => {
+        if (sucesso && activeTool === "apelidos") await loadAliases();
+      },
+    });
     head.append(meta, element("h3", "ck-alias-det__serie", event.serial || "Série indisponível"), actions);
 
     // 2. O que mudou.
