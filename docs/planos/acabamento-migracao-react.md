@@ -220,9 +220,11 @@ Regras dos dois blocos do Transporte:
 ### Situação (30/11/2026)
 
 - Na partida: 23 painéis; sob demanda: 12 (`frontend/src/paineis.ts:13-22`).
-- `vite.config.mts` gera `react-entry.js`, `aplicacao-<hash>.js` (todo `frontend/src` fora de `paineis/`, ~742 KB), `react-<hash>.js` e um arquivo por painel sob demanda.
+- `vite.config.mts` gera `react-entry.js`, `aplicacao-<hash>.js` (todo `frontend/src` exceto os painéis sob demanda, 753.730 bytes em 03/12/2026), `react-<hash>.js` e um arquivo por painel sob demanda.
 - Regra para ir para sob demanda (`docs/arquitetura/estrutura_frontend.md:11`): ponte toda assíncrona, container escondido na partida e nada que precise rodar antes de abrir.
-- Nenhum teste trava o tamanho do bundle nem a lista da partida (`tests/test_frontend_assets.py:144` só exige que exista algum sob demanda).
+- Catraca de tamanho (E3-B0, 03/12/2026): `test_startup_js_stays_within_the_size_ratchet` em `tests/test_frontend_assets.py` soma os arquivos que a entrada puxa por import estático e falha acima de `STARTUP_JS_BYTES_MAX` (só desce; ao tirar painel, baixe o número para o tamanho novo). A lista da partida ainda não é travada.
+
+**Base medida (03/12/2026, build padrão de `npm run build:react`, bytes de `static/dist/`):** `react-entry.js` 1.113 + `aplicacao-*.js` 753.730 + `react-*.js` 218.754 + `rolldown-runtime-*.js` 237 = **973.834 bytes**. Dentro de `aplicacao-*.js` (medido por sourcemap, build fora do repo): `paineis/sebrae-dashboard` 109 KB (14,9%), `ferramentas-cockpit` 69 KB (9,3%), `resultado-comparacao` 63 KB (8,6%), `chrome-automation` 46 KB (6,2%), `pesquisa-equipamento` 45 KB (6,1%), `paineis-dados` 43 KB (5,9%), `transporte` 36 KB (4,8%), `indicadores-home` 22 KB, `cartao-equipamento` 22 KB, `importacao-planilhas` 22 KB, `contatos-regionais` 18 KB, `historico-comparacoes` 18 KB, `backups-regionais` 16 KB, `comum/sebrae-dashboard-model.ts` 16 KB, `cockpit-chamados` 15 KB; os painéis somam cerca de 85% do arquivo (porcentagens são estimativa relativa do sourcemap). `react-entry.js` é só `main.tsx`.
 
 | Grupo | Painéis | Por que ficam ou podem sair |
 |---|---|---|
@@ -237,8 +239,9 @@ Total: 6 + 1 + 10 + 6 = 23 painéis na partida.
 
 **E3-B0 — Medir e travar** (high, `executor`)
 - Medir o que pesa dentro de `aplicacao-*.js` e `react-entry.js` (ferramenta local, não commitada; a escolha fica no bloco).
-- Criar a **catraca de tamanho**: teste que falha se o JS da partida (`react-entry.js` + `aplicacao-*.js` + `react-*.js`) passar da base medida.
+- Criar a **catraca de tamanho**: teste que falha se o JS da partida (`react-entry.js` + `aplicacao-*.js` + `react-*.js` + `rolldown-runtime-*.js`, o que a entrada importa por import estático) passar da base medida.
 - AC: tamanho registrado neste arquivo — PROVEN BY saída da medição colada no PR.
+- Feito: a medição usou `vite build --sourcemap --outDir <pasta fora do repo>` e atribuiu bytes por pasta pelo mapa; nenhuma ferramenta entrou no Git.
 
 AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da partida e ganha arquivo próprio — PROVEN BY lista de arquivos de `static/dist/` depois da build e base da catraca de tamanho menor no diff; `tests/frontend/test_app_ponte_react.cjs` verde.
 
@@ -330,5 +333,6 @@ Em cada bloco E4:
 | E2-B5 | feito (03/12/2026): selos, segmentos, estado e abertura das etapas, chips, checklist, passos, avatares e barra do Transporte (`etapas.ts`) em React por portal e atributos, com loja `etapas-exibicao.ts`; `#select-unidade-destino`, `status-summary`, spinners do botão de gerar, `#ux-pending-chip`, os ouvintes no `document` e `estado.ts` ficam imperativos | PR aberto (ver GitHub) |
 | E2-B6 | feito (03/12/2026): `#transfer-serial`, `#transfer-alias`, banner e descrição do equipamento, `#ck-passo-retirada-serie`, nomes dos locais, 13 linhas `#cockpit-preview-*`, contagem, estado da prévia e `disabled` de `#btn-alterar-endereco` e do botão de copiar o CNPJ da entrega em React por portal e atributos, com loja `previa-exibicao.ts`; `#select-unidade-destino`, `#status-summary`/`#status-indicator`, spinner do botão de gerar, `#ux-pending-chip`, as saídas `<output>`, campos, foco, toasts e eventos ficam imperativos | PR aberto (ver GitHub) |
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
-| E3-B0 a E3-B5 | a fazer | — |
+| E3-B0 | feito (03/12/2026): base da partida 973.834 bytes registrada e travada por teste | PR aberto (ver GitHub) |
+| E3-B1 a E3-B5 | a fazer | — |
 | E4-B0 | a fazer (depende de D3) | — |
