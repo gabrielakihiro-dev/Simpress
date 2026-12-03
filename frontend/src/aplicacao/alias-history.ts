@@ -4,7 +4,7 @@ import type { Acoes, ContextoApp } from "./tipos.ts";
 
 export function createAliasHistory(context: ContextoApp): Acoes {
   const ponteSinc = context.ponteReactSincrona("historico-apelidos", [
-    "acoesEventoHistorico", "ultimoRegistroPorCampo",
+    "acoesEventoHistorico", "ultimoRegistroPorCampo", "montarAcoesDetalheHistorico",
   ]);
   const ponte = context.ponteReact("historico-apelidos", [
     "desfazerEventoHistoricoApelidos", "excluirRegistroHistorico",
@@ -14,6 +14,7 @@ export function createAliasHistory(context: ContextoApp): Acoes {
   return {
     acoesEventoHistorico: (...argumentos: unknown[]) => ponteSinc.acoesEventoHistorico(...argumentos) ?? {},
     ultimoRegistroPorCampo: (...argumentos: unknown[]) => ponteSinc.ultimoRegistroPorCampo(...argumentos) ?? new Map(),
+    montarAcoesDetalheHistorico: (...argumentos: unknown[]) => ponteSinc.montarAcoesDetalheHistorico(...argumentos),
     ...ponteRegistrada,
   };
 }

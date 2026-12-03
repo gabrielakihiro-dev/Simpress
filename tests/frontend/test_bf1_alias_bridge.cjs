@@ -25,12 +25,14 @@ test("o histórico encaminha cálculos síncronos e mutações assíncronas ao R
 
   assert.equal(acoes.acoesEventoHistorico(eventos[0], eventos, ultimo), "sync:acoesEventoHistorico");
   assert.equal(acoes.ultimoRegistroPorCampo(eventos), "sync:ultimoRegistroPorCampo");
+  assert.equal(acoes.montarAcoesDetalheHistorico(null), "sync:montarAcoesDetalheHistorico");
   assert.equal(await acoes.desfazerEventoHistoricoApelidos(eventos[0]), "async:desfazerEventoHistoricoApelidos");
   assert.equal(await acoes.excluirRegistroHistorico(eventos[0]), "async:excluirRegistroHistorico");
 
   assert.deepEqual(pontes.chamadas, [
     { tipo: "sync", painel: "historico-apelidos", nome: "acoesEventoHistorico", argumentos: [eventos[0], eventos, ultimo] },
     { tipo: "sync", painel: "historico-apelidos", nome: "ultimoRegistroPorCampo", argumentos: [eventos] },
+    { tipo: "sync", painel: "historico-apelidos", nome: "montarAcoesDetalheHistorico", argumentos: [null] },
     { tipo: "async", painel: "historico-apelidos", nome: "desfazerEventoHistoricoApelidos", argumentos: [eventos[0]] },
     { tipo: "async", painel: "historico-apelidos", nome: "excluirRegistroHistorico", argumentos: [eventos[0]] },
   ]);

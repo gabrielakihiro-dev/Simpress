@@ -1,9 +1,9 @@
-// A tela F7 vive em frontend/src/paineis/ferramentas-cockpit/ (BF4). Este painel assume só as regras e ações dos registros.
+// A tela F7 vive em frontend/src/paineis/ferramentas-cockpit/ (BF4). Este painel assume as regras, ações e os botões de ação do detalhe.
 import { apiFetch } from "../../api";
 import { lerEstado } from "../../estado-app";
 import { acoesEventoHistorico, type EventoHistorico } from "./historico-apelidos-puro";
 
-interface EventoCompleto extends EventoHistorico {
+export interface EventoCompleto extends EventoHistorico {
   apelido_anterior?: string;
   usuario_anterior?: string;
 }
@@ -11,11 +11,6 @@ interface EventoCompleto extends EventoHistorico {
 interface Equipamento extends Record<string, unknown> {
   serial?: string;
   apelido?: string;
-}
-
-interface BotaoAcao {
-  disabled: boolean;
-  textContent: string | null;
 }
 
 interface Confirmacao {
@@ -56,7 +51,7 @@ function atualizarCartao(equipamento: Equipamento | null): void {
   document.getElementById("card-cnpj-atual")!.textContent = `CNPJ: ${equipamento.retirada_cnpj || "Não especificado"}`;
 }
 
-async function desfazerAlteracaoApelido(evento: EventoCompleto, botao: BotaoAcao): Promise<boolean> {
+async function desfazerAlteracaoApelido(evento: EventoCompleto): Promise<boolean> {
   const ehUsuario = evento.tipo === "usuario";
   const anterior = (ehUsuario ? evento.usuario_anterior : evento.apelido_anterior) || "(vazio)";
   if (!(await app.confirmarAcao({
@@ -66,9 +61,6 @@ async function desfazerAlteracaoApelido(evento: EventoCompleto, botao: BotaoAcao
     destrutiva: false,
   }))) return false;
 
-  const textoOriginal = botao.textContent || "";
-  botao.disabled = true;
-  botao.textContent = "Desfazendo...";
   try {
     const data = await apiFetch<Record<string, unknown>>("/api/equipamento/apelido/desfazer", {
       method: "POST",
@@ -85,41 +77,53 @@ async function desfazerAlteracaoApelido(evento: EventoCompleto, botao: BotaoAcao
   } catch (erro) {
     console.error("Erro ao desfazer alteração de apelido:", erro);
     app.showToast(textoDeErro(erro, "Não foi possível desfazer a alteração."), "error");
-    botao.disabled = false;
-    botao.textContent = textoOriginal;
     return false;
   }
 }
 
-export async function desfazerEventoHistoricoApelidos(evento: EventoCompleto, botao: BotaoAcao): Promise<boolean> {
-  const tipo = evento?.tipo || "apelido";
-  if (tipo !== "apelido" && tipo !== "usuario") {
-    app.showToast("Este tipo de registro não pode ser restaurado por aqui.", "warning");
-    return false;
-  }
-  const data = await apiFetch<{ eventos?: EventoCompleto[] }>("/api/historico-alteracoes", {
-    errorMessage: "Não foi possível carregar o histórico.",
-  });
-  const eventos = Array.isArray(data.eventos) ? data.eventos : [];
-  const atual = eventos.find(item => item.id === evento.id);
-  if (!atual || !acoesEventoHistorico(atual, eventos).desfazer) {
-    app.showToast("Só o registro mais recente desse campo pode ser restaurado. Atualize o histórico.", "warning");
-    return false;
-  }
-  return desfazerAlteracaoApelido(atual, botao);
-}
-
-export async function excluirRegistroHistorico(evento: EventoCompleto, botao: BotaoAcao): Promise<boolean> {
-  if (!(await app.confirmarAcao({
-    titulo: "Excluir registro?",
-    mensagem: "Tem certeza de que deseja excluir esse registro? Essa ação não poderá ser desfeita.",
-    confirmar: "Excluir",
-  }))) return false;
-
-  const textoOriginal = botao.textContent || "";
-  botao.disabled = true;
-  botao.textContent = "Excluindo...";
+export async function desfazerEventoHistoricoApelidos(
+  evento: EventoCompleto,
+  aoConcluir?: (sucesso: boolean) => Promise<void> | void,
+): Promise<boolean> {
+  let sucesso = false;
   try {
+    const tipo = evento?.tipo || "apelido";
+    if (tipo !== "apelido" && tipo !== "usuario") {
+      app.showToast("Este tipo de registro não pode ser restaurado por aqui.", "warning");
+      return false;
+    }
+    const data = await apiFetch<{ eventos?: EventoCompleto[] }>("/api/historico-alteracoes", {
+      errorMessage: "Não foi possível carregar o histórico.",
+    });
+    const eventos = Array.isArray(data.eventos) ? data.eventos : [];
+    const atual = eventos.find(item => item.id === evento.id);
+    if (!atual || !acoesEventoHistorico(atual, eventos).desfazer) {
+      app.showToast("Só o registro mais recente desse campo pode ser restaurado. Atualize o histórico.", "warning");
+      return false;
+    }
+    sucesso = await desfazerAlteracaoApelido(atual);
+    return sucesso;
+  } catch (erro) {
+    console.error("Erro ao validar alteração do histórico:", erro);
+    app.showToast(textoDeErro(erro, "Não foi possível carregar o histórico."), "error");
+    return false;
+  } finally {
+    await aoConcluir?.(sucesso);
+  }
+}
+
+export async function excluirRegistroHistorico(
+  evento: EventoCompleto,
+  aoConcluir?: (sucesso: boolean) => Promise<void> | void,
+): Promise<boolean> {
+  let sucesso = false;
+  try {
+    if (!(await app.confirmarAcao({
+      titulo: "Excluir registro?",
+      mensagem: "Tem certeza de que deseja excluir esse registro? Essa ação não poderá ser desfeita.",
+      confirmar: "Excluir",
+    }))) return false;
+
     const data = await apiFetch<Record<string, unknown>>(
       `/api/historico-alteracoes/${encodeURIComponent(evento.id)}`,
       { method: "DELETE", errorMessage: "Não foi possível excluir o registro." },
@@ -132,12 +136,13 @@ export async function excluirRegistroHistorico(evento: EventoCompleto, botao: Bo
     };
     const tipo = typeof data.tipo === "string" ? data.tipo : "";
     app.showToast(mensagens[tipo] || "Apelido anterior restaurado e salvo; registro removido do histórico.", "success");
+    sucesso = true;
     return true;
   } catch (erro) {
     console.error("Erro ao excluir registro do histórico:", erro);
     app.showToast(textoDeErro(erro, "Não foi possível excluir o registro."), "error");
-    botao.disabled = false;
-    botao.textContent = textoOriginal;
     return false;
+  } finally {
+    await aoConcluir?.(sucesso);
   }
 }

@@ -112,6 +112,7 @@ jobs:
           - shard: 7
             specs: >-
               monthly-report.spec.cjs cobertura.spec.cjs react-g10.spec.cjs
+              react-historico-apelidos.spec.cjs
           - shard: 8
             specs: >-
               react-g7.spec.cjs termos.spec.cjs os-subabas.spec.cjs react-g8.spec.cjs

@@ -65,8 +65,17 @@ export interface AppCockpit {
     ultimaPorCampo: Map<string, string>,
   ) => AcoesEventoHistorico;
   ultimoRegistroPorCampo: (eventos: readonly EventoHistoricoEntrada[]) => Map<string, string>;
-  desfazerEventoHistoricoApelidos: (evento: EventoHistoricoEntrada, botao: ElementoCockpit) => Promise<boolean>;
-  excluirRegistroHistorico: (evento: EventoHistoricoEntrada, botao: ElementoCockpit) => Promise<boolean>;
+  desfazerEventoHistoricoApelidos: (evento: EventoHistoricoEntrada, aoConcluir?: (sucesso: boolean) => Promise<void> | void) => Promise<boolean>;
+  excluirRegistroHistorico: (evento: EventoHistoricoEntrada, aoConcluir?: (sucesso: boolean) => Promise<void> | void) => Promise<boolean>;
+  montarAcoesDetalheHistorico?: (
+    alvo: ElementoCockpit | null,
+    opcoes?: {
+      evento: EventoHistoricoEntrada;
+      permitido: AcoesEventoHistorico;
+      abrirNaHome?: () => void;
+      aoConcluir?: (sucesso: boolean) => Promise<void> | void;
+    },
+  ) => void;
   copiarTextoParaAreaTransferencia: (texto: string) => Promise<unknown> | unknown;
   showToast: (mensagem: string, tipo?: string) => void;
   abrirChamadoSebraeNoF5?: (chave: string) => unknown;
