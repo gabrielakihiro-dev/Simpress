@@ -13,6 +13,7 @@ const { createNotifications: notifications } = require("../../../frontend/src/ui
 const { criarPesquisaEquipamento } = require("../../../frontend/src/paineis/pesquisa-equipamento/estado.ts");
 const { criarLojaHome } = require("../../../frontend/src/paineis/pesquisa-equipamento/home-loja.ts");
 const { criarFormularioTransferencia } = require("../../../frontend/src/paineis/transporte/estado.ts");
+const { criarLojaEtapas } = require("../../../frontend/src/paineis/transporte/etapas-exibicao.ts");
 const { criarContatosRegionais } = require("../../../frontend/src/paineis/contatos-regionais/estado.ts");
 const { criarLojaMensagens } = require("../../../frontend/src/paineis/contatos-regionais/mensagens.ts");
 const { criarAcoesCartaoEquipamento } = require("../../../frontend/src/paineis/cartao-equipamento/estado.ts");
@@ -348,6 +349,7 @@ function mountReactPanels(context, document, window, effects, fetchApi) {
     transferUtils,
     apiFetch: requestApi,
     draftTracker: formDraftGuard.createDraftTracker(),
+    exibicaoEtapas: criarLojaEtapas(),
   });
   window.SimpressReact["contatos-regionais"] = criarContatosRegionais({
     app: appReact,
