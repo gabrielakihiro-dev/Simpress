@@ -110,13 +110,14 @@ test("copies the fixed billing CNPJ and installation CNPJ for the selected deliv
   const harness = await createHarnessWithClientData();
   harness.context.workflowUnits = units;
   harness.run("SimpressApp.state.unidadesList = workflowUnits");
-  const installCopyButton = harness.element("btn-copiar-cnpj-instalacao-entrega");
-  installCopyButton.disabled = true;
-  assert.equal(installCopyButton.disabled, true);
+  // O `disabled` do botão é da loja de exibição do Transporte (o React o aplica no navegador).
+  const copiaInstalacaoApagada = () => harness.previaTransporte.obter().copiarCnpjEntrega.desabilitado;
+  harness.previaTransporte.definirCopiarCnpjEntregaDesabilitado(true);
+  assert.equal(copiaInstalacaoApagada(), true);
 
   harness.element("select-unidade-destino").value = "11";
   harness.run('handleUnidadeDestinoChange("11", false)');
-  assert.equal(installCopyButton.disabled, false);
+  assert.equal(copiaInstalacaoApagada(), false);
   await harness.run('copiarDadoEntrega("faturamento")');
   await harness.run('copiarDadoEntrega("instalacao")');
 
@@ -135,7 +136,7 @@ test("copies the fixed billing CNPJ and installation CNPJ for the selected deliv
 
   harness.element("select-unidade-destino").value = "";
   harness.run('handleUnidadeDestinoChange("")');
-  assert.equal(installCopyButton.disabled, true);
+  assert.equal(copiaInstalacaoApagada(), true);
 });
 
 test("starts with the delivery installation CNPJ copy button disabled", () => {

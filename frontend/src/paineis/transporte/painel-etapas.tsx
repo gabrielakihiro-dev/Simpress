@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { memo, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   ID_AVATAR, CHAVES_AVATAR, CHAVES_CHECKLIST, CHAVES_CHIP, ETAPAS,
@@ -114,7 +114,8 @@ function Atributos({ nos, estado }: { nos: NosEtapas; estado: EstadoEtapasExibic
   return null;
 }
 
-export function PainelEtapas({ estado, nos }: { estado: EstadoEtapasExibicao; nos: NosEtapas }) {
+// `memo`: a mesma raiz desenha também o painel da prévia; sem ele os efeitos sem dependências daqui rodariam a cada escrita de lá.
+export const PainelEtapas = memo(function PainelEtapas({ estado, nos }: { estado: EstadoEtapasExibicao; nos: NosEtapas }) {
   return (
     <>
       {ETAPAS.map(n => <Etapa key={n} n={n} nos={nos} estado={estado.etapas[n]} />)}
@@ -130,4 +131,4 @@ export function PainelEtapas({ estado, nos }: { estado: EstadoEtapasExibicao; no
       <Atributos nos={nos} estado={estado} />
     </>
   );
-}
+});

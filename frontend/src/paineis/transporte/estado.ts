@@ -3,6 +3,7 @@ import type { Unidade } from "../unidades/estado";
 import type { ApiFetchOptions } from "../../api";
 import { criarEtapasTransporte } from "./etapas.ts";
 import type { SaidaEtapas } from "./etapas-exibicao.ts";
+import { CAMPOS_PREVIA, type SaidaPrevia } from "./previa-exibicao.ts";
 
 type TipoDadoLocal = "cep" | "faturamento" | "instalacao";
 type TipoDadoEntrega = "faturamento" | "instalacao";
@@ -112,6 +113,8 @@ export interface ContextoTransferencia {
   draftTracker: RastreadorRascunho;
   /** Loja de exibição das etapas (etapas-exibicao.ts): o React desenha selos, chips, checklist, passos, avatares e barra. */
   exibicaoEtapas: SaidaEtapas;
+  /** Loja de exibição da prévia (previa-exibicao.ts): o React desenha o resumo da série, a prévia e dois `disabled`. */
+  exibicaoPrevia: SaidaPrevia;
 }
 
 const elemento = <T extends HTMLElement = ElementoTransferencia>(id: string): T => document.getElementById(id) as T;
@@ -135,39 +138,15 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     modelo: () => String(appState.currentEquipamento?.modelo || "").trim(),
     apelido: () => String(appState.currentEquipamento?.apelido || "").trim(),
     cidadeRetirada: () => String(appState.retiradaCidadeSelecionada || "").trim(),
-    cidadeEntrega: () => String(elemento("entrega-local-nome")?.textContent || "").trim(),
+    cidadeEntrega: () => String(context.exibicaoPrevia.cidadeEntrega() || "").trim(),
     // Antes de o painel de contatos montar, a ponte síncrona registra erro no console: até lá o contrato conta como faltando.
     contrato: () => (window.SimpressReact?.["contatos-regionais"] ? String(dadosCliente().contrato || "").trim() : ""),
   }, context.exibicaoEtapas);
 
   function atualizarResumoSerieTransferencia(equipment: EquipamentoTransporte | null | undefined): void {
-    const banner = elemento("transfer-equipment-banner");
-    const serialValue = elemento("transfer-serial");
-    const description = elemento("transfer-equipment-description");
     const serial = String(equipment?.serial || "").trim().toUpperCase();
-    const selected = Boolean(serial);
-
-    const apelido = selected ? String(equipment?.apelido || "").trim() : "";
-    const alias = elemento("transfer-alias");
-    const logged = String(equipment?.usuarios_logados || "").trim();
-    const nome = String(equipment?.nome_pessoa || "").trim();
-
-    if (serialValue) serialValue.textContent = serial;
-    if (alias) {
-      alias.textContent = apelido;
-      alias.hidden = !apelido;
-    }
-    const retiradaSerie = elemento("ck-passo-retirada-serie");
-    if (retiradaSerie) retiradaSerie.textContent = serial;
-    if (banner) {
-      banner.dataset.state = selected ? "selected" : "empty";
-      banner.dataset.estado = selected ? "pronto" : "vazio";
-    }
-    if (description) {
-      description.textContent = selected
-        ? [equipment?.modelo, equipment?.tipo, logged ? `Usuários logados: ${logged}` : "", nome ? `Nome: ${nome}` : ""].filter(Boolean).join(" · ") || "Equipamento pesquisado e selecionado."
-        : "Nenhum equipamento selecionado.";
-    }
+    // Série, apelido, banner, descrição e o passo da retirada: a loja guarda e o React desenha (síncrono, via flushSync).
+    context.exibicaoPrevia.definirResumoSerie(equipment);
     emitirEventoInterface("simpress:transporte-equipamento", { serial });
     etapas.aoMudarEquipamento(serial);
   }
@@ -293,8 +272,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
   function atualizarEstadoCopiaCnpjEntrega(): void {
     const unidadeId = elemento("select-unidade-destino")?.value;
     const unidadeDestino = appState.unidadesList.find(unit => String(unit.id) === String(unidadeId));
-    const botao = elemento("btn-copiar-cnpj-instalacao-entrega");
-    if (botao) botao.disabled = !String(unidadeDestino?.cnpj || "").trim();
+    context.exibicaoPrevia.definirCopiarCnpjEntregaDesabilitado(!String(unidadeDestino?.cnpj || "").trim());
   }
 
   function atualizarChipsUnidade(): void {
@@ -593,69 +571,28 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
       const raw = element && "value" in element ? (element as ElementoTransferencia).value : element?.textContent;
       return String(raw || "").trim() || "—";
     };
-    const set = (id: string, text: string) => {
-      const target = elemento(id);
-      if (target) target.textContent = text;
-    };
-    // Campo obrigatório vazio aparece como [Rótulo] destacado, em vez de sumir da prévia.
-    const setParts = (id: string, parts: [string, string][]) => {
-      const target = elemento(id);
-      if (!target) return;
-      const nodes: (string | HTMLElement)[] = [];
-      parts.forEach(([fieldId, label]) => {
-        const text = value(fieldId);
-        if (nodes.length) nodes.push(" · ");
-        if (text !== "—") nodes.push(text);
-        else {
-          const missing = document.createElement("span");
-          missing.className = "ck-previa__falta";
-          missing.textContent = `[${label}]`;
-          nodes.push(missing);
-        }
-      });
-      target.replaceChildren(...nodes);
-    };
+    // Só leituras do DOM (campos, select, obrigatórios): a composição das linhas e dos textos mora em previa-exibicao.ts.
     const equipamento = appState.currentEquipamento;
     const unidade = elemento("select-unidade-destino");
     const destino = unidade?.selectedOptions?.[0]?.textContent?.trim();
-    const serial = equipamento?.serial || value("transfer-serial");
-    const modelo = equipamento ? (equipamento.modelo || value("card-modelo")) : "—";
-    const apelido = String(equipamento?.apelido || "").trim() || "—";
     const unidadeSelecionada = unidade?.value
       ? appState.unidadesList.find(unit => String(unit.id) === String(unidade.value))
       : null;
-    const retiradaLocal = appState.retiradaCidadeSelecionada || "";
-    const entregaLocal = unidadeSelecionada?.cidade || (unidade?.value ? destino : "") || "";
-    set("retirada-local-nome", retiradaLocal);
-    set("entrega-local-nome", entregaLocal);
-    set("cockpit-preview-equipment", [serial, modelo].filter(item => item && item !== "—").join(" · ") || "—");
-    set("cockpit-preview-alias", apelido);
-    set("cockpit-preview-pickup", [retiradaLocal, value("retirada-endereco")].filter(item => item && item !== "—").join(" — ") || "—");
-    set("cockpit-preview-pickup-cnpj", value("retirada-cnpj"));
-    setParts("cockpit-preview-contact", [["retirada-contato", "Nome"], ["retirada-telefone", "Celular"]]);
-    set("cockpit-preview-hours", [value("retirada-horario"), `almoço ${value("retirada-almoco")}`].filter(item => item !== "—").join(" · ") || "—");
-    set("cockpit-preview-access", [value("retirada-tipo-acesso"), value("retirada-voltagem")].filter(item => item !== "—").join(" · ") || "—");
-    set("cockpit-preview-delivery", [entregaLocal, value("entrega-endereco")].filter(item => item && item !== "—").join(" — ") || "—");
-    set("cockpit-preview-cep", String(unidadeSelecionada?.cep || "").trim() || "—");
-    set("cockpit-preview-delivery-cnpj", value("entrega-cnpj"));
-    setParts("cockpit-preview-recipient", [["entrega-contato", "Destinatário"], ["entrega-telefone", "Celular"]]);
-    setParts("cockpit-preview-delivery-hours", [["entrega-horario", "Expediente"], ["entrega-almoco", "Almoço"], ["entrega-pausa-duracao", "Pausa"]]);
-    setParts("cockpit-preview-notes", [["entrega-obs", "Observações"]]);
     const required = typeof root.querySelectorAll === "function"
       ? [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input[required], textarea[required], select[required]")]
       : [];
     const filled = required.filter(field => String(field.value || "").trim()).length;
-    const count = elemento("ck-previa-contagem");
-    const countText = elemento("ck-previa-contagem-texto");
-    if (countText) countText.textContent = `${filled}/${required.length} campos`;
-    if (count) count.dataset.status = required.length && filled === required.length ? "ok" : "alerta";
-    const state = elemento("cockpit-transport-preview-state");
-    if (state) {
-      state.textContent = equipamento ? (unidade?.value ? "Prévia atualizada" : "Selecione a entrega") : "Aguardando equipamento";
-      state.dataset.state = equipamento ? (unidade?.value ? "ready" : "pending") : "empty";
-      state.dataset.estado = equipamento && unidade?.value ? "pronto" : "vazio";
-      state.dataset.status = equipamento ? (unidade?.value ? "ok" : "alerta") : "neutro";
-    }
+    context.exibicaoPrevia.definirPrevia({
+      equipamento: equipamento || null,
+      modeloCartao: value("card-modelo"),
+      retiradaLocal: appState.retiradaCidadeSelecionada || "",
+      entregaLocal: unidadeSelecionada?.cidade || (unidade?.value ? destino : "") || "",
+      unidadeEscolhida: Boolean(unidade?.value),
+      cep: String(unidadeSelecionada?.cep || "").trim(),
+      campos: Object.fromEntries(CAMPOS_PREVIA.map(id => [id, value(id)])),
+      preenchidos: filled,
+      total: required.length,
+    });
     etapas.sincronizar({ preenchidos: filled, total: required.length });
   }
 
@@ -743,8 +680,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
   }
 
   function atualizarBotaoAlterarEndereco() {
-    const botao = elemento("btn-alterar-endereco");
-    if (botao) botao.disabled = !serialAlterarEndereco() || !montarTextoAlterarEndereco().texto;
+    context.exibicaoPrevia.definirAlterarEnderecoDesabilitado(!serialAlterarEndereco() || !montarTextoAlterarEndereco().texto);
   }
 
   function gerarTextoSolicitacaoTransporte() {

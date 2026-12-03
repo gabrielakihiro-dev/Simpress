@@ -8,6 +8,7 @@ const { pathToFileURL } = require("node:url");
 const transferUtils = require("../../frontend/src/comum/transfer-utils.ts");
 const { criarFormularioTransferencia } = require("../../frontend/src/paineis/transporte/estado.ts");
 const { criarLojaEtapas } = require("../../frontend/src/paineis/transporte/etapas-exibicao.ts");
+const { criarLojaPrevia } = require("../../frontend/src/paineis/transporte/previa-exibicao.ts");
 
 function fakeElement() {
   return {
@@ -76,12 +77,14 @@ function bootTransferForm() {
     confirmarAcao: async () => true,
     invalidarBuscasEquipamento() {}, limparSelecaoEquipamento() {},
   };
+  const previa = criarLojaPrevia();
   const form = criarFormularioTransferencia({
     app, appState, motion: null, transferUtils, apiFetch: app.apiFetch,
     draftTracker: window.SimpressFormDraftGuard.createDraftTracker(),
     exibicaoEtapas: criarLojaEtapas(),
+    exibicaoPrevia: previa,
   });
-  return { form, app, appState, document, calls, toasts };
+  return { form, app, appState, document, calls, toasts, previa };
 }
 
 async function gerar(env, serial, cidadeUnidade) {
@@ -339,22 +342,23 @@ test("pendência sem vínculo expira em 7 dias; item antigo sem data é carimbad
 
 test("Alterar Endereço: texto com os endereços reais; botão Transporte (#btn-alterar-endereco) aceso só com série e os dois endereços", () => {
   const env = bootTransferForm();
-  const botao = env.document.getElementById("btn-alterar-endereco");
+  // O `disabled` do botão é da loja de exibição (o React o aplica no navegador): lê-se `alterarEndereco.desabilitado`.
+  const apagado = () => env.previa.obter().alterarEndereco.desabilitado;
   env.document.getElementById("retirada-endereco").value = "Rua Retirada, 10";
   env.form.atualizarBotaoAlterarEndereco();
-  assert.equal(botao.disabled, true);
+  assert.equal(apagado(), true);
   assert.match(env.form.montarTextoAlterarEndereco().aviso, /Selecione o equipamento de origem/);
 
   env.document.getElementById("entrega-endereco").value = " Rua Entrega, 20 ";
   env.appState.retiradaCidadeSelecionada = "Curitiba";
   env.document.getElementById("select-unidade-destino").value = "7";
   env.form.atualizarBotaoAlterarEndereco();
-  assert.equal(botao.disabled, true, "sem série o botão fica apagado");
+  assert.equal(apagado(), true, "sem série o botão fica apagado");
 
   env.appState.currentEquipamento = { serial: "SINT-001" };
   env.document.getElementById("input-serial").value = "SINT-001";
   env.form.atualizarBotaoAlterarEndereco();
-  assert.equal(botao.disabled, false, "não precisa de representante, telefone nem e-mail");
+  assert.equal(apagado(), false, "não precisa de representante, telefone nem e-mail");
   assert.equal(env.form.serialAlterarEndereco(), "SINT-001");
   assert.equal(env.form.montarTextoAlterarEndereco().texto,
     "Prezados,\n\nSolicito alteração do endereço do equipamento da Unidade de Curitiba/PR para Maringá/PR.");
