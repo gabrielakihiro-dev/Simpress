@@ -4,17 +4,7 @@
     "frontend/types"
   ],
   "arquivos": {
-    "frontend/src/comum/links-endpoint.ts": {
-      "anyKeyword": 0,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
     "frontend/src/paineis/assistant-chat/estado.ts": {
-      "anyKeyword": 0,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
-    "frontend/src/paineis/backups-regionais/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1
@@ -35,11 +25,6 @@
       "asUnknownAs": 1
     },
     "frontend/src/paineis/configuracao-local/acoes.ts": {
-      "anyKeyword": 0,
-      "qualquer": 0,
-      "asUnknownAs": 1
-    },
-    "frontend/src/paineis/configuracao-local/pacote.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
       "asUnknownAs": 1

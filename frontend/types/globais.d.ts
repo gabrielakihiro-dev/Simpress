@@ -47,5 +47,11 @@ declare var SimpressRecentEquipment: Readonly<typeof import("../src/comum/recent
 declare var SimpressSebraeDashboardModel: Readonly<typeof import("../src/comum/sebrae-dashboard-model.ts")>;
 declare var SimpressTransferUtils: typeof import("../src/comum/transfer-utils.ts");
 
+// Toast gravado em window por app.ts (pela `publish`); opcional porque só existe depois que o shell é publicado.
+// Interface em vez de `declare var`: o nome solto `showToast` continua dando erro no tsc.
+interface Window {
+  showToast?: ReturnType<typeof import("../src/aplicacao/app-shell.ts").createShell>["showToast"];
+}
+
 // Funções de frontend/src/aplicacao lidas pelos scripts de ui.
 declare var cancelarDadosCadastrais: import("../src/aplicacao/tipos.ts").Acao;
