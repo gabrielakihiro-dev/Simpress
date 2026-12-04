@@ -14,11 +14,10 @@ Este documento define o protocolo oficial que o **Antigravity** deve seguir auto
 
 2. **Critério Rígido de Merge e Sequenciamento Estrito (NUNCA mescle ao mesmo tempo):**
    - Execute o merge (`gh pr merge <numero> --merge`) **SOMENTE** quando **100% dos checks de CI estiverem verdes**:
-     - `verify (3.12)` (aprovado)
-     - `verify (3.14)` (aprovado)
+     - `verify` (aprovado; agrega as partes `verify (3.12, parte N/4)` e `verify (3.14, parte N/4)`)
      - `ui-browser` (aprovado)
    - **NUNCA faça merge de mais de um PR simultaneamente ou em sequência imediata:** Havendo múltiplos PRs aprovados, mescle rigorosamente **um PR por vez**.
-   - **Aguarde o término completo do ciclo na `main` antes do próximo merge:** Sempre aguarde a CI disparada na `main` pelo commit de merge (`verify 3.12`, `verify 3.14`, `ui-browser`) concluir 100% verde antes de mesclar o PR seguinte. Isso evita cancelamento automático de workflows por concorrência e divergências de commit na `origin/main`.
+   - **Aguarde o término completo do ciclo na `main` antes do próximo merge:** Sempre aguarde a CI disparada na `main` pelo commit de merge (`verify` e `ui-browser`) concluir 100% verde antes de mesclar o PR seguinte. Isso evita cancelamento automático de workflows por concorrência e divergências de commit na `origin/main`.
    - Se o PR estiver com status `CONFLICTING` ou `DIRTY`, não mexa: aguarde a respectiva sessão do Claude mesclar a `main` e reenviar os testes.
 
 3. **Monitoramento do Commit de Merge na `main`:**
@@ -49,7 +48,7 @@ Para não desperdiçar tokens com polling desnecessário, utilize **SEMPRE** a f
 ### Regra de Flexibilidade e Calibragem Dinâmica por Estimativa:
 - **As regras e intervalos podem ser alterados pelo usuário a qualquer momento.**
 - **Ajuste Dinâmico pelo Término Estimado:** O agente **deve diminuir o tempo de espera do ciclo para o tempo estimado de término** assim que puder calcular quanto falta para a conclusão dos jobs:
-  - O job `CI` (`verify 3.12` e `verify 3.14`) costuma levar entre **12 e 13 minutos**.
+  - O job `CI` (check `verify`) costuma levar entre **12 e 13 minutos**.
   - O job `UI browser` (`ui-browser`) costuma levar entre **20 e 24 minutos**.
   - *Exemplo prático:* Se o `ui-browser` estiver com 18 minutos decorridos, o término está previsto para daqui a 2–3 minutos; portanto, o próximo ciclo do `schedule` deve ser agendado para **2 ou 3 minutos** (e não 8 minutos), viabilizando o merge imediato e evitando que o PR fique ocioso após ser aprovado.
 
@@ -79,7 +78,7 @@ A cada despertar do `schedule`, execute a seguinte rotina:
 2. **Se houver PR aberto:**
    - **Regra de 1 PR por vez:** Se já houver uma CI rodando na `main` decorrente de merge anterior, **aguarde ela terminar 100% verde e faça o `git pull` antes de mesclar qualquer outro PR**.
    - Checar checks do PR da vez: `gh pr checks <numero>`
-   - Se os 3 checks (`verify 3.12`, `verify 3.14`, `ui-browser`) estiverem `pass`/`success`:
+   - Se os 2 checks obrigatórios (`verify` e `ui-browser`) estiverem `pass`/`success`:
      - Conferir se está mesclável: `gh pr view <numero> --json mergeable,mergeStateStatus`
      - Se `MERGEABLE` e `CLEAN`: executar o merge de **apenas esse PR** (`gh pr merge <numero> --merge`)
      - Identificar o commit de merge: `gh pr view <numero> --json mergeCommit`

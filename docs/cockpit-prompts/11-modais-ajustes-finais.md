@@ -54,10 +54,10 @@ TODOS os IDs dentro dos modais permanecem iguais. Só muda o CSS.
 
 ### Responsividade final
 
-- Mantenha `min-width:1200px` no app conforme o prompt Cockpit atualizado; em viewports menores, a rolagem horizontal preserva modais e painéis sem cortar ações.
+- Não use `min-width:1200px`: vale a regra de 320px a 2560px sem rolagem horizontal e sem `min-width:1200px` (`14-responsividade-todas-resolucoes.md`); em viewports menores, modais e painéis mudam de disposição sem cortar ações.
 - Barras com pílulas sempre com `flex-wrap:wrap` ou `min-width:0` e overflow tratado.
 - Textos longos truncados com `text-overflow:ellipsis; overflow:hidden; white-space:nowrap`.
-- Em telas estreitas, preserve todos os campos e ações na composição de largura mínima; a página pode rolar horizontalmente conforme o prompt atualizado.
+- Em telas estreitas, preserve todos os campos e ações mudando a disposição; vale a regra de 320px a 2560px sem rolagem horizontal e sem `min-width:1200px` (`14-responsividade-todas-resolucoes.md`).
 
 ---
 
@@ -81,12 +81,12 @@ TODOS os IDs dentro dos modais permanecem iguais. Só muda o CSS.
 
 - Rode `npm run verify`.
 - Rode TODOS os testes e2e: `npx playwright test tests/e2e/`
-- Abra Home, Transporte, Resumo e Automação pela navegação principal; abra Chamados, Comparação, Histórico de apelidos e Relatório mensal pelo menu Ferramentas e confirme:
+- Abra Home, Transporte, Resumo (a Comparação fica dentro dele), Automação, Chamados e OS pela barra principal (F1–F6); abra Histórico de apelidos, Relatório mensal, Cobertura, Lembretes e Catálogo de unidades pelo menu Ferramentas e confirme:
   - Layout correto conforme as imagens de referência
   - Todas as funcionalidades operando
   - Modais abrindo e fechando
   - Busca global funcionando
-  - Atalhos de teclado (F1–F8, Ctrl+K) funcionando
+  - Atalhos de teclado (F1–F10, Ctrl+K) funcionando
   - Toasts aparecendo
   - Central de notificações funcionando
   - Painel de prontidão (`#readiness-panel`) acessível pelo chip "Base 2 h"
