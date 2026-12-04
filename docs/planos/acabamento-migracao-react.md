@@ -164,9 +164,9 @@ Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter na
 |---|---|---|---|---|---|---|
 | `regras-chamados` | removido como painel React (E2-B1) | 0 | nada | as 20 regras continuam síncronas e publicadas pelos aliases em `window` | não | concluído |
 | `historico-apelidos` | 267 | 12 | `POST /api/equipamento/apelido/desfazer`, `DELETE /api/historico-alteracoes/{id}` (local) | síncrona e assíncrona em `aplicacao/alias-history.ts` | provável, linha 179 | médio |
-| `contatos-regionais` | 797 | 52 | `PUT`/`POST` de configuração local | `pontes.ts:159-174` (15 síncronas) | miúdos, linha 187 | médio |
-| `cartao-equipamento` | 912 | 87 | `POST` nome-pessoa, atualizar-usuario, atualizar-apelido; `PUT` modelos-chamado (local) | `pontes.ts:225-235` (5 síncronas) | miúdo, linha 187 | alto |
-| `transporte` | 1328 | 61 | `POST /api/gerar-planilha` | `pontes.ts:176-192` (26 síncronas) | miúdo e spinners, linhas 184 e 187 | alto |
+| `contatos-regionais` | 797 | 52 | `PUT`/`POST` de configuração local | `pontes.ts:160-180` (5 síncronas, 17 assíncronas após o E3-B4) | miúdos, linha 187 | médio |
+| `cartao-equipamento` | 912 | 87 | `POST` nome-pessoa, atualizar-usuario, atualizar-apelido; `PUT` modelos-chamado (local) | `pontes.ts:240-253` (5 síncronas) | miúdo, linha 187 | alto |
+| `transporte` | 1328 | 61 | `POST /api/gerar-planilha` | `pontes.ts:181-208` (15 síncronas, 19 assíncronas após o E3-B4) | miúdo e spinners, linhas 184 e 187 | alto |
 | `resultado-comparacao` | 2287 | 156 | anotações, pendências e **`POST /api/endpoint/hostnames-removidos/remover-no-endpoint`** | `aplicacao/comparison-result.ts:6` (síncrona) | **sim**, linha 181 | alto |
 | `paineis-dados` | 1823 | 101 | `PUT` finalização, observações, vínculos de OS | importado direto por 6 painéis | **sim**, linha 178 | alto |
 
@@ -227,7 +227,7 @@ Regras dos dois blocos do Transporte:
 | Grupo | Painéis | Por que ficam ou podem sair |
 |---|---|---|
 | Ponte assíncrona, mas chamados no arranque | `unidades`, `entra-users`, `chrome-automation`, `sebrae-historico`, `sebrae-conflitos`, `historico-comparacoes` | saíram da partida em E3-B1 e E3-B2 (a ponte já esperava o painel) |
-| Ponte assíncrona com campo no DOM | `relatorio-mensal` | candidato se o campo do mês sair do pré-requisito |
+| Ponte assíncrona com campo no DOM | `relatorio-mensal` | feito no E3-B3 (sob demanda) |
 | Ponte síncrona | `sebrae-dashboard`, `transporte`, `pesquisa-equipamento`, `importacao-planilhas`, `cartao-equipamento`, `contatos-regionais`, `ferramentas-cockpit`, `resultado-comparacao`, `indicadores-home`, `historico-apelidos` | ficam; só saem se a ponte virar assíncrona |
 | Ouvinte, dispatcher ou leitura direta | `paineis-dados`, `backups-regionais`, `historico-transferencias`, `ux-chamados`, `cockpit-chamados` | ficam (a Home precisa deles visíveis) |
 
@@ -269,16 +269,18 @@ AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da p
 - AC: specs da Automação (F4), do Sebrae e do histórico de comparações verdes, abrindo cada painel pela primeira vez depois da partida — PROVEN BY saída dos specs.
 
 **E3-B3 — `relatorio-mensal`** (medium, `front-react`)
-- Tirar a dependência do campo do mês no DOM antes da abertura.
+- Tirar a dependência do campo do mês no DOM antes da abertura: `exportarRelatorioMensal(mes?)` recebe o mês do painel F8 por argumento.
 - AC: o mês escolhido aparece certo na primeira abertura — PROVEN BY spec do relatório mensal verde.
 
 **E3-B4 — Pontes síncronas que a Etapa 2 liberou** (high, `front-react`, revisor)
 - Para cada painel convertido na Etapa 2, listar os chamadores de cada função síncrona e trocar por assíncrona onde ninguém lê o resultado no mesmo turno. `mostrarChamadoSebrae` continua síncrona.
 - AC: tabela "função → chamadores → síncrona ou assíncrona" colada no PR; specs dos painéis tocados verdes — PROVEN BY a tabela e a saída dos specs.
+- Resultado (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas; transporte 15 síncronas e 19 assíncronas. `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona. Nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda; a base da catraca fica em 885811 (partida medida 885881, dentro da folga).
 
 **E3-B5 — Fechamento** (medium, `documentador`)
 - Atualizar `docs/arquitetura/estrutura_frontend.md:11-13` (quem fica na partida e por quê) e a pendência "bundle de 740 KB" de `migracao-react-vite.md:215`.
 - AC: tamanho final e lista da partida nos docs batem com a build — PROVEN BY base da catraca de tamanho citada no doc.
+- Resultado (03/12/2026): `estrutura_frontend.md` ganhou o tamanho da partida (885881 bytes, base da catraca 885811, limite 894669) e o porquê de os painéis ficarem nela; a pendência "bundle de 740 KB" de `migracao-react-vite.md` ganhou a medição atual. Os 70 bytes acima da base vêm de dois passos medidos pelo `aplicacao-*.js` no git: E3-B3 (toast do F8, 665973, partida 885840 = base + 29) e E3-B4 (666014, +41, partida 885881). `estrutura_frontend.md` também deixou de listar `regras-chamados` como painel lido de `window.SimpressReact` (hoje só `regras.ts`). Só documentação; nenhum código mudou.
 
 ---
 
@@ -350,6 +352,8 @@ Em cada bloco E4:
 | E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
 | E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
 | E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
-| E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
-| E3-B3 a E3-B5 | a fazer | — |
+| E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR 492 mesclado |
+| E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3570 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 665973 bytes (partida 885840) e base da catraca 889132 → 885811 (o toast de falha do F8 somou 29 bytes depois da medição; dentro da folga de 1%) | PR aberto (ver GitHub) |
+| E3-B4 | feito (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas, transporte 15 síncronas e 19 assíncronas; `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona; nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda e a base da catraca fica em 885811 (partida 885881, dentro da folga) | [PR #494](https://github.com/gabrielakihiro-dev/Simpress/pull/494) |
+| E3-B5 | feito (03/12/2026): estrutura_frontend.md e a pendência do bundle atualizados com a partida medida 885881 (base da catraca 885811); só documentação | PR aberto (ver GitHub) |
 | E4-B0 | a fazer (depende de D3) | — |

@@ -1,44 +1,10 @@
 name: UI browser
 
-# Playwright é o job mais pesado: roda só quando algo que a interface usa muda.
+# Playwright é o job mais pesado, mas roda em todo PR e em todo push na main (check obrigatório).
 on:
   push:
     branches: [main]
-    paths:
-      - "static/**"
-      - "frontend/**"
-      - "vite.config.mts"
-      - "tsconfig*.json"
-      - "tests/e2e/**"
-      - "tests/support/**"
-      - "playwright.config.cjs"
-      - "package.json"
-      - "package-lock.json"
-      - "config/**"
-      - "scripts/build/**"
-      - "domains/**"
-      - "routers/**"
-      - "core/**"
-      - "requirements*.txt"
-      - ".github/workflows/ui-browser.yml"
   pull_request:
-    paths:
-      - "static/**"
-      - "frontend/**"
-      - "vite.config.mts"
-      - "tsconfig*.json"
-      - "tests/e2e/**"
-      - "tests/support/**"
-      - "playwright.config.cjs"
-      - "package.json"
-      - "package-lock.json"
-      - "config/**"
-      - "scripts/build/**"
-      - "domains/**"
-      - "routers/**"
-      - "core/**"
-      - "requirements*.txt"
-      - ".github/workflows/ui-browser.yml"
   workflow_dispatch:
 
 permissions:

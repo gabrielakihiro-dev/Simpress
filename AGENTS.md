@@ -60,7 +60,7 @@ O usuário é leigo em back-end e front-end, mas conhece Git: ao explicar, anali
 ## Git
 
 - Commit não autoriza push; informe commit, push e sincronização. Após PR, informe a CI (passou/falhou/pendente).
-- Regra do usuário (26/11/2026): corrigida a revisão e verdes as verificações, faça commit, push e PR contra `main`; nunca mescle.
+- Regra do usuário (26/11/2026, alterada em 04/12/2026): corrigida a revisão e verdes os checks obrigatórios (`verify` e `ui-browser`, que agregam os shards), faça commit, push e PR contra `main`; depois mescle na `main` (`--merge`, vale para qualquer PR, de qualquer tamanho), um PR por vez, na ordem numérica, e atualize a `main` local só após a CI da `main` ficar verde (ver `docs/desenvolvimento/regras-agentes.md`, seção Git).
 - Use seu worktree; confira `git branch --show-current` antes do commit. Sem `reset --hard`, `git clean` ou force push sem autorização.
 - Para remover worktree, delegar, planejar ou tratar PRs em sequência, siga `docs/desenvolvimento/regras-agentes.md` (Codex `$maestro-superpower`).
 

@@ -150,14 +150,16 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 - **Ordem Numérica Rigorosa de #PR (NUNCA fure a ordem):** Siga sempre e rigorosamente a ordem crescente de numeração das #PRs (ex.: #166 antes de #167, #168, etc.). **NUNCA faça o merge de uma #PR sem antes ter feito o das anteriores de numeração menor**, mesmo que a PR de numeração maior já esteja com checks verdes ou não possua checks. PRs de numeração maior devem aguardar na fila até que todas as PRs anteriores tenham sido aprovadas e mescladas.
 - **Merge estritamente sequencial (NUNCA ao mesmo tempo):** Nunca efetue o merge de mais de um PR simultaneamente ou em sequência imediata. Havendo múltiplos PRs aprovados, mescle rigorosamente **um por vez**, sempre respeitando a ordem numérica.
-- **Aguarde o ciclo completo na `main` antes do próximo merge:** Após mesclar um PR (`gh pr merge <numero> --merge`), capture o commit gerado (`mergeCommit`) e aguarde **100% da CI disparada na `main`** (`verify 3.12`, `verify 3.14` e `ui-browser`) concluir verde com sucesso antes de efetuar o merge de qualquer outro PR. Isso impede cancelamento de jobs, divergência de commits e erros na `origin/main`.
+- **Aguarde o ciclo completo na `main` antes do próximo merge:** Após mesclar um PR (`gh pr merge <numero> --merge`), capture o commit gerado (`mergeCommit`) e aguarde **100% da CI disparada na `main`** (`verify` e `ui-browser`) concluir verde com sucesso antes de efetuar o merge de qualquer outro PR. Isso impede cancelamento de jobs, divergência de commits e erros na `origin/main`.
 - **`git pull` obrigatório a cada #PR:** Assim que a CI na `main` do commit de merge for concluída com sucesso, execute imediatamente `git checkout main && git pull` no repositório local. Sincronize a `main` após **cada #PR**, e não apenas ao final de tudo.
 
 ### Git
 
+- Regra do usuário (04/12/2026): PR revisado e verde é mesclado na `main` com `gh pr merge <n> --merge`. Vale para qualquer PR, de qualquer tamanho ou complexidade, inclusive só de documentação: o merge é automático (sem pedir ao usuário) quando a revisão está feita e os checks `verify` e `ui-browser` estão verdes; `docs.yml` é complemento e não substitui esses dois. Esses checks são obrigatórios pela regra do processo: a `main` não tem proteção de branch no GitHub, então nada impede o merge se eles estiverem vermelhos ou pendentes. Em sessão de nuvem, se `gh pr merge` for recusado (usa GraphQL), use `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge` e troque `<n>` pelo número da PR. Um PR por vez, na ordem numérica, e os detalhes de espera da CI da `main` estão em "Regras de Monitoramento, Merge e CI".
+- Depois do merge, atualize a `main` local só quando a CI da `main` ficar verde: no checkout principal, `git checkout main && git pull`; num worktree, não troque de branch, use `git fetch origin main`.
 - Autorização para commit não autoriza push. Confirme destino e autorização e informe claramente se houve commit, push e sincronização com o remoto.
 - Depois de abrir ou atualizar um PR, verifique sempre a CI e informe o resultado (aprovada, falhou ou pendente). Se não for possível ler a CI (por exemplo, `gh` sem login), diga isso explicitamente em vez de supor que passou.
-- O Codex acompanha a CI do PR até terminar e corrige falhas dentro do limite de três ciclos. O Antigravity faz o merge, acompanha a CI da `main` e faz o `git pull` (pedido de 30/11/2026).
+- O Codex acompanha a CI do PR até terminar e corrige falhas dentro do limite de três ciclos. O merge e o `git pull` seguem a regra acima; o Antigravity já fazia isso desde o pedido de 30/11/2026.
 - Revise o que vai para o commit; não reescreva histórico nem inclua dados operacionais ou confidenciais.
 - Identifique branches e worktrees reais antes de integrar trabalho. Não use `reset --hard`, `git clean` ou force push sem autorização.
 - Cada agente (Claude Code, Codex e Cursor) trabalha no próprio git worktree e não troca o branch do checkout principal. Antes de cada commit, confira o branch atual com `git branch --show-current`.
@@ -217,7 +219,7 @@ Pedido do usuário (25/11/2026): a nuvem tem os mesmos plugins e skills que o `i
 | Regra | App desktop | Nuvem |
 |---|---|---|
 | Abrir sessão nova com esforço | `start_session` + `set_session_effort` | `create_session` com `effort` (e `environment_id` do ambiente `simpress`) |
-| Acompanhar PR com Auto-fix | `ccd_pr` `set_monitor` (`auto_fix: true`) | `subscribe_pr_activity`; ele só entrega os eventos: ao chegar falha de CI ou revisão, o próprio agente corrige e faz push, sem mesclar |
+| Acompanhar PR com Auto-fix | `ccd_pr` `set_monitor` (`auto_fix: true`) | `subscribe_pr_activity`; ele só entrega os eventos: ao chegar falha de CI ou revisão, o próprio agente corrige e faz push; o merge segue a seção Git |
 | Notas compartilhadas em `C:\Users\...` | pasta local do notebook | não existe; use o branch, o PR ou a mensagem entre sessões |
 | Playwright MCP | `.mcp.json` (`cmd /c`) | servidor `local` do script de setup |
 
