@@ -252,6 +252,7 @@ Motivo: num teste real ("anexa esse PDF no chamado de remoção de usuário da F
 
 Pedido do usuário de 13/11/2026: os chamados novos também trazem `sugestao_responsavel` (A): `CLIENTE` para usuário, acesso, software, e-mail, arquivo e impressora; `SIMPRESS` para defeito de hardware (teclado, mouse, fone, monitor).
 
+- Lentidão ou travamento de computador, notebook ou sistema ("travando", "lento") também é `CLIENTE` (04/12/2026, pedido do usuário); defeito físico explícito (não liga, tela quebrada) segue `SIMPRESS`; outros sintomas sem indício e lentidão de rede ficam sem sugestão.
 - Base: regra 36 do `SYSTEM_PROMPT` e descrição de `chamados_novos_sebrae` (`domains/assistant_tools.py`), só leitura.
 - Efeito: o Assistente informa como sugestão e nunca diz que gravou A; quem confirma é o usuário, com `Usar` na F5.
 - Testes: `tests/test_assistant.py` (`sugestao_responsavel` na lista e no prompt).
