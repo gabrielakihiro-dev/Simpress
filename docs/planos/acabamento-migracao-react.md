@@ -306,13 +306,13 @@ AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da p
 
   **Saída registrada (04/12/2026, `arquiteto`): não fazer.** Recomendação; quem decide é o usuário (D3).
   - Ganho real: só organização interna (uma forma de escrever tela e fim da regra de include duplicada em `domains/frontend_assets.py` e `tests/frontend/support/assembled-html.cjs`); quem usa o app não vê diferença.
-  - Custo e risco: as 1555 linhas de HTML viram JSX dentro da partida, que tem folga de só 8788 bytes (885881 medidos, limite 894669) e o script da catraca só baixa a base (subir exige decisão do usuário e edição explícita do JSON no PR); a tela passa a aparecer só depois do bundle carregar, a não ser com esqueleto (E4-B7); cerca de 522 linhas com `getElementById`/`querySelector` em 84 arquivos de `frontend/src` supõem o HTML já pronto; `resultado-comparacao` e `paineis-dados` seguem imperativos (D1) e correm risco dentro de uma raiz React; 42 testes precisariam de substituto, em 7 blocos em sequência.
+  - Custo e risco: as 1555 linhas de HTML viram JSX (HTML escrito dentro do JavaScript) dentro da partida, que tem folga de só 8788 bytes (885881 medidos, limite 894669) e o script da catraca só baixa a base (subir exige decisão do usuário e edição explícita do JSON no PR); a tela passa a aparecer só depois do bundle carregar, a não ser com esqueleto (E4-B7); cerca de 522 linhas com `getElementById`/`querySelector` em 84 arquivos de `frontend/src` supõem o HTML já pronto; `resultado-comparacao` e `paineis-dados` seguem imperativos (D1) e correm risco dentro de uma raiz React; 42 testes precisariam de substituto, em 7 blocos em sequência.
   - "Fazer parcial" não vale: o E4-B1 (50 linhas) não elimina o include nem os testes e cria um terceiro jeito de montar tela.
   - Em linguagem simples: ao não fazer, o app abre como hoje e nada que se vê muda; quem cria um painel novo continua mexendo em dois arquivos (o HTML e o componente), incômodo só de quem programa.
-  - Se o usuário decidir "fazer": a tabela abaixo vale, com um bloco antes do E4-B1 para adaptar `assembled-html.cjs` e `test_dom_id_coverage.cjs` e renegociar a base da catraca; parar e devolver se a partida passar do limite, surgir flash de tema ou um spec e2e precisar ser afrouxado.
+  - Se o usuário decidir "fazer": a tabela abaixo vale, com um bloco antes do E4-B1 para adaptar `assembled-html.cjs` e `test_dom_id_coverage.cjs` e renegociar a base da catraca; parar e devolver se a partida passar do limite, surgir flash de tema ou um spec e2e (teste que abre o app de verdade) precisar ser afrouxado.
   - Reabrir a decisão se `resultado-comparacao` e `paineis-dados` forem convertidos (plano próprio) ou se manter os partials causar erro recorrente.
 
-Se D3 = fazer, a ordem sugerida, um partial por bloco. O partial de dentro vem antes do que o inclui: `home.html:50` inclui `card-equipamento.html`, e `cockpit-tool-panels.html:308` inclui `sebrae-conflitos.html`.
+Se D3 = fazer, a ordem sugerida, um partial por bloco. O partial de dentro vem antes do que o inclui: `home.html:50` inclui `card-equipamento.html`, e `cockpit-tool-panels.html:307` inclui `sebrae-conflitos.html`.
 
 | Bloco | Partial | Linhas | Containers |
 |---|---|---|---|
