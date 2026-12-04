@@ -119,13 +119,14 @@ export interface ExcluidoFinalizar {
 }
 
 export interface RespostaEnvioAtualizacao {
-  fechar?: { iniciado?: boolean; [chave: string]: unknown } | null;
+  fechar?: { iniciado?: boolean; numeros?: readonly string[] | null; [chave: string]: unknown } | null;
   enviar?: { iniciado?: boolean; motivo?: unknown; [chave: string]: unknown } | null;
   [chave: string]: unknown;
 }
 
 export interface ResultadoFinalizacaoLote {
   cancelado?: boolean;
+  copia_local_sem_envio?: string | null; // interrompida depois de gravar D/R na cópia local (revisão de 04/12/2026)
   resultados?: readonly ResultadoFinalizacaoItem[] | null;
   [chave: string]: unknown;
 }
@@ -135,6 +136,7 @@ export interface RespostaInicioFechar {
   numeros?: readonly string[] | null;
   pulados?: readonly PuladoItem[] | null;
   motivo?: unknown;
+  adiados?: readonly string[] | null;
   [chave: string]: unknown;
 }
 
@@ -436,7 +438,17 @@ export function textoResultado(item: ResultadoFinalizacaoItem | null | undefined
   const mensagem = ["erro", "nao_encontrado", "incerto"].includes(item?.status as string) && item!.mensagem ? `: ${item!.mensagem}` : "";
   // o PDF já enviado num pedido anterior não sobe de novo (26/11/2026): a tela diz isso também no "ok"
   const pdf = item?.pdf_nao_reenviado === true && !mensagem ? ". O PDF já tinha sido enviado num pedido anterior e não foi enviado de novo; confira o anexo no SoftExpert." : "";
-  return `${base}${extra}${mensagem}${pdf}`;
+  const texto = `${base}${extra}${mensagem}${pdf}`;
+  // A fechar só grava D/R depois do ok ou do outro técnico confirmado (03/12/2026): qualquer outro fim deixa o Dashboard sem FINALIZADO.
+  // ja_finalizado fica de fora: o SoftExpert já tinha encerrado o chamado e o D/R pode ter vindo de um ok anterior.
+  if (!item?.status || STATUS_DESFEITOS.includes(item.status as string) || item.status === "ja_finalizado") return texto;
+  return comAvisoNaoFinalizado(texto);
+}
+
+const AVISO_DASHBOARD_NAO_FINALIZADO = "O Dashboard não foi marcado como finalizado.";
+
+function comAvisoNaoFinalizado(texto: string): string {
+  return `${texto}${/[.!?]$/.test(texto) ? "" : "."} ${AVISO_DASHBOARD_NAO_FINALIZADO}`;
 }
 
 export function textoPulado(pulado: PuladoItem | null | undefined): string {
@@ -556,7 +568,12 @@ export const MOTIVO_SEM_FINALIZACAO = "nenhum chamado foi finalizado no SoftExpe
 
 /** Texto e tipo do aviso depois de Atualizar Dashboard: o servidor diz se finalizou (fechar) ou só enviou (enviar) ao SharePoint. */
 export function resultadoEnvioAtualizacao(dados: RespostaEnvioAtualizacao | null | undefined): { texto: string; tipo: string } {
-  if (dados?.fechar?.iniciado) return { texto: "Dashboard atualizado. Finalizando no SoftExpert; o envio ao SharePoint só acontece se algum chamado for finalizado.", tipo: "success" };
+  if (dados?.fechar?.iniciado) {
+    // O arquivo baixado sai sem D e R dos que vão à fechar (03/12/2026): eles entram só depois do ok do SoftExpert.
+    const numeros = (dados.fechar.numeros || []).join(", ");
+    const adiados = numeros ? ` D e R de ${numeros} entram no Dashboard só depois da confirmação do SoftExpert.` : "";
+    return { texto: `Dashboard atualizado. Finalizando no SoftExpert; o envio ao SharePoint só acontece se algum chamado for finalizado.${adiados}`, tipo: "success" };
+  }
   if (dados?.enviar?.iniciado) return { texto: "Dashboard atualizado. Enviando ao SharePoint…", tipo: "success" };
   const motivo = String(dados?.enviar?.motivo || "").trim().replace(/\.$/, "");
   // Sem finalização no SoftExpert, "Enviar ao SharePoint" gravaria D FINALIZADO sem finalizar (marca falsa de outro técnico): não sugere o envio.
@@ -566,8 +583,16 @@ export function resultadoEnvioAtualizacao(dados: RespostaEnvioAtualizacao | null
 }
 
 export function resumoResultado(resultado: ResultadoFinalizacaoLote | null | undefined): string {
+  // Interrompida depois de gravar D/R dos finalizados na cópia local: diz isso e que falta "Enviar ao SharePoint" (revisão de 04/12/2026).
+  const copia = typeof resultado?.copia_local_sem_envio === "string" ? resultado.copia_local_sem_envio.trim() : "";
+  if (!copia) return resumoSemCopiaLocal(resultado);
+  if (!(resultado?.resultados || []).length) return `${resultado?.cancelado ? "Finalização cancelada." : "Finalização interrompida."} ${copia}`;
+  return `${resumoSemCopiaLocal(resultado)} ${copia}`;
+}
+
+function resumoSemCopiaLocal(resultado: ResultadoFinalizacaoLote | null | undefined): string {
   const lista = resultado?.resultados || [];
-  if (!lista.length) return resultado?.cancelado ? "Finalização cancelada." : "Finalização terminada sem resultado por chamado.";
+  if (!lista.length) return resultado?.cancelado ? comAvisoNaoFinalizado("Finalização cancelada.") : "Finalização terminada sem resultado por chamado.";
   const contar = (status: string) => lista.filter(r => r.status === status).length;
   const partes = (
     [
@@ -586,7 +611,9 @@ export function resumoInicio(fechar: RespostaInicioFechar | null | undefined): s
     return `Finalizando ${total} chamado(s) no SoftExpert…${pulados.length ? ` ${pulados.length} pulado(s).` : ""}`;
   }
   const motivo = fechar?.motivo ? `Nenhum chamado foi finalizado no SoftExpert: ${fechar.motivo}` : "Nenhum chamado foi finalizado no SoftExpert.";
-  return pulados.length ? `${motivo} ${pulados.length} pulado(s).` : motivo;
+  const texto = pulados.length ? `${motivo} ${pulados.length} pulado(s).` : motivo;
+  // Os adiados foram à cópia sem D e R e a fechar não começou: o Dashboard ficou sem FINALIZADO.
+  return fechar?.adiados?.length ? comAvisoNaoFinalizado(texto) : texto;
 }
 
 // ---- Rascunho automático: o que o usuário seleciona fica no navegador, sem precisar de "Atualizar Dashboard" ----

@@ -87,6 +87,7 @@ export type AtualizarPayload = {
   "finalizar_softexpert"?: boolean;
   "enviar_sharepoint"?: boolean;
   "confirmar_outro_tecnico"?: string[];
+  "forcar_finalizacao"?: boolean;
 };
 
 export type BloqueioCobertura = {
@@ -562,6 +563,7 @@ export type FinalizarPayload = {
   "chamados"?: ChamadoManual[];
   "edicoes"?: ChamadoManual[];
   "confirmar_outro_tecnico"?: boolean;
+  "forcar_finalizacao"?: boolean;
 };
 
 export type FuncaoProntidao = {

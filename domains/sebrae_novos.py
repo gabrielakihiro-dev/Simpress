@@ -258,12 +258,28 @@ def salvar_novos(
     ignorados: int,
     erros: Mapping[str, str],
     lidos_em: str = "",
+    ausentes_dashboard: Sequence[Mapping[str, Any]] = (),
+    fila_aberta: Optional[Sequence[str]] = None,
+    fila_lida_em: str = "",
 ) -> None:
+    """``fila_aberta``: UTIC of the whole SoftExpert queue (only numbers) listed at ``fila_lida_em``; ``[]`` (a complete, empty
+    listing) clears it; ``None`` keeps the previous list and date (a failed listing never erases the last good one; decision of
+    the user, 03/12/2026)."""
+    if fila_aberta is None:
+        anterior = ler_fila_aberta(caminho)
+        fila_lida_em, fila_aberta = (anterior[0], sorted(anterior[1])) if anterior else ("", [])
     _gravar(caminho, {
         "lidos_em": lidos_em or agora_iso(),
+        "fila_lida_em": str(fila_lida_em or ""),
+        "fila_aberta": sorted({str(n) for n in fila_aberta if n}),
         "ignorados": int(ignorados),
         "pendentes": [{"numero": n, "motivo": m} for n, m in pendentes],
         "erros": {str(n): str(m)[:200] for n, m in erros.items()},
+        # UTIC open in the SoftExpert queue, in column C of the Dashboard but not an open row there: only number, title and date.
+        "ausentes_dashboard": [
+            {"numero": str(a.get("numero") or ""), "titulo": _seguro(a.get("titulo"))[:200], "habilitada_em": str(a.get("habilitada_em") or "")}
+            for a in ausentes_dashboard
+        ],
         "chamados": [
             {"numero": c.numero, **_campos_seguros(c)}
             for c in chamados
@@ -271,8 +287,19 @@ def salvar_novos(
     })
 
 
-def ler_novos(caminho: Path, ja_lancados: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
-    """New tickets minus those the Dashboard already has (a re-import hides what the user pasted)."""
+def ler_fila_aberta(caminho: Path) -> Optional[Tuple[str, FrozenSet[str]]]:
+    """``(fila_lida_em, UTICs)`` of the last full SoftExpert queue listing; ``None`` when no listing was recorded (file missing,
+    unreadable or written before this field existed)."""
+    dados = _ler(caminho)
+    if dados is None or not isinstance(dados.get("fila_aberta"), list) or not str(dados.get("fila_lida_em") or ""):
+        return None
+    return str(dados["fila_lida_em"]), frozenset(str(n) for n in dados["fila_aberta"] if isinstance(n, str) and n)
+
+
+def ler_novos(caminho: Path, ja_lancados: Iterable[str] = (), abertos: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
+    """New tickets minus those the Dashboard already has (a re-import hides what the user pasted).
+
+    ``abertos``: UTIC keys of the old open rows of the imported Dashboard; they leave ``ausentes_dashboard`` (re-import)."""
     dados = _ler(caminho)
     if dados is None or not isinstance(dados.get("chamados"), list):
         return None
@@ -289,8 +316,14 @@ def ler_novos(caminho: Path, ja_lancados: Iterable[str] = ()) -> Optional[Dict[s
     ]
     chamados = ordenar_pela_coluna_c(chamados, lambda c: c.numero)  # the order the Dashboard will have, column C ascending
     pendentes = [p for p in dados.get("pendentes") or [] if isinstance(p, dict) and p.get("numero") not in lancados]
+    em_aberto = set(abertos)
+    ausentes = [
+        {"numero": str(a.get("numero") or ""), "titulo": str(a.get("titulo") or ""), "habilitada_em": str(a.get("habilitada_em") or "")}
+        for a in dados.get("ausentes_dashboard") or []
+        if isinstance(a, dict) and a.get("numero") and str(a["numero"]) not in em_aberto
+    ]
     return {"lidos_em": str(dados.get("lidos_em") or ""), "ignorados": int(dados.get("ignorados") or 0),
-            "pendentes": pendentes, "erros": dados.get("erros") or {}, "chamados": chamados}
+            "pendentes": pendentes, "erros": dados.get("erros") or {}, "chamados": chamados, "ausentes_dashboard": ausentes}
 
 
 def chamados_em_aberto(caminhos: Caminhos) -> Optional[FrozenSet[str]]:

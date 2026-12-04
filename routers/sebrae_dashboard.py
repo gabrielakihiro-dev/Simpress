@@ -65,6 +65,22 @@ class AtualizarPayload(BaseModel):
     # Decisão do usuário (25/11/2026): UTICs que o usuário confirmou na tela como finalizados por outro técnico; só eles, se a leitura
     # e a fechar não os acharem, viram ``finalizado_outro_tecnico`` (A, B, D=FINALIZADO e R conferidos antes; só com ``finalizar_softexpert``).
     confirmar_outro_tecnico: List[str] = Field(default_factory=list, max_length=MAX_CHAMADOS_POR_EXPORTACAO)
+    # Decisão do usuário (03/12/2026): só o clique em "Forçar finalização" (modal do 409 `chamado_aberto_softexpert`) manda True;
+    # libera D=FINALIZADO de chamado ainda aberto na última leitura da fila. O Assistente nunca manda.
+    forcar_finalizacao: bool = Field(False, strict=True)
+
+    @field_validator("confirmar_outro_tecnico")
+    @classmethod
+    def canonizar_confirmados(cls, numeros: List[str]) -> List[str]:
+        """Revisão (04/12/2026): normaliza uma vez na entrada (" utic-…" vira "UTIC-…") para o domínio comparar chaves canônicas;
+        valor sem UTIC válido fica só com strip e não casa com nada (as edições exigem o número exato da planilha, senão 422)."""
+        canonicos = []
+        for numero in numeros:
+            try:
+                canonicos.append(chave_do_numero(numero))
+            except ValueError:
+                canonicos.append(str(numero).strip())
+        return list(dict.fromkeys(canonicos))
 
 
 class FinalizarPayload(BaseModel):
@@ -80,6 +96,7 @@ class FinalizarPayload(BaseModel):
     edicoes: List[ChamadoManual] = Field(default_factory=list, max_length=MAX_CHAMADOS_POR_EXPORTACAO)
     # Decisão do usuário (25/11/2026): confirmação explícita, na tela, de que este chamado foi finalizado por outro técnico; o Assistente nunca manda.
     confirmar_outro_tecnico: bool = Field(False, strict=True)
+    forcar_finalizacao: bool = Field(False, strict=True)  # mesmo campo do AtualizarPayload; o Assistente nunca manda
 
 
 class DescricaoPayload(BaseModel):
@@ -274,9 +291,23 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
             # fechar/enviar (ou o pedido esperando) gravam D e R na mesma saída: refazê-la agora a deixaria sem o recém-finalizado
             rotinas.exigir_sem_finalizacao(services, "Aguarde a finalização ou o envio em andamento antes de atualizar o Dashboard. Nada foi gravado.")
             confirmados = dict.fromkeys(payload.confirmar_outro_tecnico, "") if payload.finalizar_softexpert else None
-            importado, resultado, conteudo, gravada, edicoes = _gravar_atualizacao(payload.chamados, payload.edicoes, exigir_encerramento=True, confirmados=confirmados)
+            # Os que vão à fechar entram na cópia sem D/R (a fechar grava depois do ok); o FINALIZADO que fica passa pela fila (409).
+            adiados: List[str] = []
+            sem_dados: List[str] = []  # pulados por falta de descrição ou R: o 409 de chamado aberto os lista (forçar não os finaliza)
+
+            def adiar(marcados: Mapping[str, Any]) -> List[str]:
+                numeros, pulados, _ = rotinas.triar_marcados(services, marcados)
+                adiados[:] = numeros
+                sem_dados[:] = [p["numero"] for p in pulados if p["motivo"] in (fin.STATUS_SEM_DESCRICAO, fin.STATUS_SEM_ENCERRAMENTO)]
+                return adiados
+
+            importado, resultado, conteudo, gravada, edicoes = _gravar_atualizacao(
+                payload.chamados, payload.edicoes, exigir_encerramento=True, confirmados=confirmados,
+                adiar=adiar if payload.finalizar_softexpert else None, forcar=payload.forcar_finalizacao, sem_dados=sem_dados,
+            )
             fechar = (
-                rotinas.fechar_inativo("A cópia de saída não foi gravada; nada foi finalizado.") if not gravada
+                # o download já saiu sem D e R dos adiados: ``adiados`` faz a tela avisar que o Dashboard ficou sem FINALIZADO
+                {**rotinas.fechar_inativo("A cópia de saída não foi gravada; nada foi finalizado."), "adiados": list(adiados)} if not gravada
                 else rotinas.finalizar_marcados(services, {**{c.numero: {"D": c.D, "R": c.R} for c in payload.chamados}, **edicoes}, payload.confirmar_outro_tecnico)
                 if payload.finalizar_softexpert
                 else rotinas.fechar_inativo("finalização no SoftExpert não confirmada")
@@ -297,10 +328,12 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
     def _gravar_atualizacao(
         chamados: Sequence[ChamadoManual], edicoes: Sequence[ChamadoManual], *, aceita_vazio: bool = False,
         exigir_encerramento: bool = False, confirmados: Optional[Mapping[str, str]] = None,
+        adiar: Any = None, forcar: bool = False, sem_dados: Sequence[str] = (),
     ):
         return atualizacao.gravar_atualizacao(
             services, [c.model_dump() for c in chamados], [e.model_dump() for e in edicoes], _nomes_pessoas,
-            aceita_vazio=aceita_vazio, exigir_encerramento=exigir_encerramento, confirmados=confirmados,
+            aceita_vazio=aceita_vazio, exigir_encerramento=exigir_encerramento, confirmados=confirmados, adiar=adiar, forcar=forcar,
+            sem_dados=sem_dados,
         )
 
     def _chave_ou_vazio(numero: Any) -> str:
@@ -443,10 +476,14 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
             # Decisão do usuário (25/11/2026): só com a confirmação explícita o R vira "finalizado por outro técnico" (se a leitura não achou o chamado).
             confirmados = {numero: quando} if payload.confirmar_outro_tecnico else {}
             # Os campos manuais entram na cópia de saída antes da rotina, que depois só grava R e D: sem isso o Dashboard enviado ao SharePoint perderia A, B, J e S.
+            # Este chamado vai à cópia sem D e R (03/12/2026): só a fechar os grava, depois do ok; erro do portal deixa o Dashboard sem FINALIZADO.
             if payload.chamados or payload.edicoes:
                 if services.runner is not None:
                     rotinas.exigir_rotina_livre(services, pasta)  # a rotina ocupada recusa antes de refazer a cópia; rotinas.disparar confere de novo dentro do lock
-                gravacao = _gravar_atualizacao(payload.chamados, payload.edicoes, aceita_vazio=True, confirmados=confirmados)
+                gravacao = _gravar_atualizacao(
+                    payload.chamados, payload.edicoes, aceita_vazio=True, confirmados=confirmados,
+                    adiar=lambda _marcados: {numero}, forcar=payload.forcar_finalizacao,
+                )
                 if gravacao is not None and not gravacao[3]:
                     raise DomainBusyError("Não consegui gravar os campos manuais na cópia do Dashboard; nada foi finalizado.")
             elif confirmados:  # sem campos manuais no corpo, D nunca é FINALIZADO: recusa com o que falta

@@ -105,6 +105,24 @@ def finalizar_marcados(
     services: SebraeDashboardServices, edicoes: Mapping[str, Mapping[str, str]], confirmados: Iterable[str] = (),
 ) -> Dict[str, Any]:
     """Tickets (old edits and new rows) whose D the user just set to FINALIZADO go to the ``fechar`` routine; a failure here never fails the update."""
+    numeros, pulados, com_r = triar_marcados(services, edicoes)
+    if not numeros:
+        return fechar_inativo("", pulados)
+    try:
+        confirmados = set(confirmados)
+        manuais = encerramentos_manuais(services, {n: r for n, r in com_r.items() if n in confirmados})
+        disparar(services, numeros, pulados, encerramentos_manuais=manuais, encerramentos=com_r)
+    except DomainError as erro:
+        # ``adiados``: foram à cópia sem D e R (só a fechar os grava) e a fechar não começou; a tela avisa que o Dashboard ficou sem FINALIZADO.
+        return {**fechar_inativo(str(erro.detail), pulados), "adiados": numeros}
+    return {"iniciado": True, "motivo": "", "numeros": numeros, "pulados": pulados}
+
+
+def triar_marcados(
+    services: SebraeDashboardServices, edicoes: Mapping[str, Mapping[str, Any]],
+) -> Tuple[List[str], List[Dict[str, str]], Dict[str, str]]:
+    """(UTICs que vão à ``fechar``, pulados com o motivo, ``{UTIC: R}``) entre os de D=FINALIZADO. Mesmo critério em
+    ``finalizar_marcados`` e em ``gravar_atualizacao``, que tira D e R desses da cópia: só a ``fechar`` os grava, depois do ``ok``."""
     pasta = tela.pasta_estado(services)
     numeros: List[str] = []
     pulados: List[Dict[str, str]] = []
@@ -126,15 +144,7 @@ def finalizar_marcados(
         else:
             numeros.append(numero)
             com_r[numero] = fin.encerramento_valido(valores.get("R"))
-    if not numeros:
-        return fechar_inativo("", pulados)
-    try:
-        confirmados = set(confirmados)
-        manuais = encerramentos_manuais(services, {n: r for n, r in com_r.items() if n in confirmados})
-        disparar(services, numeros, pulados, encerramentos_manuais=manuais, encerramentos=com_r)
-    except DomainError as erro:
-        return fechar_inativo(str(erro.detail), pulados)
-    return {"iniciado": True, "motivo": "", "numeros": numeros, "pulados": pulados}
+    return numeros, pulados, com_r
 
 
 def rotina_em_andamento(services: SebraeDashboardServices) -> Optional[Mapping[str, Any]]:

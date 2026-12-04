@@ -51,6 +51,14 @@ test("Chamados novos mostra o Dashboard importado, os formulários e os avisos d
   await expect(cartao.locator("#sebrae-novos-resumo")).toContainText("2 novo(s), 36 já no Dashboard, 1 pendente(s)");
   await expect(cartao.locator("#sebrae-novos-avisos")).toContainText("UTIC-2026-1387: pendente");
   await expect(cartao.locator("#sebrae-novos-avisos")).toContainText("UTIC-2026-1457: não foi lido");
+  // Aberto no SoftExpert e fora das linhas abertas do Dashboard: só leitura (sem botão), com número, título e abertura.
+  const ausentes = cartao.locator("#sebrae-ausentes-dashboard");
+  await expect(ausentes).toHaveAttribute("role", "status");
+  await expect(ausentes).toHaveAttribute("data-estado", "alerta");
+  await expect(ausentes).toContainText("Aberto no SoftExpert, ausente no Dashboard");
+  await expect(ausentes).toContainText("UTIC-2026-1099 · Impressora sem conexão · aberto em 26/10/2026, 09:15:00");
+  await expect(ausentes).toContainText("Confira no SoftExpert.");
+  await expect(ausentes.locator("button")).toHaveCount(0);
   // O cartão não lista mais os chamados: só o botão que abre o painel. Ler chamados antigos (botão, status e falhas) também mora no painel F5.
   await expect(cartao.locator("#sebrae-novos-lista, #btn-sebrae-atualizar, #btn-sebrae-ler-antigos, #sebrae-antigos-leitura-status, #sebrae-antigos-leitura-falhas")).toHaveCount(0);
   await expect(cartao.locator("#btn-sebrae-abrir-chamados")).toHaveText("Chamados");
@@ -594,6 +602,8 @@ test("Atualizar Dashboard confirma, finaliza em massa e mostra o resultado por c
   expect(corpoEnvio.enviar_sharepoint).toBe(true);
   expect(download.suggestedFilename()).toBe("Dashboard Operacional_SEBRAE.xlsx");
   await expect(painel.locator('#sebrae-fechar[aria-busy="true"] #sebrae-fechar-status')).toContainText("Finalizando no SoftExpert");
+  // o arquivo baixado sai sem D e R do chamado que vai à fechar: o status do download diz isso
+  await expect(painel.locator("#sebrae-atualizar-status")).toContainText("D e R de UTIC-2026-1200 entram no Dashboard só depois da confirmação do SoftExpert.");
   const cartao = painel.locator('#sebrae-finalizados-lista details.sebrae-finalizado[data-numero="UTIC-2026-1200"]');
   await expect(cartao.locator("> summary")).toContainText("UTIC-2026-1200 · Teclado sem resposta · Camila Vitoria Lopes de Oliveira", { timeout: 10000 });
   await expect(painel.getByText("Finalização no SoftExpert terminada")).toHaveCount(0); // o cartão finalizado substitui o texto e a linha de resultado
@@ -663,6 +673,45 @@ test("chamado FINALIZADO sem descrição é pulado; o envio ao SharePoint pede c
   await expect(painel.locator('#sebrae-fechar-lista > li.sebrae-fechar__item[data-status="pulado"]')).toHaveCount(1);
   await expect(painel.locator("#sebrae-fechar")).toHaveAttribute("aria-busy", "false");
   await expect(painel.locator("#sebrae-atualizar-status")).toContainText("Baixado"); // a atualização não quebra
+});
+
+test("chamado ainda aberto no SoftExpert: o 409 pergunta se força; Cancelar não grava e Forçar finalização reenvia com forcar_finalizacao", async ({ page, request }) => {
+  // Decisão do usuário (03/12/2026): a última leitura da fila (fictícia) ainda lista o chamado; sem descrição, ele não vai à rotina fechar.
+  const { painel, antigo } = await abrirAntigo(page, request, "&aberto_softexpert=1");
+  await completarCampos(antigo);
+  const envios = [];
+  page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/api/sebrae/dashboard/atualizar")) envios.push(r.postDataJSON()); });
+  const downloads = [];
+  page.on("download", d => downloads.push(d));
+  const modal = page.locator("#modal-confirmar-acao");
+  await painel.locator("#btn-sebrae-atualizar").click();
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Atualizar e enviar");
+  await page.keyboard.press("Escape"); // atualiza sem enviar: o servidor responde 409 antes de gravar
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Forçar finalização");
+  await expect(modal.locator("#btn-confirmar-acao-cancelar")).toHaveText("Cancelar");
+  await expect(modal.locator("#mensagem-confirmar-acao")).toHaveText(
+    "Este chamado ainda estava aberto no SoftExpert na última leitura (28/10/2026 09:15). Forçar a finalização no Dashboard?");
+  await expect(modal).toContainText("UTIC-2026-1200");
+  await modal.locator("#btn-confirmar-acao-cancelar").click();
+  await expect(modal).toBeHidden();
+  await expect(painel.locator("#sebrae-atualizar-status")).toContainText("Nada foi gravado: o Dashboard não foi atualizado.");
+  expect(envios).toHaveLength(1);
+  expect(envios[0].forcar_finalizacao).toBeUndefined();
+  expect(downloads).toHaveLength(0);
+  await expect(painel.locator("#btn-sebrae-atualizar")).toBeEnabled();
+
+  await painel.locator("#btn-sebrae-atualizar").click();
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Atualizar e enviar");
+  await page.keyboard.press("Escape");
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Forçar finalização");
+  const [download] = await Promise.all([page.waitForEvent("download"), modal.locator("#btn-confirmar-acao-ok").click()]);
+  expect(download.suggestedFilename()).toBe("Dashboard Operacional_SEBRAE.xlsx");
+  expect(envios).toHaveLength(3);
+  expect(envios[1].forcar_finalizacao).toBeUndefined();
+  expect(envios[2].forcar_finalizacao).toBe(true);
+  expect({ ...envios[2], forcar_finalizacao: undefined }).toEqual({ ...envios[1], forcar_finalizacao: undefined }); // o mesmo corpo
+  expect(envios[2].finalizar_softexpert).toBe(false);
+  expect(envios[2].enviar_sharepoint).toBe(false);
 });
 
 test("falha no SharePoint mostra o aviso com motivo, cópia local e sugestões, e Tentar substituir de novo reenvia", async ({ page, request }) => {

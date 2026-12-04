@@ -9,7 +9,7 @@ import { tomDoLado } from "../../componentes/nl-modelo.ts";
 import { criarLojaLeitura } from "./leitura-loja.ts";
 import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type CartaoFinalizado, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
 import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO } from "./sugestao-os-modelo.ts";
-import type { AutomacaoEstado, CampoVisao, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
+import type { AutomacaoEstado, CampoVisao, ChamadoAbertoSoftExpert, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
 
 export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   "use strict";
@@ -1186,7 +1186,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     ref.tentarRemover.hidden = !soft.pdfRemocaoPendente;
     const quando = formatarDataHora(soft.finalizacao?.em);
     ref.resultado.textContent = soft.processando ? "Finalizando no SoftExpert…"
-      : soft.cancelado && !soft.finalizacao ? "Finalização cancelada."
+      : soft.cancelado && !soft.finalizacao ? resumoResultado({ resultados: [], cancelado: true }) // "Finalização cancelada." + o Dashboard ficou sem FINALIZADO
       : soft.finalizacao ? `${textoResultado(soft.finalizacao)}${quando ? ` · ${quando}` : ""}` : "";
     ref.resultado.dataset.estado = soft.processando ? "andamento" : soft.finalizacao?.status || (soft.cancelado ? "cancelado" : "");
     ref.orientacao.hidden = soft.novo || soft.processando || soft.finalizacao?.status !== "nao_encontrado";
@@ -1894,6 +1894,38 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return { chamados: payloadAtualizacao(estado.formulario.filter(trabalhado), estado.valores), edicoes: payloadEdicoes(estado.abertos, estado.edicoes) };
   }
 
+  /** O 409 `chamado_aberto_softexpert` (outros 409, como versão da importação ou rotina ocupada, não passam). */
+  function chamadoAbertoNoSoftExpert(falha: unknown): ChamadoAbertoSoftExpert | null {
+    const error = falha as ErroApi | null;
+    const detail = error?.status === 409 ? error.detail : null;
+    if (!detail || typeof detail !== "object" || Array.isArray(detail)) return null;
+    const campos = detail as Record<string, unknown>;
+    if (campos.codigo !== "chamado_aberto_softexpert") return null;
+    const numeros = Array.isArray(campos.numeros) ? campos.numeros.map(String) : [];
+    const semDados = Array.isArray(campos.sem_dados) ? campos.sem_dados.map(String) : [];
+    return { numeros, leitura: String(campos.fila_lida_em_texto || campos.fila_lida_em || ""), semDados };
+  }
+
+  /** Envia; no 409 de chamado aberto no SoftExpert pergunta se força e reenvia o MESMO corpo com `forcar_finalizacao: true`.
+   *  `null` = o usuário cancelou (nada foi gravado: o 409 vem antes de qualquer escrita). Os outros erros sobem. */
+  async function enviarComForcar<T>(enviar: (forcar: boolean) => Promise<T>): Promise<T | null> {
+    try {
+      return await enviar(false);
+    } catch (falha) {
+      const aberto = chamadoAbertoNoSoftExpert(falha);
+      if (!aberto) throw falha;
+      const forcar = await app.confirmarAcao({
+        titulo: `Aberto no SoftExpert${aberto.numeros.length ? `: ${aberto.numeros.join(", ")}` : ""}`,
+        // Revisão de 04/12/2026: o marcado sem descrição ou R não vai à fechar; forçar só grava o FINALIZADO no Dashboard.
+        mensagem: `Este chamado ainda estava aberto no SoftExpert na última leitura (${aberto.leitura}). Forçar a finalização no Dashboard?`
+          + (aberto.semDados.length ? ` Falta descrição ou DT ENCERRAMENTO em ${aberto.semDados.join(", ")}: forçar não finaliza no SoftExpert.` : ""),
+        confirmar: "Forçar finalização", cancelar: "Cancelar",
+      });
+      if (!forcar) return null;
+      return enviar(true);
+    }
+  }
+
   async function finalizarNoSoftExpert(numero: string) {
     const ref = estado.refs.get(numero);
     const soft = estado.soft[numero];
@@ -1942,11 +1974,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       }
       await guardarFicha(numero);
       try {
-        await app.apiFetch("/api/sebrae/finalizar-softexpert", {
+        const iniciado = await enviarComForcar((forcar) => app.apiFetch("/api/sebrae/finalizar-softexpert", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ numero, confirmado: true, confirmar_outro_tecnico: confirmarOutroTecnico, versao_importacao: versaoImportacao, encerramento, ...manuais }),
+          body: JSON.stringify({ numero, confirmado: true, confirmar_outro_tecnico: confirmarOutroTecnico, versao_importacao: versaoImportacao, encerramento, ...manuais, ...(forcar ? { forcar_finalizacao: true } : {}) }),
           errorMessage: "Não foi possível iniciar a finalização no SoftExpert.",
-        });
+        }).then(() => true));
+        if (!iniciado) {
+          app.showToast("Nada foi finalizado nem gravado no Dashboard.", "warning");
+          return;
+        }
       } catch (falha) { const error = falha as ErroApi;
         const atual = estado.soft[numero]; // uma recarga no meio troca o objeto do chamado
         if (atual) atual.finalizacao = { status: "erro", mensagem: error.message };
@@ -1986,7 +2022,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     let status = "";
     if (f.emAndamento) status = `Finalizando no SoftExpert…${aoVivo && f.numeros.length ? ` ${(res?.resultados || []).length} de ${f.numeros.length} concluído(s).` : ""}`;
     else if (f.mensagemInicio) status = f.mensagemInicio;
-    else if (res && (restantes.length || pulados.length || !(res.resultados || []).length)) status = resumoResultado({ ...res, resultados: restantes });
+    else if (res && (restantes.length || pulados.length || !(res.resultados || []).length || res.copia_local_sem_envio)) status = resumoResultado({ ...res, resultados: restantes });
     const itens = [
       ...(f.emAndamento && !aoVivo ? [] : restantes.map((r) => ({ status: r.status, texto: `${[r.numero, identificacaoChamado(r.numero)].filter(Boolean).join(" · ")}: ${textoResultado(r)}` }))),
       ...pulados.map((p) => ({ status: "pulado", texto: textoPulado(p) })),
@@ -2531,7 +2567,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     avisos.atualizar({ itens: [
       ...(novos?.pendentes || []).map((p) => `${p.numero}: pendente. ${p.motivo}`),
       ...Object.entries(novos?.erros || {}).map(([numero, motivo]) => `${numero}: não foi lido. ${motivo}`),
-    ] });
+    ], ausentes: novos?.ausentes_dashboard || [] });
   }
 
   function renderizar(dados: RespostaCargaSebrae, versaoDestaque = estado.destaqueVersao) {
@@ -2879,11 +2915,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         return;
       }
       if (finalizarSoftExpert) await Promise.all(finalizar.map(guardarFicha));
-      const dados = await app.apiFetch<RespostaAtualizarDashboard>("/api/sebrae/dashboard/atualizar", {
+      const dados = await enviarComForcar((forcar) => app.apiFetch<RespostaAtualizarDashboard>("/api/sebrae/dashboard/atualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chamados, edicoes, versao_importacao: versaoImportacao, finalizar_softexpert: finalizarSoftExpert, confirmar_outro_tecnico: marcadosOutroTecnico, enviar_sharepoint: enviarSharepoint }),
+        body: JSON.stringify({ chamados, edicoes, versao_importacao: versaoImportacao, finalizar_softexpert: finalizarSoftExpert, confirmar_outro_tecnico: marcadosOutroTecnico, enviar_sharepoint: enviarSharepoint, ...(forcar ? { forcar_finalizacao: true } : {}) }),
         errorMessage: "Não foi possível atualizar o Dashboard.",
-      });
+      }));
+      if (!dados) {
+        definirStatusAtualizar("Nada foi gravado: o Dashboard não foi atualizado.", "alerta");
+        return;
+      }
       baixarArquivo(dados.arquivo, dados.conteudo_base64);
       const novos = dados.linhas.filter((linha) => linha.tipo === "novo").length;
       const quando = formatarDataHora(dados.base?.importado_em);
@@ -2893,7 +2933,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         + `Baseado no Dashboard importado${quando ? ` em ${quando}` : ""}. Para não perder edições de outras pessoas, importe a versão atual antes.`
         + (finalizar.length && !finalizarSoftExpert ? " Dashboard atualizado; nenhum chamado foi finalizado no SoftExpert." : "")
         + (avisoExcluidos ? ` ${avisoExcluidos}` : "")
-        + (envio.tipo === "warning" ? ` ${envio.texto}` : ""),
+        // com a fechar iniciada, o status também diz que D e R dos que vão à rotina entram só depois da confirmação do SoftExpert
+        + (envio.tipo === "warning" || dados.fechar?.iniciado ? ` ${envio.texto}` : ""),
         avisoExcluidos || envio.tipo === "warning" ? "alerta" : "ok");
       definirEnvioDisponivel(true);
       app.showToast(envio.texto, envio.tipo);

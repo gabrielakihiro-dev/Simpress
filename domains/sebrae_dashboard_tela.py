@@ -16,6 +16,7 @@ from domains import (
     sebrae_novos, sebrae_observacoes as obs, sebrae_os_nova, sebrae_os_recusadas,
 )
 from domains.assistant_lgpd import e_solicitante_sistema
+from domains.sebrae_chamados import extrair_numeros
 from domains.chrome_automation import ChromeAutomationRunner
 
 NOME_ATUALIZADO = "Dashboard Operacional_SEBRAE.xlsx"
@@ -227,9 +228,9 @@ def sugestoes_categoria(
         return {"sugestao_responsavel": None, "sugestao_categoria": None, "sugestao_tipo": None}
 
 
-def novos(services: SebraeDashboardServices, caminhos: sebrae_novos.Caminhos, lancados: Iterable[str]) -> Optional[Dict[str, Any]]:
+def novos(services: SebraeDashboardServices, caminhos: sebrae_novos.Caminhos, lancados: Iterable[str], abertos: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
     """Chamados novos da última busca já com a descrição que o usuário editou no site (lápis do cartão)."""
-    novos = sebrae_novos.ler_novos(caminhos.novos, lancados)
+    novos = sebrae_novos.ler_novos(caminhos.novos, lancados, abertos)
     if novos is not None:
         novos["chamados"] = sebrae_novos.aplicar_descricoes_novos(novos["chamados"], fin.descricoes_editadas(pasta_estado(services)))
     return novos
@@ -265,7 +266,9 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     lancados = importado["numeros"] if importado else frozenset()
-    novos_lidos = novos(services, caminhos, lancados) if importado else None
+    # UTICs da coluna C de cada linha aberta (inclusive as de chave ``linha:<n>``): saem do aviso "ausente no Dashboard"
+    abertos_utic = [n for a in importado["abertos"] for n in extrair_numeros(f"{a.get('numero') or ''} {a.get('chamado') or ''}")] if importado else []
+    novos_lidos = novos(services, caminhos, lancados, abertos_utic) if importado else None
     pasta = pasta_estado(services)
     finalizacao = fin.ler_estado(pasta) if (novos_lidos or importado) else {}
     observacoes = obs.ler_observacoes(pasta) if (novos_lidos or importado) else {}
@@ -293,7 +296,7 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
         },
         "novos": None if novos_lidos is None else {
             "lidos_em": novos_lidos["lidos_em"], "ignorados": novos_lidos["ignorados"], "pendentes": novos_lidos["pendentes"],
-            "erros": novos_lidos["erros"],
+            "erros": novos_lidos["erros"], "ausentes_dashboard": novos_lidos["ausentes_dashboard"],
             "formulario": [
                 {**item, "apelido": apelido(apelidos, item["linha"].get("K")),
                  "softexpert": fin.publico(finalizacao.get(item["numero"])),

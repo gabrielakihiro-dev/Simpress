@@ -11,8 +11,9 @@ export function criarLoja<T>(inicial: T) {
 }
 
 /** Avisos de #sebrae-novos-avisos (pendentes e não lidos); vazio = o bloco fica vazio. */
-export interface EstadoAvisos { itens: string[] }
-export const criarLojaAvisos = () => criarLoja<EstadoAvisos>({ itens: [] });
+export interface AusenteDashboard { numero: string; titulo: string; habilitada_em: string }
+export interface EstadoAvisos { itens: string[]; ausentes: AusenteDashboard[] }
+export const criarLojaAvisos = () => criarLoja<EstadoAvisos>({ itens: [], ausentes: [] });
 export type LojaAvisos = ReturnType<typeof criarLojaAvisos>;
 
 /** Linha do detalhe do rascunho: texto solto ou um chamado com as seleções [letra, valor]. */

@@ -130,7 +130,7 @@ function armazenamentoFalso(inicial = {}) {
 test("avisos: pendentes e não lidos vão para a loja na ordem da tela; recarga sem avisos esvazia", async () => {
   const montagem = montar({ carga: COM_AVISOS });
   try {
-    assert.deepEqual(montagem.lojaAvisos.ler(), { itens: [] });
+    assert.deepEqual(montagem.lojaAvisos.ler(), { itens: [], ausentes: [] });
     await montagem.feature.carregarNovosSebrae();
     assert.deepEqual(montagem.lojaAvisos.ler().itens, ["UTIC-2026-7: pendente. Sem série.", "UTIC-2026-8: não foi lido. Página não abriu."]);
   } finally { montagem.restaurar(); }

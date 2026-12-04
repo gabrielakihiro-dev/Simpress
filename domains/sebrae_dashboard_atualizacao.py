@@ -9,12 +9,13 @@ as rotinas ``fechar``/``enviar`` estão em ``domains/sebrae_dashboard_rotinas.py
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from core.errors import DomainValidationError
 from core.integrity import lock_paths
-from domains import sebrae_dashboard_gravacao, sebrae_finalizacao as fin, sebrae_novos, sebrae_os_nova
+from domains import sebrae_dashboard_gravacao, sebrae_fila_aberta, sebrae_finalizacao as fin, sebrae_novos, sebrae_os_nova
 from domains import sebrae_dashboard_importacao as importacao, sebrae_dashboard_tela as tela
+from domains.sebrae_chamados import chave_do_numero
 from domains.sebrae_dashboard import MANUAIS, DashboardInvalido
 from domains.sebrae_dashboard_tela import NOME_ATUALIZADO, SebraeDashboardServices
 
@@ -47,6 +48,8 @@ def gravar_atualizacao(
     services: SebraeDashboardServices, chamados: Sequence[Mapping[str, Any]], edicoes: Sequence[Mapping[str, Any]],
     nomes_pessoas: Callable[[], List[Any]], *, aceita_vazio: bool = False, exigir_encerramento: bool = False,
     confirmados: Optional[Mapping[str, str]] = None,
+    adiar: Optional[Callable[[Mapping[str, Mapping[str, Any]]], Collection[str]]] = None, forcar: bool = False,
+    sem_dados: Collection[str] = (),
 ) -> Optional[Tuple[Dict[str, Any], sebrae_dashboard_gravacao.Resultado, bytes, bool, Dict[str, Dict[str, str]]]]:
     """Monta a cópia atualizada e a grava em ``sebrae_dashboard_saida``; devolve (importado, resultado, conteudo, gravada, edicoes validadas).
 
@@ -56,7 +59,14 @@ def gravar_atualizacao(
 
     ``confirmados`` (só pedidos que disparam a ``fechar``): ``{UTIC confirmado como finalizado por outro técnico: R a conferir}``
     (``""`` = o R do chamado). Cada um passa por ``exigir_outro_tecnico`` antes de gravar; o não encontrado na leitura e não
-    confirmado vai à cópia sem D e R (a ``fechar`` grava os dois se achar o chamado), senão iria ao SharePoint como FINALIZADO."""
+    confirmado vai à cópia sem D e R (a ``fechar`` grava os dois se achar o chamado), senão iria ao SharePoint como FINALIZADO.
+
+    ``adiar`` (decisão do usuário, 03/12/2026): recebe ``{UTIC: valores}`` (novos e edições validadas) e devolve os que vão à
+    ``fechar``; eles vão à cópia sem D e R, que a ``fechar`` grava só depois do ``ok`` (portal com erro = Dashboard sem FINALIZADO).
+    O D=FINALIZADO que fica na cópia e os ``confirmados`` que não vão à ``fechar`` passam por ``sebrae_fila_aberta.exigir_fora_da_fila``
+    (409 sem ``forcar``); o confirmado adiado fica com a ``fechar``, que só o registra como outro técnico se não o achar na central.
+    A auditoria do forçado é gravada antes da cópia e do download; se falhar, nada é gravado (revisão de 04/12/2026).
+    ``sem_dados``: UTICs que ``adiar`` pulou por falta de descrição ou R; lido depois de ``adiar`` e devolvido no 409 (``sem_dados``)."""
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     if importado is None:
@@ -71,8 +81,10 @@ def gravar_atualizacao(
             for novo in chamados:
                 if novo["D"].strip().upper() == sebrae_novos.STATUS_FINALIZADO and not tem_encerramento(services, novo["numero"], novo["R"]):
                     raise sebrae_novos.ManuaisInvalidos(falta_encerramento(novo["numero"]))
-        linhas = linhas_novas(services, chamados, importado, caminhos)
         validadas = edicoes_validadas(services, edicoes, planilha, importado["listas"], exigir_encerramento)
+        marcados: Dict[str, Mapping[str, Any]] = {**{c["numero"]: c for c in chamados}, **validadas}
+        adiados = {_canon(n) for n in adiar(marcados)} if adiar else set()
+        linhas = linhas_novas(services, [{**c, "D": "", "R": ""} if _canon(c["numero"]) in adiados else c for c in chamados], importado, caminhos)
         abertos = [c.como_dict() for c in sebrae_dashboard_gravacao.chamados_para_editar(planilha)]
         if confirmados:  # valores que vão à cópia: os mesclados das edições, os do novo ou os já gravados
             guardados: Dict[str, Any] = {str(a["numero"]): a["valores"] for a in abertos}
@@ -94,6 +106,11 @@ def gravar_atualizacao(
                 return None
             raise DomainValidationError("Não há chamados novos, alterações nem dados para preencher.", status_code=422)
         gravar = {**validadas, **{n: {**validadas.get(n, {}), "H": h} for n, h in descricoes.items()}}
+        gravar = {n: ({**v, "D": "", "R": ""} if _canon(n) in adiados else v) for n, v in gravar.items()}  # em branco: fica o D/R importado
+        finalizados = {_canon(n) for n, v in marcados.items() if str(v.get("D") or "").strip().upper() == sebrae_novos.STATUS_FINALIZADO}
+        checar = (finalizados | {_canon(n) for n in confirmados or ()}) - adiados  # o adiado (inclusive outro técnico) fica com a fechar
+        checar_utic = sebrae_fila_aberta.resolver_chaves(checar, abertos)  # ``linha:<n>`` vira os UTICs da coluna C da linha
+        liberacao = sebrae_fila_aberta.exigir_fora_da_fila(tela.pasta_estado(services), checar_utic, forcar, sem_dados)
         if confirmados is not None:  # em branco não apaga: fica o D e o R da cópia importada
             perdidos = tela.nao_encontrados(services, antigos) - set(confirmados)
             gravar = {
@@ -103,6 +120,8 @@ def gravar_atualizacao(
         resultado = sebrae_dashboard_gravacao.atualizar(planilha, linhas, gravar, automaticos, trocas, limpar)
     except (sebrae_novos.ManuaisInvalidos, DashboardInvalido) as erro:
         raise DomainValidationError(str(erro), status_code=422) from None
+    # Auditoria antes de gravar a cópia e de devolver o download (também quando só o download sai); falha levanta e nada é gravado.
+    sebrae_fila_aberta.registrar_forcados(tela.pasta_estado(services), liberacao)
     conteudo = reaplicar_encerramentos(services, resultado.conteudo)
     saida = sebrae_novos.caminho_saida(caminhos, NOME_ATUALIZADO)
     gravada = False
@@ -119,6 +138,14 @@ def gravar_atualizacao(
     except OSError:  # o download do usuário segue; só o "Enviar ao SharePoint" fica sem arquivo
         logger.warning("Não gravei a cópia de saída do Dashboard.", exc_info=True)
     return importado, resultado, conteudo, gravada, validadas
+
+
+def _canon(chave: str) -> str:
+    """UTIC canônico (mesma chave da ``triar_marcados``); ``linha:<n>`` fica como veio."""
+    try:
+        return chave_do_numero(chave)
+    except ValueError:
+        return chave
 
 
 def descricoes_editadas_dos_antigos(services: SebraeDashboardServices, abertos: Sequence[Mapping[str, Any]]) -> Dict[str, str]:

@@ -74,6 +74,15 @@ class RotinasTest(unittest.TestCase):
         self.assertEqual(self.runner.iniciadas, [])
         self.assertFalse(fin.caminho_job(self.pasta).exists())
 
+    def test_finalizar_marcados_que_nao_dispara_devolve_os_adiados(self) -> None:
+        self.runner.estado = {"estado": "em_andamento", "rotina": "antigos"}
+        with patch.object(rotinas, "triar_marcados", return_value=([A], [], {A: R_OK})):
+            resultado = rotinas.finalizar_marcados(self.services, {A: {"D": "FINALIZADO", "R": R_OK}})
+        self.assertFalse(resultado["iniciado"])
+        self.assertEqual(resultado["numeros"], [])
+        self.assertEqual(resultado["adiados"], [A])
+        self.assertEqual(self.runner.iniciadas, [])
+
     def test_encerramento_do_pedido_precedencia(self) -> None:
         importado = {"abertos": [{"numero": A, "valores": {"R": "01/10/2026 08:00"}}]}
         enviados = [(A, ""), (B, "02/10/2026 09:00"), (A, "03/10/2026 10:00"), (A, "04/10/2026 11:00")]

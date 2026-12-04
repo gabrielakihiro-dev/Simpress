@@ -327,6 +327,9 @@ test("avisoExcluidosFinalizar monta a frase visível e fica vazio sem exclusões
 test("resultadoEnvioAtualizacao diz o que o servidor fez: fechar, enviar iniciado, enviar não iniciado ou nada pedido", () => {
   assert.deepEqual(resultadoEnvioAtualizacao({ fechar: { iniciado: true }, enviar: { iniciado: false, motivo: "a rotina fechar já envia ao SharePoint" } }),
     { texto: "Dashboard atualizado. Finalizando no SoftExpert; o envio ao SharePoint só acontece se algum chamado for finalizado.", tipo: "success" });
+  // o arquivo baixado sai sem D e R dos que vão à fechar: o status diz quais entram só depois da confirmação
+  assert.deepEqual(resultadoEnvioAtualizacao({ fechar: { iniciado: true, numeros: ["UTIC-2026-1", "UTIC-2026-2"] } }),
+    { texto: "Dashboard atualizado. Finalizando no SoftExpert; o envio ao SharePoint só acontece se algum chamado for finalizado. D e R de UTIC-2026-1, UTIC-2026-2 entram no Dashboard só depois da confirmação do SoftExpert.", tipo: "success" });
   assert.deepEqual(resultadoEnvioAtualizacao({ fechar: { iniciado: false }, enviar: { iniciado: true, motivo: "" } }),
     { texto: "Dashboard atualizado. Enviando ao SharePoint…", tipo: "success" });
   assert.deepEqual(resultadoEnvioAtualizacao({ enviar: { iniciado: false, motivo: "Já há uma rotina em andamento." } }),
@@ -343,11 +346,12 @@ test("resultadoEnvioAtualizacao diz o que o servidor fez: fechar, enviar iniciad
 test("textos de resultado e de chamado pulado ficam em português", () => {
   assert.equal(textoResultado({ status: "ok", encerrado_em: "28/10/2026 10:10" }), "Finalizado no SoftExpert (encerrado em 28/10/2026 10:10)");
   assert.equal(textoResultado({ status: "ja_finalizado" }), "Já estava finalizado no SoftExpert");
-  assert.equal(textoResultado({ status: "erro", mensagem: "o formulário não abriu" }), "Erro ao finalizar: o formulário não abriu");
-  assert.equal(textoResultado({ status: "sem_descricao" }), "Sem descrição para finalizar");
+  assert.equal(textoResultado(undefined), "Sem resultado");
+  assert.equal(textoResultado({ status: "erro", mensagem: "o formulário não abriu" }), "Erro ao finalizar: o formulário não abriu. O Dashboard não foi marcado como finalizado.");
+  assert.equal(textoResultado({ status: "sem_descricao" }), "Sem descrição para finalizar. O Dashboard não foi marcado como finalizado.");
   assert.equal(textoResultado({ status: "nao_encontrado", mensagem: "UTIC-2026-4 não está na central de tarefas" }),
-    "Não encontrado na central de tarefas: UTIC-2026-4 não está na central de tarefas");
-  assert.equal(textoResultado({ status: "nao_encontrado" }), "Não encontrado na central de tarefas");
+    "Não encontrado na central de tarefas: UTIC-2026-4 não está na central de tarefas. O Dashboard não foi marcado como finalizado.");
+  assert.equal(textoResultado({ status: "nao_encontrado" }), "Não encontrado na central de tarefas. O Dashboard não foi marcado como finalizado.");
   assert.equal(textoResultado({ status: "finalizado_outro_tecnico", encerrado_em: "12/11/2026 09:30" }),
     "Finalizado por outro técnico (confirmado por você): Dashboard atualizado com a DT ENCERRAMENTO informada (encerrado em 12/11/2026 09:30)");
   assert.deepEqual(sebraeDashboardModel.STATUS_DESFEITOS, ["ok", "finalizado_outro_tecnico"]);
@@ -355,21 +359,30 @@ test("textos de resultado e de chamado pulado ficam em português", () => {
   assert.match(textoPulado({ numero: "UTIC-2026-8", motivo: "ja_finalizado" }), /já finalizado no SoftExpert/);
   assert.match(textoPulado({ numero: "linha:3", motivo: "sem_numero" }), /sem número UTIC/);
   assert.equal(textoPulado({ numero: "UTIC-2026-7", motivo: "sem_encerramento" }), "UTIC-2026-7: não será finalizado no SoftExpert (sem DT ENCERRAMENTO (R)).");
-  assert.equal(textoResultado({ status: "sem_encerramento" }), "Sem DT ENCERRAMENTO (R)");
+  assert.equal(textoResultado({ status: "sem_encerramento" }), "Sem DT ENCERRAMENTO (R). O Dashboard não foi marcado como finalizado.");
 });
 
 test("resumos do início e do fim da finalização em massa contam cada resultado", () => {
   assert.equal(resumoInicio({ iniciado: true, numeros: ["a", "b"], pulados: [{ numero: "c" }] }), "Finalizando 2 chamado(s) no SoftExpert… 1 pulado(s).");
   assert.equal(resumoInicio({ iniciado: false, motivo: "sem descrição", pulados: [] }), "Nenhum chamado foi finalizado no SoftExpert: sem descrição");
+  // adiados (foram à cópia sem D e R) e a fechar não começou: o Dashboard ficou sem FINALIZADO
+  assert.equal(resumoInicio({ iniciado: false, motivo: "Já há uma rotina em execução. Aguarde terminar.", pulados: [], adiados: ["a"] }),
+    "Nenhum chamado foi finalizado no SoftExpert: Já há uma rotina em execução. Aguarde terminar. O Dashboard não foi marcado como finalizado.");
   const resultado = { resultados: [{ status: "ok" }, { status: "ok" }, { status: "ja_finalizado" }, { status: "erro" }, { status: "nao_encontrado" }, { status: "sem_descricao" }] };
   assert.equal(resumoResultado(resultado), "Finalização no SoftExpert terminada: 2 finalizado(s), 1 já finalizado(s), 1 com erro, 1 não encontrado(s), 1 sem descrição.");
-  assert.equal(resumoResultado({ resultados: [], cancelado: true }), "Finalização cancelada.");
+  assert.equal(resumoResultado({ resultados: [], cancelado: true }), "Finalização cancelada. O Dashboard não foi marcado como finalizado.");
+  // Revisão (04/12/2026): interrompida depois de gravar D/R na cópia local, a tela diz isso e que falta "Enviar ao SharePoint".
+  const copia = "A cópia local já tem o FINALIZADO dos chamados finalizados; falta Enviar ao SharePoint.";
+  assert.equal(resumoResultado({ resultados: [], cancelado: true, copia_local_sem_envio: copia }), `Finalização cancelada. ${copia}`);
+  assert.equal(resumoResultado({ resultados: [], copia_local_sem_envio: copia }), `Finalização interrompida. ${copia}`);
+  assert.equal(resumoResultado({ resultados: [{ status: "erro" }], cancelado: true, copia_local_sem_envio: copia }), `Finalização cancelada: 1 com erro. ${copia}`);
   assert.match(resumoResultado({ resultados: [{ status: "ok" }, { status: "finalizado_outro_tecnico" }, { status: "finalizado_outro_tecnico" }] }), /2 finalizado\(s\) por outro técnico/);
   // incerto (Finalizar clicado sem confirmação) e sem_encerramento entram no resumo; antes viravam "terminada: ."
   assert.equal(resumoResultado({ resultados: [{ status: "incerto" }, { status: "sem_encerramento" }] }),
     "Finalização no SoftExpert terminada: 1 incerto(s): confira no SoftExpert, 1 sem DT ENCERRAMENTO (R).");
   assert.equal(textoResultado({ status: "incerto", mensagem: "Confira no SoftExpert; o site não clica de novo." }),
-    "Finalizar clicado, resultado não confirmado: Confira no SoftExpert; o site não clica de novo.");
+    "Finalizar clicado, resultado não confirmado: Confira no SoftExpert; o site não clica de novo. O Dashboard não foi marcado como finalizado.");
+  assert.equal(textoResultado({ status: "erro" }), "Erro ao finalizar. O Dashboard não foi marcado como finalizado.");
   assert.ok(podeFinalizar("feito", { status: "incerto" }, false)); // pedir de novo só confere a central
   // PDF já enviado num pedido anterior: a tela diz que não foi enviado de novo, também no "ok"
   assert.equal(textoResultado({ status: "ok", encerrado_em: "28/10/2026 10:10", pdf_nao_reenviado: true }),
@@ -1320,7 +1333,9 @@ async function atualizarDashboardCom({ carga, resposta, retorno = {}, marcar = [
   const apiFetch = async (url, opcoes = {}) => {
     if (opcoes.method === "POST" && url === POST_ATUALIZAR) {
       posts.push(JSON.parse(opcoes.body));
-      return { arquivo: "Dashboard.xlsx", conteudo_base64: "AA==", linhas: [{ tipo: "novo" }], base: { importado_em: "2026-10-28T10:00:00-03:00" }, ...retorno };
+      // `retorno` função: pode lançar o erro do servidor (ex.: 409) conforme o corpo enviado
+      const extra = typeof retorno === "function" ? retorno(posts[posts.length - 1]) : retorno;
+      return { arquivo: "Dashboard.xlsx", conteudo_base64: "AA==", linhas: [{ tipo: "novo" }], base: { importado_em: "2026-10-28T10:00:00-03:00" }, ...extra };
     }
     return carga;
   };
@@ -1398,6 +1413,32 @@ test("diálogo com chamado a finalizar: Atualizar e finalizar finaliza e envia, 
     assert.equal(posts[0].enviar_sharepoint, esperado.enviar_sharepoint, nome);
     if (resposta !== true) assert.match(status, /nenhum chamado foi finalizado no SoftExpert/, nome);
   }
+});
+
+test("409 de chamado aberto com sem_dados: o modal Forçar avisa que forçar não finaliza no SoftExpert", async () => {
+  const retorno = corpo => {
+    if (corpo.forcar_finalizacao) return {};
+    const erro = new Error("aberto");
+    erro.status = 409;
+    erro.detail = { codigo: "chamado_aberto_softexpert", numeros: ["UTIC-2026-1501"], sem_dados: ["UTIC-2026-1501"], fila_lida_em_texto: "03/12/2026 09:15" };
+    throw erro;
+  };
+  const { posts, dialogos } = await atualizarDashboardCom({ carga: FINALIZAVEL_E_SEM_DESCRICAO(), resposta: true, retorno, marcar: ["UTIC-2026-1500", "UTIC-2026-1501"] });
+  const forcar = dialogos.find(d => d.confirmar === "Forçar finalização");
+  assert.ok(forcar, "abre o modal Forçar");
+  assert.ok(forcar.mensagem.includes("Falta descrição ou DT ENCERRAMENTO em UTIC-2026-1501: forçar não finaliza no SoftExpert."));
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].forcar_finalizacao, true);
+  // sem sem_dados (servidor antigo ou nenhum pulado): a frase não aparece
+  const semCampo = corpo => {
+    if (corpo.forcar_finalizacao) return {};
+    const erro = new Error("aberto");
+    erro.status = 409;
+    erro.detail = { codigo: "chamado_aberto_softexpert", numeros: ["UTIC-2026-1500"], fila_lida_em_texto: "03/12/2026 09:15" };
+    throw erro;
+  };
+  const outro = await atualizarDashboardCom({ carga: UM_FINALIZAVEL(), resposta: true, retorno: semCampo, marcar: ["UTIC-2026-1500"] });
+  assert.doesNotMatch(outro.dialogos.find(d => d.confirmar === "Forçar finalização").mensagem, /Falta descrição/);
 });
 
 test("FINALIZADO que não pode ser finalizado aparece com número e motivo no diálogo e na linha de status, sem calar", async () => {

@@ -2374,6 +2374,27 @@ class EnviarDashboardTests(unittest.TestCase):
             self.assertEqual(self._rodar_enviar(pasta, False, falha_close=True), 0)
             self.assertEqual(fin.ler_envio(Path(pasta))["status"], "concluido")
 
+    def test_successful_send_removes_the_local_copy_without_upload_notice_and_keeps_the_rest(self):
+        from domains import sebrae_finalizacao as fin
+
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            fin.gravar_resultado(raiz, {"resultados": [{"numero": "UTIC-2026-0001", "status": "ok"}], "copia_local_sem_envio": "aviso"})
+            self.assertEqual(self._rodar_enviar(pasta, False), 0)
+            self.assertEqual(fin.ler_resultado(raiz), {"resultados": [{"numero": "UTIC-2026-0001", "status": "ok"}]})
+        with tempfile.TemporaryDirectory() as pasta:  # falha ao regravar o resultado não derruba o envio confirmado
+            raiz = Path(pasta)
+            fin.gravar_resultado(raiz, {"copia_local_sem_envio": "aviso"})
+            with patch.object(fin, "gravar_resultado", side_effect=OSError("disco cheio")), patch.object(automacao, "log") as log:
+                self.assertEqual(self._rodar_enviar(pasta, False), 0)
+            self.assertIn("cópia local sem envio", str(log.call_args_list))
+        with tempfile.TemporaryDirectory() as pasta:  # envio que falha não tira o aviso
+            raiz = Path(pasta)
+            fin.gravar_resultado(raiz, {"copia_local_sem_envio": "aviso"})
+            with self.assertRaises(automacao.RotinaErro):
+                self._rodar_enviar(pasta, True)
+            self.assertEqual(fin.ler_resultado(raiz), {"copia_local_sem_envio": "aviso"})
+
     def test_independent_send_persists_cleanup_failure_and_blocks_another_upload(self):
         from domains import sebrae_finalizacao as fin
 

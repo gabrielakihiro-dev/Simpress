@@ -57,7 +57,7 @@ class Rotinas:
             raise KeyboardInterrupt
 
 
-def modulo(itens, leituras, aba):
+def modulo(itens, leituras, aba, declarada_vazia=True):
     chamadas = []
 
     def extrair(contexto, pagina, numero):
@@ -73,7 +73,7 @@ def modulo(itens, leituras, aba):
         SoftExpertErro=SoftExpertErro, SessaoExpirada=SessaoExpirada, ChamadoNaoConfere=ChamadoNaoConfere,
         ChamadoNaoEncontrado=ChamadoNaoEncontrado, SOFTEXPERT_URL="https://x", chamadas=chamadas,
         abrir_softexpert=lambda contexto: aba, listar_chamados=lambda pagina: itens, extrair_chamado=extrair,
-        garantir_login=lambda pagina, permitir_sso=False: None,
+        garantir_login=lambda pagina, permitir_sso=False: None, fila_declarada_vazia=lambda pagina: declarada_vazia,
     )
 
 
@@ -169,6 +169,53 @@ class LeituraTest(unittest.TestCase):
     def test_interrompida_nao_traz_de_volta_chamado_que_ja_entrou_no_dashboard(self):
         salvos = self._interrompida_com_anteriores(["UTIC-2026-0001", "UTIC-2026-0004"], ["UTIC-2026-0002", "UTIC-2026-0003", "UTIC-2026-0004"])
         self.assertEqual(salvos, {"UTIC-2026-0002", "UTIC-2026-0003"})
+
+    def test_grava_a_fila_aberta_inteira_com_a_hora_da_listagem(self):
+        # Decisão do usuário (03/12/2026): a última leitura da fila diz se o chamado ainda está aberto no SoftExpert (inclui os já lançados).
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        itens = [item("UTIC-2026-0001", "Já lançado"), item("UTIC-2026-0002", "Teclado"), item("sem número", "lixo")]
+        self.rodar(itens, {"UTIC-2026-0002": ChamadoSoftExpert("UTIC-2026-0002")})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001", "UTIC-2026-0002"})))
+
+    def test_lista_vazia_sem_o_aviso_de_lista_vazia_mantem_a_fila_aberta_anterior(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        mod = modulo([], {}, self.aba, declarada_vazia=False)
+        sebrae_leitura.executar(None, self.rotinas, state_dir=self.dir, modulo=mod)
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001"})))
+        self.assertTrue(any("fila aberta da leitura anterior foi mantida" in t for t in self.rotinas.logs))
+
+    def test_lista_completa_vazia_zera_a_fila_aberta_anterior(self):
+        # listar_chamados levanta em erro de paginação (nunca devolve parcial); vazia com o aviso do SoftExpert = central vazia
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        self.rodar([], {})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("depois", frozenset()))
+        self.assertTrue(any("nenhum chamado fica marcado como aberto" in t for t in self.rotinas.logs))
+
+    def test_lista_sem_nenhum_utic_valido_mantem_a_fila_aberta_anterior(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        self.rodar([item("sem número", "lixo")], {})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001"})))
+        self.assertTrue(any("fila aberta da leitura anterior foi mantida" in t for t in self.rotinas.logs))
+
+    def test_leitura_interrompida_ja_grava_a_fila_da_listagem_e_falha_na_lista_nao_mexe_nela(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rotinas.cancelar_em = "UTIC-2026-0003"
+        leituras = {n: ChamadoSoftExpert(n) for n in ("UTIC-2026-0002", "UTIC-2026-0003")}
+        with self.assertRaises(KeyboardInterrupt):
+            self.rodar([item(n, "x") for n in leituras], leituras)
+        fila = ("agora", frozenset(leituras))
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), fila)  # a listagem foi completa
+        mod = modulo([], {}, self.aba)
+        mod.listar_chamados = lambda pagina: (_ for _ in ()).throw(SessaoExpirada("login"))
+        with self.assertRaises(Rotinas.RotinaErro):
+            sebrae_leitura.executar(None, self.rotinas, state_dir=self.dir, modulo=mod)
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), fila)
 
     def buscas(self):
         return [i for i in sebrae_historico.listar(self.caminhos.historico)["itens"] if i["tipo"] == "busca"]
@@ -424,6 +471,79 @@ class LeituraTest(unittest.TestCase):
         self.assertNotIn("UTIC-2026-0004", mod.chamadas)
         self.assertEqual([c.numero for c in sebrae_novos.ler_novos(self.caminhos.novos)["chamados"]], ["UTIC-2026-0002"])
         self.assertTrue(self.aba.fechada)
+
+
+    def test_ausentes_no_dashboard_guarda_so_numero_titulo_e_data_sem_o_texto_da_linha(self):
+        # 0001 aberto no Dashboard (antigo), 0002 na coluna C com status encerrado (ausente), 0003 novo
+        sebrae_novos.salvar_existentes(
+            self.caminhos.existentes, ["UTIC-2026-0001", "UTIC-2026-0002"], "d.xlsx",
+            abertos=[{"numero": "UTIC-2026-0001", "chamado": "UTIC-2026-0001"}],
+        )
+        itens = [
+            types.SimpleNamespace(numero="UTIC-2026-0001", texto="UTIC-2026-0001 - Aberto antigo"),
+            types.SimpleNamespace(numero="UTIC-2026-0002", texto="UTIC-2026-0002 - Impressora sem conexão\nSolicitante Ana Souza\nHabilitada em\n26/10/2026, 09:15:00"),
+            types.SimpleNamespace(numero="UTIC-2026-0003", texto="UTIC-2026-0003 Teclado"),
+        ]
+        leituras = {"UTIC-2026-0003": ChamadoSoftExpert("UTIC-2026-0003", titulo="Teclado")}
+        self.rodar(itens, leituras)
+        bruto = self.caminhos.novos.read_text(encoding="utf-8")
+        self.assertNotIn("Ana Souza", bruto)
+        self.assertNotIn('"texto"', bruto)
+        ausentes = sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
+        self.assertEqual(ausentes, [{"numero": "UTIC-2026-0002", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}])
+
+    def test_linha_aberta_de_chave_linha_n_nao_vira_ausente_no_dashboard(self):
+        # UTIC repetido no Dashboard (linha antiga FINALIZADO + linha nova EM ABERTO): a aberta tem chave linha:<n>
+        sebrae_novos.salvar_existentes(
+            self.caminhos.existentes, ["UTIC-2026-0002"], "d.xlsx",
+            abertos=[{"numero": "linha:7", "chamado": "UTIC-2026-0002"}],
+        )
+        self.rodar([types.SimpleNamespace(numero="UTIC-2026-0002", texto="UTIC-2026-0002 - Impressora")], {})
+        self.assertEqual(sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"], [])
+
+    def test_fila_declarada_vazia_so_com_o_aviso_dentro_da_lista_e_sem_carregamento(self):
+        from scripts import sebrae_softexpert as S
+
+        class Loc:
+            def __init__(self, visivel, filhos=None):
+                self.visivel, self.filhos = visivel, filhos or {}
+
+            def filter(self, visible=True):
+                return self
+
+            def count(self):
+                return 1 if self.visivel else 0
+
+            def locator(self, seletor):
+                return self.filhos.get(seletor, Loc(False))
+
+            def get_by_text(self, _texto):
+                return self.filhos.get("texto", Loc(False))
+
+        class Pagina:
+            def __init__(self, carregando, aviso_na_lista, aviso_fora):
+                self.carregando, self.aviso_na_lista, self.aviso_fora = carregando, aviso_na_lista, aviso_fora
+
+            def locator(self, seletor):
+                if seletor == S.SEL_CARREGANDO:
+                    return Loc(self.carregando)
+                if seletor == S.SEL_LISTA:
+                    return Loc(True, {"texto": Loc(self.aviso_na_lista)})
+                return Loc(self.aviso_fora)
+
+            def get_by_text(self, _texto):
+                return Loc(self.aviso_fora)
+
+        self.assertTrue(S.fila_declarada_vazia(Pagina(False, True, False)))
+        self.assertFalse(S.fila_declarada_vazia(Pagina(True, True, False)))  # ainda carregando: mantém a fila anterior
+        self.assertFalse(S.fila_declarada_vazia(Pagina(False, False, True)))  # aviso fora da lista: mantém a fila anterior
+
+    def test_ausente_sem_titulo_seguro_fica_com_titulo_vazio(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0002"], "d.xlsx")
+        itens = [types.SimpleNamespace(numero="UTIC-2026-0002", texto="UTIC-2026-0002\nAna Souza\nImpressora")]
+        self.rodar(itens, {})
+        ausentes = sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
+        self.assertEqual([(a["numero"], a["titulo"]) for a in ausentes], [("UTIC-2026-0002", "")])
 
 
 if __name__ == "__main__":

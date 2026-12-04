@@ -170,6 +170,7 @@ class SebraeMixin:
             })
         pendentes = [p for p in novos.get("pendentes") or [] if isinstance(p, dict)]
         erros = _dict(novos.get("erros"))
+        ausentes = [a for a in novos.get("ausentes_dashboard") or [] if isinstance(a, dict)]
         return _aparar({
             "dashboard_importado": importado and {k: importado.get(k, "") for k in ("arquivo", "importado_em", "total")},
             "lidos_em": novos.get("lidos_em", ""),
@@ -181,6 +182,10 @@ class SebraeMixin:
             "pendentes": [{"numero": str(p.get("numero") or ""), "motivo": str(p.get("motivo") or "")}
                           for p in pendentes[:MAX_ITENS_LISTA]],
             "erros": [{"numero": str(n), "erro": str(m)} for n, m in list(erros.items())[:MAX_ITENS_LISTA]],
+            # Aberto no SoftExpert, ausente no Dashboard: só número, título e abertura (só leitura; conferir no SoftExpert).
+            "ausentes_dashboard_total": len(ausentes),
+            "ausentes_dashboard": [{"numero": str(a.get("numero") or ""), "titulo": texto(a.get("titulo")), "habilitada_em": str(a.get("habilitada_em") or "")}
+                                   for a in ausentes[:MAX_ITENS_LISTA]],
         })
 
     def proximo_passo_sebrae(self) -> Dict[str, Any]:

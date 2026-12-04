@@ -215,6 +215,8 @@ export interface NovosSebrae {
   ignorados?: number;
   pendentes?: Array<{ numero: string; motivo: string }>;
   erros?: Record<string, string>;
+  /** Aberto no SoftExpert, na coluna C do Dashboard, mas sem linha aberta nele (só número, título e abertura). */
+  ausentes_dashboard?: Array<{ numero: string; titulo: string; habilitada_em: string }>;
   formulario?: ItemNovoChamado[];
 }
 
@@ -510,7 +512,12 @@ export interface VisaoSebrae {
 export type ErroApi = Error & {
   status?: number;
   data?: { numero?: unknown; pdf_remocao_pendente?: unknown; pdf?: PdfAnexo | null; [chave: string]: unknown };
+  /** `detail` do corpo de erro (apiFetch); o 409 `chamado_aberto_softexpert` traz `numeros`, `sem_dados` e `fila_lida_em_texto`. */
+  detail?: unknown;
 };
+
+/** 409 de D=FINALIZADO com o chamado ainda aberto na última leitura da fila do SoftExpert (decisão do usuário, 03/12/2026). */
+export interface ChamadoAbertoSoftExpert { numeros: string[]; leitura: string; semDados: string[] }
 
 /** Um campo pesquisável de um cartão: rótulo, valor e se aparece na linha recolhida. */
 export interface CampoVisao { rotulo: string; valor: string; naLinha: boolean; norma: string }

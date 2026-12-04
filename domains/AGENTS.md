@@ -9,6 +9,7 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 - Senha do chamado (exceção de LGPD autorizada em 19/11/2026): só os valores omitidos, em `data/state/sebrae_credenciais.json`; tela só no clique em `Mostrar senha`, apagada ao finalizar ou quando a importação traz o chamado encerrado; nunca em log, Dashboard, histórico ou Assistente (`sebrae_credenciais.py`).
 - Observação e destaque só em `data/state/sebrae_observacoes.json`, nunca em planilha, SharePoint ou SoftExpert (`sebrae_observacoes.py`).
 - Finalizar é irreversível, só a pedido do usuário, um a um; descrição vazia é recusada antes de qualquer clique (`sebrae_finalizacao.py`).
+- D `FINALIZADO` de chamado na última leitura da fila do SoftExpert: 409 salvo `forcar_finalizacao: true` (registrado sem dado pessoal; o Assistente nunca força); só a `fechar` grava D/R após `ok` (03/12/2026, `sebrae_fila_aberta.py`).
 - Sugestão de A, B e J nunca é salva sozinha; IA opcional só com `SIMPRESS_SUGESTAO_IA=1` e texto mascarado (`sebrae_categoria*.py`).
 - Chamado encerrado vai para `data/state/sebrae_chamados_encerrados.json` sem texto nem nome; falha ao gravar bloqueia a importação (`sebrae_arquivo.py`).
 
