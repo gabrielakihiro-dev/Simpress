@@ -1847,7 +1847,18 @@ export interface Rotas {
   };
   "POST /api/outlook/email": {
     consulta: never;
-    corpo: EnviarEmailPayload;
+    corpo: EnviarEmailPayload | {
+  "conta": string;
+  "para"?: string;
+  "cc"?: string;
+  "assunto"?: string;
+  "corpo"?: string;
+  "nome"?: string;
+  "setor"?: string;
+  "modo": "abrir" | "enviar";
+  "confirmado"?: "true" | "false";
+  "anexos"?: Blob[];
+};
     resposta: unknown;
   };
   "GET /api/outlook/email/configuracao": {

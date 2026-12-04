@@ -86,7 +86,9 @@ def corpo_ts(operacao: Schema) -> str:
     conteudo = operacao.get("requestBody", {}).get("content", {})
     if not conteudo:
         return "never"
-    tipo = tipo_ts(next(iter(conteudo.values())).get("schema", {}))
+    # Rota que aceita mais de um formato (JSON ou multipart, ex.: POST /api/outlook/email): união dos tipos.
+    tipos = list(dict.fromkeys(tipo_ts(midia.get("schema", {})) for midia in conteudo.values()))
+    tipo = "unknown" if "unknown" in tipos else " | ".join(tipos)
     return tipo if operacao["requestBody"].get("required") else f"{tipo} | undefined"
 
 

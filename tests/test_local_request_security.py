@@ -113,6 +113,18 @@ class LocalRequestSecurityTests(unittest.TestCase):
                 self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path, method="POST", headers=[(b"content-length", str(limit + 1).encode())]), (413, False))
                 self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path, method="PUT", headers=[(b"content-length", str(main.MAX_API_REQUEST_BYTES + 1).encode())]), (413, False))
 
+    def test_outlook_email_limit_sits_above_the_router_limit_and_applies_only_to_post(self):
+        from domains import outlook_anexos
+
+        limit = main._local_request_safety_services.body_limits().outlook_email_request_bytes
+        self.assertGreater(limit, outlook_anexos.MAX_CORPO_FORMULARIO)
+        path = "/api/outlook/email"
+        # Between the router's limit and the middleware's, the router answers its own 413 with ``codigo``.
+        self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path, method="POST", headers=[(b"content-length", str(outlook_anexos.MAX_CORPO_FORMULARIO + 1).encode())]), (200, True))
+        self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path, method="POST", headers=[(b"content-length", str(limit + 1).encode())]), (413, False))
+        self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path, method="PUT", headers=[(b"content-length", str(main.MAX_API_REQUEST_BYTES + 1).encode())]), (413, False))
+        self.assertEqual(run_boundary(("127.0.0.1", 1234), path=path + "/modelos", method="POST", headers=[(b"content-length", str(main.MAX_API_REQUEST_BYTES + 1).encode())]), (413, False))
+
     def test_every_response_carries_the_browser_hardening_headers(self):
         for client, expected in ((("127.0.0.1", 1234), 200), (("192.0.2.1", 1234), 403)):
             with self.subTest(client=client):

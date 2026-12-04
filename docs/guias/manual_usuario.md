@@ -112,6 +112,8 @@ Para ler a linha do tempo, use os botões de filtro (**Tudo** ou um tipo, como *
 
 **Relatório mensal (F8):** abra em **Ferramentas › Relatório mensal** (ou tecle `F8`). A aba **Tendências** mostra como estão os últimos 30 ou 90 dias, conforme o seletor **Período**, sem depender do mês escolhido na barra. Ela traz o tempo médio, em dias, para fechar as OS (só as que têm data de criação e de conclusão) e quantos computadores ficaram sem acesso há 7 dias ou mais em cada atualização do inventário. Essa aba só lê os dados: não grava nada e não muda a planilha do relatório.
 
+**E-mail pelo Outlook com anexos (Home, 04/12/2026):** selecione o equipamento e clique em **Enviar e-mail**. No diálogo **E-mail pelo Outlook**, use a área **Anexos** para escolher arquivos PDF, Excel (xlsx ou xls), Word (docx ou doc), PNG ou JPG: até 10 arquivos e 20 MB no total. Arquivos com macro ou com extensão que não bate com o conteúdo não são aceitos; a mensagem mostra o nome do arquivo. Se algum anexo falhar, o e-mail nem abre nem envia. Depois, use **Abrir no Outlook** ou **Enviar pelo Outlook**; no envio com anexos, a confirmação pergunta **Enviar agora, sem abrir no Outlook?**. Os anexos não ficam salvos: ao fechar o diálogo, somem. O Assistente não anexa arquivos nem envia e-mails.
+
 ## 4. Atualizar a base EquipamentosDetalhes
 
 A base oficial de equipamentos é o `EquipamentosDetalhes` mais recente que você receber. Ela fica salva em `data/planilhas_entrada/EquipamentosDetalhes_atual.xlsx`. Cada atualização **substitui** a base anterior (não soma linhas de versões antigas), e o sistema guarda um backup automático do que estava ativo.

@@ -3,13 +3,15 @@
 Escrita externa (criar ou enviar e-mail no Outlook do usuário) só por clique explícito; escrita local só em
 ``data/state/outlook_email_modelos.json``; o texto padrão do Modelo 1 pode vir de
 ``data/state/outlook_modelo_cabo_padrao.json`` (só leitura, git-ignorado). Nenhum log leva corpo, destinatários, nomes, nome de modelo ou termo
-buscado: só modo, id da conta e código ou classe do erro.
+buscado: só modo, id da conta, quantidade e tamanho total dos anexos (nunca o nome) e código ou classe do erro.
+Anexos (04/12/2026): ``domains/outlook_anexos.py``.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -18,12 +20,13 @@ import threading
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Optional, Sequence, TypeVar
 
 from core.config import local_setting
 from core.integrity import FileBusyError, FileTransactionError, atomic_write_json, lock_paths
 from domains import entra_users
 from domains.equipment_search import normalize_search_term
+from domains.outlook_anexos import AnexoGravado, total_bytes
 from domains.sebrae_observacoes import agora_iso
 
 T = TypeVar("T")
@@ -32,6 +35,9 @@ logger = logging.getLogger(__name__)
 SCRIPT_PS1 = Path(__file__).with_name("outlook_mail.ps1")
 VAR_SEM_ENVIO = "SIMPRESS_OUTLOOK_SEM_ENVIO"
 TIMEOUT_S = 60
+# Com anexos o Outlook copia cada arquivo para o item: 5 s a mais por MB (arredondado para cima), até o teto.
+TIMEOUT_POR_MB_S = 5
+TIMEOUT_MAX_S = 180
 
 CONTA_PADRAO = "sebrae"
 # O front recebe as contas só pela API: o teste de privacidade proíbe estes domínios no HTML e no JS.
@@ -87,6 +93,7 @@ MSG_ABRIR_DEMORA = (
 MSG_MARCADOR = "Preencha o nome da pessoa e o setor antes de enviar."
 MSG_OCUPADO = "Já há um e-mail sendo preparado. Aguarde."
 MSG_SEM_ENVIO = "O envio real está desativado neste computador."
+MSG_ANEXO_FALHOU = "O Outlook não conseguiu anexar os arquivos. Nada foi aberto nem enviado; tente de novo."
 # Sem texto aprovado: mensagens técnicas, escolhidas aqui.
 MSG_CONFIRMAR = "O envio exige confirmação."
 MSG_MODELOS_ILEGIVEIS = (
@@ -473,6 +480,13 @@ def _substituir(texto: str, valores: dict[str, str]) -> str:
     return re.sub(r"\{(nome|setor)\}", lambda achado: valores[achado.group(1)], texto)
 
 
+def timeout_para(bytes_anexos: int) -> int:
+    """Prazo do PowerShell: ``TIMEOUT_S`` sem anexos; com eles, 5 s a mais por MB, até ``TIMEOUT_MAX_S``."""
+    if bytes_anexos <= 0:
+        return TIMEOUT_S
+    return min(TIMEOUT_S + TIMEOUT_POR_MB_S * math.ceil(bytes_anexos / (1024 * 1024)), TIMEOUT_MAX_S)
+
+
 def envio_desativado() -> bool:
     """Lido a cada pedido: com SIMPRESS_OUTLOOK_SEM_ENVIO=1 o envio real é recusado; o ``abrir`` continua."""
     return os.environ.get(VAR_SEM_ENVIO, "").strip().lower() in ("1", "true", "sim", "yes")
@@ -510,7 +524,7 @@ class EmailOutlook:
             raise _invalido("Informe o destinatário no campo Para.")
         return {"modo": modo, "conta": conta, **campos}
 
-    def _chamar(self, pedido: dict[str, str]) -> SaidaPowerShell:
+    def _chamar(self, pedido: dict[str, Any], timeout: int = TIMEOUT_S) -> SaidaPowerShell:
         comando = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", str(self._script.resolve()),
@@ -519,7 +533,7 @@ class EmailOutlook:
         opcoes: dict[str, Any] = {
             "input": json.dumps(pedido, ensure_ascii=False).encode("utf-8"),
             "capture_output": True,
-            "timeout": TIMEOUT_S,
+            "timeout": timeout,
         }
         if os.name == "nt":
             opcoes["creationflags"] = subprocess.CREATE_NO_WINDOW
@@ -564,21 +578,35 @@ class EmailOutlook:
             raise ErroOutlook(422, MSG_DESTINATARIO, codigo="destinatario_nao_resolvido")
         if codigo == "outlook_fechado":
             raise ErroOutlook(503, MSG_FECHADO, codigo="outlook_fechado")
+        if codigo == "anexo_falhou":
+            # O script anexa antes de abrir a janela e antes do marcador: o rascunho foi descartado.
+            raise ErroOutlook(503, MSG_ANEXO_FALHOU, codigo="anexo_falhou")
         raise ErroOutlook(503, MSG_INDISPONIVEL, codigo="outlook_indisponivel")
 
-    def processar(self, dados: dict[str, Any]) -> dict[str, Any]:
-        # O log só leva ids conhecidos: valor livre vindo do pedido nunca entra nele.
+    def processar(
+        self, dados: dict[str, Any], *, anexos: Sequence[AnexoGravado] = (), pasta_anexos: Optional[Path] = None,
+    ) -> dict[str, Any]:
+        """``anexos`` já gravados e conferidos em ``pasta_anexos`` (``domains.outlook_anexos``); quem criou a pasta a apaga."""
+        # O log só leva ids conhecidos, a quantidade e o tamanho dos anexos: valor livre do pedido (corpo, destinatários,
+        # nome de arquivo) nunca entra nele.
         modo = dados.get("modo") if dados.get("modo") in ("abrir", "enviar") else "invalido"
         conta = dados.get("conta") if isinstance(dados.get("conta"), str) and dados["conta"] in CONTAS_REMETENTE else "desconhecida"
+        quantidade, tamanho = len(anexos), total_bytes(anexos)
         try:
-            resposta = self._processar(dados)
+            resposta = self._processar(dados, anexos, pasta_anexos)
         except ErroOutlook as erro:
-            logger.warning("Outlook e-mail: modo=%s conta=%s codigo=%s", modo, conta, erro.codigo)
+            logger.warning(
+                "Outlook e-mail: modo=%s conta=%s anexos=%d bytes=%d codigo=%s", modo, conta, quantidade, tamanho, erro.codigo,
+            )
             raise
-        logger.info("Outlook e-mail: modo=%s conta=%s status=%s", modo, conta, resposta["status"])
+        logger.info(
+            "Outlook e-mail: modo=%s conta=%s anexos=%d bytes=%d status=%s", modo, conta, quantidade, tamanho, resposta["status"],
+        )
         return resposta
 
-    def _processar(self, dados: dict[str, Any]) -> dict[str, Any]:
+    def _processar(
+        self, dados: dict[str, Any], anexos: Sequence[AnexoGravado], pasta_anexos: Optional[Path],
+    ) -> dict[str, Any]:
         pedido = self._validar(dados)
         modo, conta = pedido["modo"], pedido["conta"]
         valores = {"nome": pedido.pop("nome_pessoa") or MARCADOR_NOME, "setor": pedido.pop("setor") or MARCADOR_SETOR}
@@ -592,13 +620,20 @@ class EmailOutlook:
             # No abrir o marcador é aceito (o usuário edita no Outlook); no enviar ele bloqueia.
             if any(m in pedido[campo] for m in (MARCADOR_NOME, MARCADOR_SETOR) for campo in ("assunto", "corpo")):
                 raise ErroOutlook(422, MSG_MARCADOR, codigo="marcador_pendente")
+        entrada: dict[str, Any] = {
+            "modo": modo, "conta_email": CONTAS_REMETENTE[conta]["email"],
+            "para": pedido["para"], "cc": pedido["cc"], "assunto": pedido["assunto"], "corpo": pedido["corpo"],
+        }
+        if anexos:
+            # Caminhos só pelo stdin (nunca na linha de comando), absolutos e dentro da pasta do envio; o script confere.
+            if pasta_anexos is None or any(anexo.caminho.parent != Path(pasta_anexos) for anexo in anexos):
+                raise ErroOutlook(503, MSG_ANEXO_FALHOU, codigo="anexo_falhou")
+            entrada["pasta_anexos"] = str(pasta_anexos)
+            entrada["anexos"] = [str(anexo.caminho) for anexo in anexos]
         if not self._trava.acquire(blocking=False):
             raise ErroOutlook(409, MSG_OCUPADO, codigo="ocupado")
         try:
-            saida = self._chamar({
-                "modo": modo, "conta_email": CONTAS_REMETENTE[conta]["email"],
-                "para": pedido["para"], "cc": pedido["cc"], "assunto": pedido["assunto"], "corpo": pedido["corpo"],
-            })
+            saida = self._chamar(entrada, timeout_para(total_bytes(anexos)))
         finally:
             self._trava.release()
         return self._interpretar(modo, conta, saida)

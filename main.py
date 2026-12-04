@@ -96,7 +96,9 @@ from core.config import (
     REGIONAL_REPRESENTATIVES_FILE,
     REGIONAL_REPRESENTATIVE_DEFAULTS_FILE,
     OUTLOOK_MODELO_CABO_DEFAULTS_FILE,
+    OUTLOOK_ANEXOS_TMP_DIR,
 )
+from core.limpeza_temporarios import limpar_pastas_anexos_outlook
 from routers.inventory_history import (
     ComparisonAnnotationPayload,
     ComparisonRestorePayload,
@@ -238,7 +240,8 @@ from routers.ux_chamados import create_ux_chamados_router
 from domains.ux_chamados import ChamadosUX
 from domains.ux_chamados_browser import conectar_ux
 from routers.ux_ticket import create_ux_ticket_router
-from routers.outlook_mail import create_outlook_mail_router
+from routers.outlook_mail import ESQUEMAS_OPENAPI as OUTLOOK_ESQUEMAS_OPENAPI, create_outlook_mail_router
+from domains import outlook_anexos
 from routers.assinatura_tecnico import create_assinatura_tecnico_router
 from domains.lembretes import ler_resumo_agendados
 from routers.lembretes import create_lembretes_router
@@ -1083,6 +1086,13 @@ async def lifespan(app: FastAPI):
             load_database()
         except LocalJsonCorruptionError as error:
             logger.error("Estado local preservado: %s", error)
+        # Sobras de anexos do e-mail pelo Outlook (queda no meio de um envio); fora do projeto, nunca bloqueia a subida.
+        try:
+            apagadas = limpar_pastas_anexos_outlook(OUTLOOK_ANEXOS_TMP_DIR)
+            if apagadas:
+                logger.info("Pastas temporárias de anexos do Outlook removidas: %s.", apagadas)
+        except Exception as error:
+            logger.warning("A limpeza dos anexos temporários do Outlook não terminou (%s).", type(error).__name__)
         _report_startup_readiness_best_effort()
 
     # Workers start only after the base is loaded, as before; disk work stays off the loop.
@@ -1281,6 +1291,7 @@ _local_request_safety_services = LocalRequestSafetyServices(
         entra_csv_request_bytes=entra_users.MAX_CSV_BYTES + MAX_API_REQUEST_BYTES,
         assistant_audio_request_bytes=MAX_ASSISTANT_AUDIO_BYTES,
         assistant_attachment_request_bytes=MAX_ASSISTANT_ATTACHMENT_BYTES + 64 * 1024,
+        outlook_email_request_bytes=outlook_anexos.MAX_CORPO_FORMULARIO + outlook_anexos.MARGEM_FORMULARIO,
     ),
     upload_admission=lambda: UPLOAD_ADMISSION,
     idempotent_upload_wait_seconds=lambda: IDEMPOTENT_UPLOAD_ADMISSION_WAIT_SECONDS,
@@ -1611,6 +1622,20 @@ app.include_router(create_lembretes_router(STATE_DIR / "lembretes.json"))
 # Versionado de propósito: o padrão salvo pelo usuário entra no próximo commit.
 app.include_router(create_modelos_chamado_router(BASE_DIR / "config" / "modelos_chamado.json"))
 app.include_router(create_assinatura_tecnico_router(STATE_DIR / "assinatura_tecnico.svg"))
+
+_openapi_padrao = app.openapi
+
+
+def _openapi_com_esquemas_extras() -> Dict[str, Any]:
+    """OpenAPI do FastAPI mais os modelos que só aparecem em ``openapi_extra`` (POST /api/outlook/email)."""
+    if app.openapi_schema is not None:
+        return app.openapi_schema
+    esquema = _openapi_padrao()  # guarda em app.openapi_schema o mesmo dicionário, completado aqui uma vez
+    esquema.setdefault("components", {}).setdefault("schemas", {}).update(OUTLOOK_ESQUEMAS_OPENAPI)
+    return esquema
+
+
+app.openapi = _openapi_com_esquemas_extras  # type: ignore[method-assign]
 
 
 def aplicar_alteracao_apelido(

@@ -8,9 +8,10 @@ import type { KeyboardEvent } from "react";
 import { apiFetch, type ApiFetchOptions } from "../../api";
 import { lerEstado } from "../../estado-app";
 import {
-  ATRASO_BUSCA, ATRASO_SALVAR, ID_CABO, TEXTO, contaInicial, dividir, falhaEmail, inserirContato, marcadorPendente, mensagemDeErro,
-  podeBuscar, proximoAtivo, resultadoEmail, rotuloContato, substituirTokens, temDestinatario, textoConfirmacaoEnvio, textoCopiado,
-  tokenFinal, tokensParaResolver, type Conta, type Contato, type ErroApi, type ModoEmail, type TipoAviso,
+  ATRASO_BUSCA, ATRASO_SALVAR, ID_CABO, TEXTO, TEXTO_ANEXOS, conferirAnexos, contaInicial, dividir, falhaEmail, inserirContato,
+  marcadorPendente, mensagemDeErro, podeBuscar, proximoAtivo, resultadoEmail, rotuloContato, substituirTokens, temDestinatario,
+  textoConfirmacaoEnvio, textoCopiado, tokenFinal, tokensParaResolver,
+  type Conta, type Contato, type ErroApi, type ModoEmail, type TipoAviso,
 } from "./regras-puro";
 
 const MODAL = "modal-email-outlook";
@@ -55,7 +56,11 @@ export interface Estado {
   status: string;
   statusTipo: TipoAviso | "";
   combos: Record<CampoCombo, ComboEstado>;
+  anexos: ItemAnexoTela[]; // só nome, tamanho e id; os File ficam em "arquivos"
+  anexosErro: string;
 }
+
+export interface ItemAnexoTela { id: number; nome: string; tamanho: number }
 
 // Ações da aplicação publicadas em window por frontend/src/aplicacao/app.ts (fora de frontend/types/globais.d.ts).
 interface AppAntigo {
@@ -72,7 +77,11 @@ let estado: Estado = {
   pronto: false, ocupado: false, modelos: [], contas: [], modeloSelecionado: "", restaurarVisivel: false, semDiretorio: false,
   nome: "", conta: "", para: "", cc: "", assunto: "", corpo: "", nomePessoa: "", setor: "",
   autosave: "", autosaveErro: false, status: "", statusTipo: "", combos: { para: COMBO_VAZIO, cc: COMBO_VAZIO },
+  anexos: [], anexosErro: "",
 };
+// Os arquivos anexados (não persistem entre aberturas do diálogo); o estado da tela guarda só nome, tamanho e id.
+let arquivos: { id: number; arquivo: File }[] = [];
+let proximoAnexo = 1;
 const ouvintes = new Set<() => void>();
 function mudar(parcial: Partial<Estado>) {
   estado = { ...estado, ...parcial };
@@ -107,9 +116,11 @@ const lerCampo = (campo: CampoModelo) => estado[campo];
 const diretorioDisponivel = () => Boolean(config?.diretorio?.disponivel);
 const sincronizar = () => mudar({ pronto: Boolean(config), ocupado });
 
-function chamar<T>(caminho: string, { metodo = "GET", dados, erro = TEXTO.falha }: { metodo?: string; dados?: unknown; erro?: string } = {}) {
+function chamar<T>(caminho: string, { metodo = "GET", dados, formulario, erro = TEXTO.falha }: { metodo?: string; dados?: unknown; formulario?: FormData; erro?: string } = {}) {
   const opcoes: ApiFetchOptions & { responseType?: "json" } = { method: metodo, errorMessage: erro };
-  if (dados !== undefined) Object.assign(opcoes, { headers: JSON_HEADERS, body: JSON.stringify(dados) });
+  // FormData sem Content-Type: o navegador põe o boundary.
+  if (formulario) opcoes.body = formulario;
+  else if (dados !== undefined) Object.assign(opcoes, { headers: JSON_HEADERS, body: JSON.stringify(dados) });
   return apiFetch<T>(API + caminho, opcoes);
 }
 
@@ -448,8 +459,9 @@ export async function abrirEmailOutlook() {
   flushSync(() => mudar({
     pronto: false, ocupado, modelos: [], contas: [], modeloSelecionado: "", restaurarVisivel: false, semDiretorio: false,
     nome: "", conta: "", para: "", cc: "", assunto: "", corpo: "", nomePessoa: String(equipamento.nome_pessoa || "").trim(), setor: "",
-    autosave: "", autosaveErro: false, status: "", statusTipo: "",
+    autosave: "", autosaveErro: false, status: "", statusTipo: "", anexos: [], anexosErro: "",
   }));
+  limparAnexos();
   app().abrirModalAcessivel(MODAL, "#email-modelo", "fecharEmailOutlook");
   try {
     await cadeia; // um salvamento da sessão anterior precisa chegar antes de ler os modelos de novo
@@ -477,6 +489,7 @@ export function fecharEmailOutlook() {
   aberto = false;
   geracao += 1;
   reiniciarCombos();
+  limparAnexos();
   app().fecharModalAcessivel(MODAL);
   return salvando;
 }
@@ -569,6 +582,29 @@ export function restaurarModeloEmail() {
   });
 }
 
+// ---------------------------------------------------------------- anexos
+
+function limparAnexos() {
+  arquivos = [];
+  mudar({ anexos: [], anexosErro: "" });
+}
+
+// Confere extensão e limites antes de enviar (o servidor confere de verdade); recusado fica fora, aceito entra.
+export function adicionarAnexos(lista: FileList | File[] | null) {
+  if (!aberto || !config || ocupado) return;
+  const novos = Array.from(lista || []).map(arquivo => ({ arquivo, nome: arquivo.name, tamanho: arquivo.size }));
+  if (!novos.length) return;
+  const { aceitos, erro } = conferirAnexos(arquivos.map(({ arquivo }) => ({ nome: arquivo.name, tamanho: arquivo.size })), novos);
+  arquivos = [...arquivos, ...aceitos.map(({ arquivo }) => ({ id: proximoAnexo++, arquivo }))];
+  mudar({ anexos: arquivos.map(({ id, arquivo }) => ({ id, nome: arquivo.name, tamanho: arquivo.size })), anexosErro: erro });
+}
+
+export function removerAnexo(id: number) {
+  if (ocupado) return;
+  arquivos = arquivos.filter(item => item.id !== id);
+  mudar({ anexos: estado.anexos.filter(item => item.id !== id), anexosErro: "" });
+}
+
 export async function copiarTextoEmail() {
   if (!aberto || !config) return;
   const texto = textoCopiado(estado.assunto, estado.corpo, estado.nomePessoa, estado.setor);
@@ -596,7 +632,7 @@ function executarEmail(modo: ModoEmail) {
       }
       if (marcadorPendente(lerCampo("assunto"), lerCampo("corpo"), estado.nomePessoa, estado.setor)) return mostrarStatus(TEXTO.marcador, "erro");
       const confirmou = await app().confirmarAcao({
-        titulo: "Enviar o e-mail pelo Outlook?",
+        titulo: arquivos.length ? TEXTO_ANEXOS.confirmarTitulo : "Enviar o e-mail pelo Outlook?",
         mensagem: textoConfirmacaoEnvio(emailDaConta(), lerCampo("para"), lerCampo("cc")),
         confirmar: "Enviar",
         cancelar: "Cancelar",
@@ -604,16 +640,23 @@ function executarEmail(modo: ModoEmail) {
       if (!confirmou || !vigente()) return;
     }
     try {
-      const resposta = await chamar<{ status?: string; aviso?: string }>("/email", {
-        metodo: "POST",
-        dados: {
-          conta: lerCampo("conta"), para: lerCampo("para"), cc: lerCampo("cc"),
-          assunto: lerCampo("assunto"), corpo: lerCampo("corpo"),
-          nome: estado.nomePessoa, setor: estado.setor,
-          modo, confirmado: modo === "enviar",
-        },
-      });
+      const campos = {
+        conta: lerCampo("conta"), para: lerCampo("para"), cc: lerCampo("cc"),
+        assunto: lerCampo("assunto"), corpo: lerCampo("corpo"),
+        nome: estado.nomePessoa, setor: estado.setor,
+        modo, confirmado: modo === "enviar",
+      };
+      const enviados = arquivos.length;
+      // Sem anexos segue JSON, como antes; com anexos vai multipart (confirmado só "true" ou "false").
+      let formulario: FormData | undefined;
+      if (enviados) {
+        formulario = new FormData();
+        for (const [chave, valor] of Object.entries(campos)) formulario.append(chave, String(valor));
+        for (const { arquivo } of arquivos) formulario.append("anexos", arquivo, arquivo.name);
+      }
+      const resposta = await chamar<{ status?: string; aviso?: string }>("/email", { metodo: "POST", ...(formulario ? { formulario } : { dados: campos }) });
       const resultado = resultadoEmail(resposta, modo);
+      if (resposta?.status === "enviado" && vigente()) limparAnexos();
       avisar(resultado.texto, resultado.tipo, vigente());
     } catch (erro) {
       // Sem status HTTP a resposta se perdeu: um envio real pode ou não ter saído.

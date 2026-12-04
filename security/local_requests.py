@@ -59,6 +59,8 @@ class RequestBodyLimits:
     entra_csv_request_bytes: int
     assistant_audio_request_bytes: int
     assistant_attachment_request_bytes: int
+    # POST /api/outlook/email com anexos: acima do teto do router, para o 413 com ``codigo`` dele chegar primeiro.
+    outlook_email_request_bytes: int
 
 
 @dataclass(frozen=True)
@@ -259,6 +261,7 @@ class LocalRequestSafetyMiddleware:
         is_ux_alias_upload = path == "/api/automacao/ux-apelidos" and scope.get("method") == "POST"
         is_sebrae_dashboard_upload = path == "/api/sebrae/dashboard" and scope.get("method") == "POST"
         is_sebrae_pdf_upload = scope.get("method") == "POST" and re.fullmatch(r"/api/sebrae/chamados/[^/]+/anexo", path) is not None
+        is_outlook_email = path == "/api/outlook/email" and scope.get("method") == "POST"
         limits = services.body_limits()
         body_limit = (
             limits.upload_request_bytes if is_inventory_upload
@@ -270,6 +273,7 @@ class LocalRequestSafetyMiddleware:
             else MAX_UX_ALIAS_BYTES + 1024 * 1024 if is_ux_alias_upload
             else limits.upload_bytes + 1024 * 1024 if is_sebrae_dashboard_upload
             else limits.assistant_attachment_request_bytes if is_sebrae_pdf_upload
+            else limits.outlook_email_request_bytes if is_outlook_email
             else limits.api_request_bytes if path.startswith("/api/")
             else None
         )
