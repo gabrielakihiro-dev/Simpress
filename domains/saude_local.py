@@ -27,7 +27,8 @@ from domains.assistant_lgpd import mascarar_cpfs
 # only the existing ones are listed.
 NomeJson = Literal[
     "assistente_busca_web.json", "assistente_conversas.json", "assistente_instrucoes.json", "assistente_notas.json",
-    "backups_regionais.json", "dashboard_agendamento.json", "historico_alteracoes.json", "historico_chamados.json",
+    "backups_regionais.json", "coleta_pecas_historico.json",
+    "coleta_pecas_padroes.json", "dashboard_agendamento.json", "historico_alteracoes.json", "historico_chamados.json",
     "historico_transferencias.json", "inventory_update_idempotency.json", "lembretes.json", "nomes_pessoas_manuais.json",
     "operacao_cobertura.json", "operacao_cobertura_arquivados.json", "os_chamados_vinculos.json",
     "os_marcas_finalizacao.json", "os_observacoes.json", "outlook_email_modelos.json", "outlook_modelo_cabo_padrao.json",
