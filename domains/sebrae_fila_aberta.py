@@ -4,7 +4,8 @@ Fonte: a última leitura completa da fila de chamados (rotina de Novos, ``fila_a
 ``data/state/sebrae_novos.json``). Um UTIC dessa fila que ia ao Dashboard como FINALIZADO sem passar pela rotina ``fechar``
 (edição manual, "Atualizar sem finalizar", ou registro "finalizado por outro técnico") é recusado com 409, salvo
 ``forcar_finalizacao: true`` (clique do usuário no modal). Ficam livres: chamado já finalizado por este site (``ok`` ou outro
-técnico), chamado já forçado contra a mesma leitura e qualquer chamado quando nenhuma leitura da fila foi registrada.
+técnico) e qualquer chamado quando nenhuma leitura da fila foi registrada. Forçar não libera o próximo envio: cada envio com
+D=FINALIZADO de chamado na fila exige ``forcar`` de novo (revisão de 04/12/2026).
 O caminho ``ok`` da rotina ``fechar`` nunca passa por aqui: o próprio SoftExpert confirmou.
 """
 
@@ -16,7 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable, List, Tuple
 
-from core.errors import DomainConflictError
+from core.errors import DomainBusyError, DomainConflictError
+from core.integrity import FileBusyError
 from domains import sebrae_finalizacao as fin, sebrae_novos
 from domains.sebrae_chamados import chave_do_numero
 
@@ -27,7 +29,7 @@ CODIGO = "chamado_aberto_softexpert"
 
 @dataclass(frozen=True)
 class Liberacao:
-    """``forcados``: UTICs que só passaram por ``forcar`` (o chamador grava a auditoria depois de gravar a cópia)."""
+    """``forcados``: UTICs que só passaram por ``forcar`` (o chamador grava a auditoria antes de gravar a cópia ou devolver o download)."""
 
     fila_lida_em: str = ""
     forcados: Tuple[str, ...] = ()
@@ -71,13 +73,13 @@ def ainda_abertos(state_dir: Path, numeros: Iterable[str]) -> Tuple[str, List[st
     estado = fin.ler_estado(state_dir)  # ilegível: DomainBusyError (503), nada é gravado
     return lida_em, [
         n for n in candidatos
-        if not fin.ja_finalizado_no_item(estado.get(n, {})) and not fin.forcada_na_leitura(estado.get(n, {}), lida_em)
+        if not fin.ja_finalizado_no_item(estado.get(n, {}))
     ]
 
 
 def exigir_fora_da_fila(state_dir: Path, numeros: Iterable[str], forcar: bool) -> Liberacao:
     """409 (``codigo`` = ``chamado_aberto_softexpert``) se algum de ``numeros`` ainda estava aberto na última leitura e
-    ``forcar`` não é True. Com ``forcar``, devolve os forçados; chame ``registrar_forcados`` depois de gravar a cópia."""
+    ``forcar`` não é True. Com ``forcar``, devolve os forçados; chame ``registrar_forcados`` antes de gravar a cópia."""
     lida_em, bloqueados = ainda_abertos(state_dir, numeros)
     if not bloqueados:
         return Liberacao(lida_em)
@@ -90,7 +92,10 @@ def exigir_fora_da_fila(state_dir: Path, numeros: Iterable[str], forcar: bool) -
 
 
 def registrar_forcados(state_dir: Path, liberacao: Liberacao) -> None:
-    """Auditoria "finalização forçada no Dashboard" (só número, data/hora e hora da leitura). Falha levanta: nenhuma rotina é disparada depois."""
+    """Auditoria "finalização forçada no Dashboard" (só número, data/hora e hora da leitura). Falha levanta (503): nada é gravado nem devolvido depois."""
     for numero in liberacao.forcados:
-        fin.registrar_finalizacao_forcada(state_dir, numero, liberacao.fila_lida_em)
+        try:
+            fin.registrar_finalizacao_forcada(state_dir, numero, liberacao.fila_lida_em)
+        except (OSError, FileBusyError) as erro:  # DomainBusyError (estado ilegível) já é 503
+            raise DomainBusyError("Não consegui registrar a finalização forçada; nada foi gravado. Tente de novo.") from erro
         logger.info("%s: finalização forçada no Dashboard (aberto na leitura da fila de %s).", numero, liberacao.fila_lida_em)

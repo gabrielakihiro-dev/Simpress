@@ -371,6 +371,11 @@ test("resumos do início e do fim da finalização em massa contam cada resultad
   const resultado = { resultados: [{ status: "ok" }, { status: "ok" }, { status: "ja_finalizado" }, { status: "erro" }, { status: "nao_encontrado" }, { status: "sem_descricao" }] };
   assert.equal(resumoResultado(resultado), "Finalização no SoftExpert terminada: 2 finalizado(s), 1 já finalizado(s), 1 com erro, 1 não encontrado(s), 1 sem descrição.");
   assert.equal(resumoResultado({ resultados: [], cancelado: true }), "Finalização cancelada. O Dashboard não foi marcado como finalizado.");
+  // Revisão (04/12/2026): interrompida depois de gravar D/R na cópia local, a tela diz isso e que falta "Enviar ao SharePoint".
+  const copia = "A cópia local já tem o FINALIZADO dos chamados finalizados; falta Enviar ao SharePoint.";
+  assert.equal(resumoResultado({ resultados: [], cancelado: true, copia_local_sem_envio: copia }), `Finalização cancelada. ${copia}`);
+  assert.equal(resumoResultado({ resultados: [], copia_local_sem_envio: copia }), `Finalização interrompida. ${copia}`);
+  assert.equal(resumoResultado({ resultados: [{ status: "erro" }], cancelado: true, copia_local_sem_envio: copia }), `Finalização cancelada: 1 com erro. ${copia}`);
   assert.match(resumoResultado({ resultados: [{ status: "ok" }, { status: "finalizado_outro_tecnico" }, { status: "finalizado_outro_tecnico" }] }), /2 finalizado\(s\) por outro técnico/);
   // incerto (Finalizar clicado sem confirmação) e sem_encerramento entram no resumo; antes viravam "terminada: ."
   assert.equal(resumoResultado({ resultados: [{ status: "incerto" }, { status: "sem_encerramento" }] }),

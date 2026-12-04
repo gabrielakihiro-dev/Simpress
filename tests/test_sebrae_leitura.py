@@ -57,7 +57,7 @@ class Rotinas:
             raise KeyboardInterrupt
 
 
-def modulo(itens, leituras, aba):
+def modulo(itens, leituras, aba, declarada_vazia=True):
     chamadas = []
 
     def extrair(contexto, pagina, numero):
@@ -73,7 +73,7 @@ def modulo(itens, leituras, aba):
         SoftExpertErro=SoftExpertErro, SessaoExpirada=SessaoExpirada, ChamadoNaoConfere=ChamadoNaoConfere,
         ChamadoNaoEncontrado=ChamadoNaoEncontrado, SOFTEXPERT_URL="https://x", chamadas=chamadas,
         abrir_softexpert=lambda contexto: aba, listar_chamados=lambda pagina: itens, extrair_chamado=extrair,
-        garantir_login=lambda pagina, permitir_sso=False: None,
+        garantir_login=lambda pagina, permitir_sso=False: None, _lista_declarada_vazia=lambda pagina: declarada_vazia,
     )
 
 
@@ -177,8 +177,17 @@ class LeituraTest(unittest.TestCase):
         self.rodar(itens, {"UTIC-2026-0002": ChamadoSoftExpert("UTIC-2026-0002")})
         self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001", "UTIC-2026-0002"})))
 
+    def test_lista_vazia_sem_o_aviso_de_lista_vazia_mantem_a_fila_aberta_anterior(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        mod = modulo([], {}, self.aba, declarada_vazia=False)
+        sebrae_leitura.executar(None, self.rotinas, state_dir=self.dir, modulo=mod)
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001"})))
+        self.assertTrue(any("fila aberta da leitura anterior foi mantida" in t for t in self.rotinas.logs))
+
     def test_lista_completa_vazia_zera_a_fila_aberta_anterior(self):
-        # listar_chamados levanta em erro de paginação (nunca devolve parcial): lista vazia = central vazia, a fila anterior sai
+        # listar_chamados levanta em erro de paginação (nunca devolve parcial); vazia com o aviso do SoftExpert = central vazia
         sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
         self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
         self.rotinas.agora_iso = lambda: "depois"

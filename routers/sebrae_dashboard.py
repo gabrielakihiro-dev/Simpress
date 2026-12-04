@@ -69,6 +69,19 @@ class AtualizarPayload(BaseModel):
     # libera D=FINALIZADO de chamado ainda aberto na última leitura da fila. O Assistente nunca manda.
     forcar_finalizacao: bool = Field(False, strict=True)
 
+    @field_validator("confirmar_outro_tecnico")
+    @classmethod
+    def canonizar_confirmados(cls, numeros: List[str]) -> List[str]:
+        """Revisão (04/12/2026): normaliza uma vez na entrada (" utic-…" vira "UTIC-…") para o domínio comparar chaves canônicas;
+        valor sem UTIC válido fica só com strip e não casa com nada (as edições exigem o número exato da planilha, senão 422)."""
+        canonicos = []
+        for numero in numeros:
+            try:
+                canonicos.append(chave_do_numero(numero))
+            except ValueError:
+                canonicos.append(str(numero).strip())
+        return list(dict.fromkeys(canonicos))
+
 
 class FinalizarPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")

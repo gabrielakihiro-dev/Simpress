@@ -55,9 +55,15 @@ class FilaAbertaTest(unittest.TestCase):
         self.assertEqual([set(f) for f in item["forcadas"]], [{"em", "fila_lida_em"}])
         self.assertNotIn("forcadas", fin.publico(item))
         self.assertFalse(fin.ja_finalizado(self.dir, A))
-        self.assertEqual(fila.ainda_abertos(self.dir, [A]), (LIDA_EM, []))  # mesma leitura: não pergunta de novo
-        self.gravar_fila([A], "2026-12-03T10:00:00-03:00")
-        self.assertEqual(fila.ainda_abertos(self.dir, [A])[1], [A])  # leitura nova: pergunta de novo
+        self.assertEqual(fila.ainda_abertos(self.dir, [A]), (LIDA_EM, [A]))  # forçar não libera o próximo envio (04/12/2026)
+
+    def test_falha_ao_registrar_o_forcado_vira_503(self):
+        from core.errors import DomainBusyError
+        from unittest.mock import patch
+        self.gravar_fila([A])
+        liberacao = fila.exigir_fora_da_fila(self.dir, [A], True)
+        with patch.object(fin, "registrar_finalizacao_forcada", side_effect=OSError("disco")), self.assertRaises(DomainBusyError):
+            fila.registrar_forcados(self.dir, liberacao)
 
     def test_auditoria_guarda_so_os_ultimos_eventos(self):
         for i in range(fin.MAX_FORCADAS + 3):

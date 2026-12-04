@@ -101,6 +101,8 @@ def _validar_xlsx(conteudo: bytes) -> None:
 
 
 MSG_INTERROMPIDA_SEM_ENVIO = "Rotina interrompida: D e R dos chamados já finalizados foram gravados só na cópia local; nada foi enviado ao SharePoint."
+# Revisão (04/12/2026): vai em ``resultado["copia_local_sem_envio"]`` para a tela (nunca em ``sharepoint``, que a tela lê como envio).
+MSG_COPIA_LOCAL_SEM_ENVIO = "A cópia local já tem o FINALIZADO dos chamados finalizados; falta Enviar ao SharePoint."
 
 
 def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tuple[Optional[Path], Dict[str, str], str]":
@@ -156,6 +158,9 @@ def _gravar_ao_interromper(
     try:
         if _gravar_r_no_resultado(state_dir, encerramentos, resultado, log) is not None:
             log(MSG_INTERROMPIDA_SEM_ENVIO)  # fora de ``sharepoint``: a tela não pode ler isso como envio feito
+            # Só se algum chamado ganhou D/R agora: a cópia existe desde o "Atualizar Dashboard" mesmo sem linha gravada.
+            if any(item.get("planilha") == "gravado" for item in resultado["resultados"]):
+                resultado["copia_local_sem_envio"] = MSG_COPIA_LOCAL_SEM_ENVIO  # o ``finally`` de ``executar`` grava o resultado
     except Exception as erro:  # noqa: BLE001 - não esconder a interrupção
         log(f"Não consegui gravar D e R dos chamados já finalizados ({type(erro).__name__}).")
 

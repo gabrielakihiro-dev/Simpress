@@ -930,6 +930,14 @@ class FinalizadoPorOutroTecnicoTest(AtualizarBase):
         self.assertEqual(self.job()["encerramentos_manuais"], {A: self.R})
         self.assertNotIn("FINALIZADO", linha_xml(self.saida(), 2))  # 03/12/2026: D e R vão à cópia só depois da rotina fechar
 
+    def test_confirmacao_com_numero_nao_canonico_e_normalizada_na_entrada(self):
+        """Revisão (04/12/2026): " utic-…" em `confirmar_outro_tecnico` vira a chave canônica antes do domínio comparar."""
+        self.nao_encontrado()
+        self.descrever(A)
+        corpo = self.atualizar(self.edicao(A, R=self.R), confirmar_outro_tecnico=[f"  {A.lower()} "])
+        self.assertEqual(corpo["fechar"]["numeros"], [A])
+        self.assertEqual(self.job()["encerramentos_manuais"], {A: self.R})
+
     def test_atualizar_sem_confirmacao_finaliza_normal_sem_r_manual(self):
         self.nao_encontrado()
         self.descrever(A)
@@ -1843,7 +1851,7 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assertEqual(self.runner.iniciadas, [])
         self.assertNotIn("forcadas", fin.ler_estado(self.dir).get(A, {}))
 
-    def test_forcar_grava_o_finalizado_e_registra_a_auditoria_sem_perguntar_de_novo_na_mesma_leitura(self):
+    def test_forcar_grava_o_finalizado_e_registra_a_auditoria_e_o_proximo_envio_pergunta_de_novo(self):
         corpo = self.atualizar(self.edicao(A), finalizar_softexpert=False, forcar_finalizacao=True)
         self.assertTrue(corpo["conteudo_base64"])
         self.assertIn("FINALIZADO", linha_xml(self.saida().read_bytes(), 2))
@@ -1851,10 +1859,10 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assertEqual([f["fila_lida_em"] for f in forcadas], [self.LIDA_EM])
         self.assertEqual(set(forcadas[0]), {"em", "fila_lida_em"})  # só data/hora, nada de pessoa
         self.assertFalse(fin.ja_finalizado(self.dir, A))  # forçar não conta como finalizado no SoftExpert
-        self.atualizar(self.edicao(A), finalizar_softexpert=False)  # mesma leitura: não pergunta de novo
-        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, fila_aberta=[A], fila_lida_em="2026-12-03T10:00:00-03:00")
         resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False})
-        self.assertEqual(resposta.status_code, 409, resposta.text)  # leitura nova com o chamado aberto: pergunta de novo
+        self.assertEqual(resposta.status_code, 409, resposta.text)  # mesma leitura: forçar não libera o próximo envio (04/12/2026)
+        self.atualizar(self.edicao(A), finalizar_softexpert=False, forcar_finalizacao=True)
+        self.assertEqual(len(fin.ler_estado(self.dir)[A]["forcadas"]), 2)  # cada envio forçado fica registrado
 
     def test_forcar_so_aceita_booleano_de_verdade(self):
         resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False, "forcar_finalizacao": "true"})
@@ -1930,13 +1938,11 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assertEqual(self.runner.iniciadas, [])
         self.assertFalse(self.saida().exists())
 
-    def test_forcado_so_registra_a_auditoria_depois_de_gravar_a_copia(self):
+    def test_forcado_registra_a_auditoria_mesmo_quando_so_o_download_sai(self):
         with patch.object(sebrae_novos, "salvar_planilha", side_effect=OSError("disco cheio")):
             corpo = self.atualizar(self.edicao(A), finalizar_softexpert=False, forcar_finalizacao=True)
-        self.assertTrue(corpo["conteudo_base64"])  # o download segue
+        self.assertTrue(corpo["conteudo_base64"])  # o download segue, já com a auditoria gravada
         self.assertFalse(self.saida().exists())
-        self.assertNotIn("forcadas", fin.ler_estado(self.dir).get(A, {}))
-        self.atualizar(self.edicao(A), finalizar_softexpert=False, forcar_finalizacao=True)
         self.assertEqual(len(fin.ler_estado(self.dir)[A]["forcadas"]), 1)
 
     def test_copia_nao_gravada_com_finalizar_devolve_os_adiados(self):
@@ -1947,12 +1953,12 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assertEqual(corpo["fechar"]["adiados"], [A])  # o download saiu sem D e R de A
         self.assertEqual(self.runner.iniciadas, [])
 
-    def test_falha_na_auditoria_do_forcado_apaga_a_copia_e_nao_dispara(self):
-        from core.errors import DomainBusyError
-        with patch.object(fin, "registrar_finalizacao_forcada", side_effect=DomainBusyError("ocupado")):
+    def test_falha_na_auditoria_do_forcado_recusa_antes_de_gravar(self):
+        with patch.object(fin, "registrar_finalizacao_forcada", side_effect=OSError("disco")):
             resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False, "forcar_finalizacao": True})
         self.assertEqual(resposta.status_code, 503, resposta.text)
-        self.assertFalse(self.saida().exists())  # sem registro, nada fica para o Enviar ao SharePoint
+        self.assertFalse(self.saida().exists())  # nada gravado: nem cópia nem download
+        self.assertNotIn("conteudo_base64", resposta.text)
         self.assertEqual(self.runner.iniciadas, [])
 
     def test_adiados_e_finalizados_comparados_pela_chave_canonica(self):

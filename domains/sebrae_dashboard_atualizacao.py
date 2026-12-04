@@ -64,7 +64,7 @@ def gravar_atualizacao(
     ``fechar``; eles vão à cópia sem D e R, que a ``fechar`` grava só depois do ``ok`` (portal com erro = Dashboard sem FINALIZADO).
     O D=FINALIZADO que fica na cópia e os ``confirmados`` que não vão à ``fechar`` passam por ``sebrae_fila_aberta.exigir_fora_da_fila``
     (409 sem ``forcar``); o confirmado adiado fica com a ``fechar``, que só o registra como outro técnico se não o achar na central.
-    A auditoria do forçado é gravada só depois de a cópia ser gravada."""
+    A auditoria do forçado é gravada antes da cópia e do download; se falhar, nada é gravado (revisão de 04/12/2026)."""
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     if importado is None:
@@ -117,6 +117,8 @@ def gravar_atualizacao(
         resultado = sebrae_dashboard_gravacao.atualizar(planilha, linhas, gravar, automaticos, trocas, limpar)
     except (sebrae_novos.ManuaisInvalidos, DashboardInvalido) as erro:
         raise DomainValidationError(str(erro), status_code=422) from None
+    # Auditoria antes de gravar a cópia e de devolver o download (também quando só o download sai); falha levanta e nada é gravado.
+    sebrae_fila_aberta.registrar_forcados(tela.pasta_estado(services), liberacao)
     conteudo = reaplicar_encerramentos(services, resultado.conteudo)
     saida = sebrae_novos.caminho_saida(caminhos, NOME_ATUALIZADO)
     gravada = False
@@ -132,15 +134,6 @@ def gravar_atualizacao(
         importacao.reindexar_categoria(services, conteudo, nomes_pessoas)  # aprende com o B e o J que o usuário acabou de classificar
     except OSError:  # o download do usuário segue; só o "Enviar ao SharePoint" fica sem arquivo
         logger.warning("Não gravei a cópia de saída do Dashboard.", exc_info=True)
-    if gravada:  # auditoria do forçado só com a cópia gravada; falha aqui levanta e nenhuma rotina é disparada
-        try:
-            sebrae_fila_aberta.registrar_forcados(tela.pasta_estado(services), liberacao)
-        except BaseException:
-            if liberacao.forcados:  # sem registro, a cópia com o FINALIZADO forçado não fica para o "Enviar ao SharePoint"
-                with lock_paths([saida]):
-                    fin.apagar_origem_saida(saida)
-                    saida.unlink(missing_ok=True)
-            raise
     return importado, resultado, conteudo, gravada, validadas
 
 

@@ -2019,7 +2019,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     let status = "";
     if (f.emAndamento) status = `Finalizando no SoftExpert…${aoVivo && f.numeros.length ? ` ${(res?.resultados || []).length} de ${f.numeros.length} concluído(s).` : ""}`;
     else if (f.mensagemInicio) status = f.mensagemInicio;
-    else if (res && (restantes.length || pulados.length || !(res.resultados || []).length)) status = resumoResultado({ ...res, resultados: restantes });
+    else if (res && (restantes.length || pulados.length || !(res.resultados || []).length || res.copia_local_sem_envio)) status = resumoResultado({ ...res, resultados: restantes });
     const itens = [
       ...(f.emAndamento && !aoVivo ? [] : restantes.map((r) => ({ status: r.status, texto: `${[r.numero, identificacaoChamado(r.numero)].filter(Boolean).join(" · ")}: ${textoResultado(r)}` }))),
       ...pulados.map((p) => ({ status: "pulado", texto: textoPulado(p) })),

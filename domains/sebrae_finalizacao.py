@@ -459,11 +459,6 @@ def registrar_finalizacao_forcada(state_dir: Path, numero: str, fila_lida_em: st
     return _alterar(state_dir, numero, mudar)
 
 
-def forcada_na_leitura(item: Mapping[str, Any], fila_lida_em: str) -> bool:
-    """O usuário já forçou este chamado contra esta mesma leitura da fila (não pergunta de novo até a próxima leitura)."""
-    return any(isinstance(f, dict) and f.get("fila_lida_em") == fila_lida_em for f in item.get("forcadas") or [])
-
-
 def _finalizacao_outro_tecnico(todos: dict, numero: str) -> dict:
     item = todos.get(numero)
     fin = item.get("finalizacao") if isinstance(item, dict) else None

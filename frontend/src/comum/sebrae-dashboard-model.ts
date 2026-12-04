@@ -126,6 +126,7 @@ export interface RespostaEnvioAtualizacao {
 
 export interface ResultadoFinalizacaoLote {
   cancelado?: boolean;
+  copia_local_sem_envio?: string | null; // interrompida depois de gravar D/R na cópia local (revisão de 04/12/2026)
   resultados?: readonly ResultadoFinalizacaoItem[] | null;
   [chave: string]: unknown;
 }
@@ -582,6 +583,14 @@ export function resultadoEnvioAtualizacao(dados: RespostaEnvioAtualizacao | null
 }
 
 export function resumoResultado(resultado: ResultadoFinalizacaoLote | null | undefined): string {
+  // Interrompida depois de gravar D/R dos finalizados na cópia local: diz isso e que falta "Enviar ao SharePoint" (revisão de 04/12/2026).
+  const copia = typeof resultado?.copia_local_sem_envio === "string" ? resultado.copia_local_sem_envio.trim() : "";
+  if (!copia) return resumoSemCopiaLocal(resultado);
+  if (!(resultado?.resultados || []).length) return `${resultado?.cancelado ? "Finalização cancelada." : "Finalização interrompida."} ${copia}`;
+  return `${resumoSemCopiaLocal(resultado)} ${copia}`;
+}
+
+function resumoSemCopiaLocal(resultado: ResultadoFinalizacaoLote | null | undefined): string {
   const lista = resultado?.resultados || [];
   if (!lista.length) return resultado?.cancelado ? comAvisoNaoFinalizado("Finalização cancelada.") : "Finalização terminada sem resultado por chamado.";
   const contar = (status: string) => lista.filter(r => r.status === status).length;
