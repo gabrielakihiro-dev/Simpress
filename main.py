@@ -123,6 +123,7 @@ from routers.pacote_local import create_pacote_local_router
 from domains import pacote_local as pacote_local_domain
 from domains.pacote_local import PacoteLocalServices
 from domains.monthly_report import sebrae_sources_from_state
+from domains.regras_negocio import sem_servidor
 from routers.monthly_report import (
     MonthlyReportServices,
     create_monthly_report_router,
@@ -2026,11 +2027,11 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
             # Só estas três listas, com a regra Backup/Administrador (não a visão inteira: outros filtros mudariam a contagem).
             details = {
                 "ausentes_no_endpoint": (
-                    filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs)
+                    sem_servidor(filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs))
                     if isinstance(comparacao.get("ausentes_no_endpoint"), list) else comparacao.get("ausentes_no_endpoint")
                 ),
                 **{
-                    campo: filtrar_backup_e_administrador(comparacao[campo], **kwargs)
+                    campo: sem_servidor(filtrar_backup_e_administrador(comparacao[campo], **kwargs))
                     for campo in ("divergencias_local", "sem_acesso_7_dias")
                     if isinstance(comparacao.get(campo), list)
                 },

@@ -27,6 +27,7 @@ from domains.inventory_comparison import (
     filter_curitiba_hostname_location_mismatches,
     filter_sebrae_owned_unmatched_items,
 )
+from domains.regras_negocio import sem_servidor
 from domains.sebrae_chamados import chave_do_numero, extrair_numeros, interpretar_data, mascarar_cpfs
 from domains.sebrae_dashboard import ler_datas_chamados, omitir_credenciais
 from domains.ticket_reporting import (
@@ -537,7 +538,7 @@ def build_trends(
         if not start <= moment.date() <= today:
             continue
         # Mesma regra do F3 e do sino (sem Backup e Administrador); evento antigo sem lista usa o resumo.
-        total = len(filtrar_backup_e_administrador(listed)) if isinstance(listed, list) else raw
+        total = len(sem_servidor(filtrar_backup_e_administrador(listed))) if isinstance(listed, list) else raw
         points.append((moment, {"horario": str(event.get("horario")), "data": moment.date().isoformat(), "total": total}))
     points.sort(key=lambda entry: entry[0])
     return {

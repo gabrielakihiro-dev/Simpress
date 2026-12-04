@@ -58,7 +58,8 @@ Mostrar quantas linhas de divergência apareceram na comparação de planilhas m
 - Comparam-se as duas atualizações mais recentes pelo `horario`. Restaurações e a linha de base fixada ficam de fora, como na comparação de `compare_updates`.
 - Antes de comparar, as duas atualizações passam pela classificação atual do histórico (`comparison_history_for_display`), que aplica as regras de `docs/operacao/regras-cadastro-historico.md`:
   - as séries do Sebrae (lista em `config/cliente.json`, `series_sebrae_fora`; por exemplo `BRT100XA01`, `BRT100XA02`, `BRT200XB0R`, `BRT200XB0F`, `BRT300XC01`) não contam como sem correspondência;
-  - hostnames `PRNOTESJP*`, `PRNOTERL*` e `PRNOTEARC*` em Curitiba não contam como localidade divergente.
+  - hostnames `PRNOTESJP*`, `PRNOTERL*` e `PRNOTEARC*` em Curitiba não contam como localidade divergente;
+  - hostnames `PRNOTETREIN*` (servidores, 04/12/2026) saem de todas as listas, inclusive do cartão de sem acesso.
   O painel reaplica esses dois filtros por segurança, como o relatório mensal.
 - Linhas de divergência são as das seções detalhadas do histórico: `Linhas mantidas para conferência`, `Sem acesso há 7 dias ou mais`, `Equipamentos sem correspondência por fonte` (Endpoint e Simpress), `Localidade divergente`, `Duplicidades e correspondências ambíguas` e `Séries sem local definido`.
 - Uma linha é **nova** quando sua chave (série ou hostname, com a ocorrência para repetições) não existe na mesma seção da atualização anterior. É a mesma regra de `compare_updates` (`GET /api/operacoes/evolucao`, que hoje só o assistente consulta; a tela "Evolução das atualizações" foi removida em 31/10/2026).
@@ -339,7 +340,7 @@ O texto traz só números e as palavras acima; nunca descrição, termo, id ou n
 1. Com chamados abertos cuja última atualização tem 7 dias ou mais, o painel mostra "OS paradas" com a quantidade e os dias do mais antigo; com 6 dias, sem data ou encerrados, não conta.
 2. Sem acompanhamento importado, com todos em dia ou com arquivo ilegível, o cartão de OS fica oculto e o painel carrega.
 3. Com linhas novas entre as duas atualizações mais recentes, o painel mostra "Divergências novas" com o total, as datas e as seções; restaurações e a linha de base fixada são ignoradas.
-4. Séries do Sebrae e PRNOTE* em Curitiba nunca contam como divergência nova.
+4. Séries do Sebrae, PRNOTE* em Curitiba e hostnames `PRNOTETREIN*` (servidores, 04/12/2026) nunca contam como divergência nova ou como sem acesso.
 5. Com menos de duas atualizações, sem linhas novas ou com histórico ilegível, o cartão de divergências fica oculto.
 6. Os botões abrem a aba OS e a aba Comparação (Resumo); o sino fecha com `Escape` ou clique fora e devolve o foco ao ser fechado por teclado.
 7. Os avisos não aparecem no Home; "Base desatualizada" permanece no Home.

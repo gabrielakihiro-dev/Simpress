@@ -67,6 +67,14 @@ class EffectiveAliasPrecedenceTests(unittest.TestCase):
         self.assertEqual(item["apelido"], "MANUAL")
         self.assertEqual(item["invall_alias_detail"], "Série associada ao Endpoint; o apelido manual prevalece.")
 
+    def test_server_row_of_a_repeated_serial_does_not_make_it_a_duplicate(self):
+        index = endpoint_index([
+            {"SERIAL": "S1", "NOMEDOCOMPUTADOR": "PRNOTETREIN1"},
+            {"SERIAL": "S1", "NOMEDOCOMPUTADOR": "PRNOTEABC"},
+        ])
+        self.assertEqual(index["unique"]["S1"], "PRNOTEABC")
+        self.assertNotIn("S1", index["duplicates"])
+
     def test_unique_endpoint_hostname_wins_over_simpress_alias(self):
         index = endpoint_index([{"SERIAL": " s1 ", "NOMEDOCOMPUTADOR": "PRNOTE-ENDPOINT", "USUARIOSLOGADOS": "ana"}])
         item = self.apply(equipment("S1"), index)

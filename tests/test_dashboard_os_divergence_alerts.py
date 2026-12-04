@@ -152,6 +152,12 @@ class LongUnusedStatusTests(unittest.TestCase):
         )
         self.assertEqual(result["equipamentos"][0]["computador"], "PC-E")
 
+    def test_servidor_de_treinamento_fica_fora_do_alerta_de_60_dias(self):
+        servidor = {"serie": "T1", "computador": "PRNOTETREINA1", "dias_sem_verificacao": 90}
+        result = long_unused_status([update("a", NOW, sem_acesso_7_dias=[servidor, idle("D", 61)])])
+        self.assertEqual([item["serie"] for item in result["equipamentos"]], ["D"])
+        self.assertEqual(result["total_passou"], 1)
+
     def test_only_near_limit_is_a_warning(self):
         result = long_unused_status([update("a", NOW, sem_acesso_7_dias=[idle("A", 56), idle("B", 10)])])
         self.assertEqual((result["estado"], result["total_limite"], result["total_passou"]), ("limite_55", 1, 0))
