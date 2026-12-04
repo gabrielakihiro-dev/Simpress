@@ -280,6 +280,7 @@ AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da p
 **E3-B5 — Fechamento** (medium, `documentador`)
 - Atualizar `docs/arquitetura/estrutura_frontend.md:11-13` (quem fica na partida e por quê) e a pendência "bundle de 740 KB" de `migracao-react-vite.md:215`.
 - AC: tamanho final e lista da partida nos docs batem com a build — PROVEN BY base da catraca de tamanho citada no doc.
+- Resultado (03/12/2026): `estrutura_frontend.md` ganhou o tamanho da partida (885881 bytes, base da catraca 885811, limite 894669) e o porquê de os painéis ficarem nela; a pendência "bundle de 740 KB" de `migracao-react-vite.md` ganhou a medição atual. Os 70 bytes acima da base vêm de dois passos medidos pelo `aplicacao-*.js` no git: E3-B3 (toast do F8, 665973, partida 885840 = base + 29) e E3-B4 (666014, +41, partida 885881). `estrutura_frontend.md` também deixou de listar `regras-chamados` como painel lido de `window.SimpressReact` (hoje só `regras.ts`). Só documentação; nenhum código mudou.
 
 ---
 
@@ -353,6 +354,6 @@ Em cada bloco E4:
 | E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
 | E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR 492 mesclado |
 | E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3570 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 665973 bytes (partida 885840) e base da catraca 889132 → 885811 (o toast de falha do F8 somou 29 bytes depois da medição; dentro da folga de 1%) | PR aberto (ver GitHub) |
-| E3-B4 | feito (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas, transporte 15 síncronas e 19 assíncronas; `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona; nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda e a base da catraca fica em 885811 (partida 885881, dentro da folga) | PR a preencher |
-| E3-B5 | a fazer | — |
+| E3-B4 | feito (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas, transporte 15 síncronas e 19 assíncronas; `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona; nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda e a base da catraca fica em 885811 (partida 885881, dentro da folga) | [PR #494](https://github.com/gabrielakihiro-dev/Simpress/pull/494) |
+| E3-B5 | feito (03/12/2026): estrutura_frontend.md e a pendência do bundle atualizados com a partida medida 885881 (base da catraca 885811); só documentação | PR aberto (ver GitHub) |
 | E4-B0 | a fazer (depende de D3) | — |
