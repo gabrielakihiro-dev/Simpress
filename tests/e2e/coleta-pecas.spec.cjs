@@ -1,0 +1,184 @@
+const { test, expect } = require("@playwright/test");
+
+// Coleta de peças (F2 Transporte). Dados 100% sintéticos; toda rota usada é interceptada (padrões, geração e Outlook):
+// nada chega ao Outlook real e nenhum e-mail é enviado (o teste confere modo "abrir" e confirmado "false").
+
+const PADROES = {
+  nome: "Pessoa Teste", matricula: "0000", depto: "Setor Teste", centro_custo: "CC-TESTE", telefone: "(00) 00000-0000",
+  cliente: "Cliente Teste", cnpj: "00.000.000/0001-00", horario: "08:00 às 17:00", endereco: "Rua Teste", numero: "1", uf: "PR",
+  cep: "00000-000", bairro: "Bairro Teste", complemento: "", cidade: "Cidade Teste", contato1: "Contato Um", contato1_depto: "Depto Um",
+  contato1_tel: "(00) 00000-0001", contato2: "Contato Dois", contato2_depto: "Depto Dois", contato2_tel: "",
+};
+const DO_MODELO = { ...PADROES, cidade: "Cidade do Modelo", nome: "Nome do Modelo" };
+const NOME_ARQUIVO = "Solicitacao_Coleta_NF123456_04-12-2026.xlsx";
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { id: "simpress", rotulo: "Simpress", email: "b@exemplo.test" }];
+
+async function preparar(page, { modelos = [], email = { json: { status: "aberto" } } } = {}) {
+  const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [] };
+  await page.clock.setFixedTime(new Date("2026-12-04T23:50:00"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/coleta-pecas/padroes", route => {
+    if (route.request().method() === "PUT") {
+      const corpo = route.request().postDataJSON();
+      s.padroesPut.push(corpo);
+      return route.fulfill({ json: { padroes: corpo, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
+    }
+    return route.fulfill({ json: { padroes: PADROES, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
+  });
+  await page.route("**/api/gerar-planilha/coleta", route => {
+    s.gerar.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 200,
+      headers: { "Content-Type": XLSX, "Content-Disposition": `attachment; filename="${NOME_ARQUIVO}"; filename*=UTF-8''${NOME_ARQUIVO}` },
+      body: Buffer.from("PK\u0003\u0004teste"),
+    });
+  });
+  await page.route("**/api/outlook/**", route => {
+    const p = route.request();
+    const caminho = new URL(p.url()).pathname.replace("/api/outlook", "");
+    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos, diretorio: { disponivel: false } } });
+    if (p.method() === "POST" && caminho === "/email/modelos") { s.modeloCriado.push(p.postDataJSON()); return route.fulfill({ json: { id: "coleta", nome: "Coleta de peças" } }); }
+    if (p.method() === "PUT" && caminho.startsWith("/email/modelos/")) {
+      s.modeloPut.push(p.postDataJSON());
+      return route.fulfill({ json: { id: "coleta", nome: "Coleta de peças", ...p.postDataJSON() } });
+    }
+    if (p.method() === "POST" && caminho === "/email") { s.email.push(p.postDataBuffer().toString("latin1")); return route.fulfill(email); }
+    return route.fulfill({ status: 404, json: { detail: "Rota não simulada." } });
+  });
+  await page.goto("/");
+  await page.locator("#tab-retirada-entrega").click();
+  await page.getByRole("button", { name: "Coleta de peças" }).click();
+  await expect(page.locator("#coleta-titulo")).toBeVisible();
+  await expect(page.locator("#coleta-nome")).toHaveValue("Pessoa Teste");
+  return s;
+}
+
+const campo = (multipart, nome) => (multipart.match(new RegExp(`name="${nome}"\\r\\n\\r\\n([^\\r]*)\\r\\n`)) || [])[1];
+
+async function preencher(page) {
+  await page.locator("#coleta-nf").fill("123456");
+  await page.locator("#coleta-quantidade").fill("2");
+  await page.locator("#coleta-peso").fill("3,5");
+}
+
+test("transferência segue como estava e a coleta alterna pelo seletor", async ({ page }) => {
+  await preparar(page);
+  await expect(page.locator("#nlt-etapas")).toBeHidden();
+  await page.getByRole("button", { name: "Transferência de equipamento" }).click();
+  await expect(page.locator("#nlt-etapas")).toBeVisible();
+  await expect(page.locator("#coleta-titulo")).toBeHidden();
+});
+
+test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page, isMobile }) => {
+  await preparar(page);
+  // Celular: a seção Local começa recolhida.
+  if (isMobile) await expect(page.locator("#coleta-cidade")).toBeHidden();
+  await page.getByText("Local", { exact: true }).click({ trial: !isMobile });
+  await expect(page.locator("#coleta-cidade")).toBeVisible();
+  await expect(page.locator(".coleta__contagem")).toHaveText("Faltam 4 campos");
+  await expect(page.locator("#coleta-gerar")).toBeDisabled();
+  await expect(page.locator("#coleta-nf")).toHaveAttribute("inputmode", "numeric");
+  await expect(page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]")).toHaveText("NOVAS");
+
+  await page.locator("#coleta-agora").click();
+  // 23h50 de 04/12 no relógio local continua 04/12 (UTC já seria 05/12 em fuso a oeste de Greenwich).
+  await expect(page.locator("#coleta-data")).toHaveValue("04/12/2026");
+  await expect(page.locator(".coleta__falta")).toHaveText("Falta preencher: Nota fiscal, Quantidade, Peso.");
+
+  await page.locator("#coleta-cidade").fill("Outra Cidade");
+  await expect(page.locator("label[for=coleta-cidade] .coleta__etiqueta")).toHaveText("editado");
+  await expect(page.locator("label[for=coleta-nome] .coleta__etiqueta")).toHaveText("padrão");
+  await expect(page.locator("label[for=coleta-nf] .coleta__etiqueta")).toHaveText("você preenche");
+
+  await page.getByRole("button", { name: "USADAS" }).click();
+  await expect(page.getByRole("button", { name: "USADAS" })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#coleta-observacao").fill("abc");
+  await expect(page.locator(".coleta__contador")).toHaveText("3/250");
+  await preencher(page);
+  await expect(page.locator(".coleta__contagem")).toHaveText("Pronto para gerar");
+  await page.locator("#coleta-voltar-padrao").click();
+  await expect(page.locator("#coleta-cidade")).toHaveValue("Cidade Teste");
+  await expect(page.locator(".coleta__nota")).toHaveText("O arquivo gerado sai só com a aba APOIO_013.");
+});
+
+test("gerar baixa a planilha, mostra a mensagem aprovada e só abre o e-mail", async ({ page, isMobile }) => {
+  const s = await preparar(page);
+  await page.locator("#coleta-agora").click();
+  await page.getByRole("button", { name: "USADAS" }).click();
+  await preencher(page);
+  const caixa = page.locator("#coleta-abrir-email");
+  if (isMobile) {
+    await expect(caixa).not.toBeChecked();
+    await expect(page.locator(".coleta__email")).toHaveText("Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada");
+    const [baixado] = await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+    expect(baixado.suggestedFilename()).toBe(NOME_ARQUIVO);
+    await expect(page.locator("#coleta-baixada")).toHaveText("Planilha baixada no celular.");
+    expect(s.email).toHaveLength(0);
+    await caixa.check();
+  } else {
+    await expect(caixa).toBeChecked();
+    await expect(page.locator(".coleta__email")).toHaveText("Ao gerar, abrir o e-mail no Outlook com a planilha anexada");
+  }
+  const [baixado] = await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  expect(baixado.suggestedFilename()).toBe(NOME_ARQUIVO);
+  await expect(page.locator("#coleta-status")).toHaveText("Planilha Exportada com Sucesso!");
+  if (isMobile) {
+    await expect(page.locator("#coleta-baixada")).toHaveText("Planilha baixada no celular. E-mail aberto no Outlook do computador, com a planilha anexada.");
+  } else {
+    await expect(page.locator("#coleta-baixada")).toContainText(`Planilha baixada: ${NOME_ARQUIVO}`);
+    await expect(page.locator("#coleta-baixada")).toContainText("E-mail aberto no Outlook com a planilha anexada. Escreva e envie por lá.");
+  }
+  const corpo = s.gerar.at(-1);
+  expect(corpo).toMatchObject({ data: "04/12/2026", estado: "USADAS", nf: "123456", quantidade: "2", peso: "3,5", nome: "Pessoa Teste" });
+  expect(s.modeloCriado).toEqual([{ nome: "Coleta de peças" }]);
+  expect(s.modeloPut[0]).toMatchObject({ conta: "simpress", assunto: "Solicitação de Coleta - NF {nf}" });
+  expect(s.email).toHaveLength(1);
+  const mail = s.email[0];
+  expect(campo(mail, "modo")).toBe("abrir");
+  expect(campo(mail, "confirmado")).toBe("false");
+  expect(campo(mail, "conta")).toBe("simpress");
+  expect(Buffer.from(campo(mail, "assunto"), "latin1").toString("utf8")).toBe("Solicitação de Coleta - NF 123456");
+  expect(mail).toContain(`name="anexos"; filename="${NOME_ARQUIVO}"`);
+});
+
+test("falha do Outlook: a planilha continua baixada e a tela diz o motivo", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: [{ id: "coleta", nome: "Coleta de peças", assunto: "Coleta NF {nf}", corpo: "", para: "", cc: "" }], email: { status: 503, json: { detail: "Outlook indisponível." } } });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  const [baixado] = await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  expect(baixado.suggestedFilename()).toBe(NOME_ARQUIVO);
+  await expect(page.locator("#coleta-falha-email")).toContainText("Outlook indisponível.");
+  await expect(page.locator("#coleta-status")).toHaveText("Planilha Exportada com Sucesso!");
+  expect(s.modeloCriado).toHaveLength(0);
+});
+
+test("dados padrão: salvar, voltar ao modelo e estado das alterações", async ({ page }) => {
+  const s = await preparar(page);
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-titulo")).toHaveText("Dados padrão");
+  await expect(page.locator(".coleta__estado")).toHaveText("Tudo salvo");
+  await page.locator("#padrao-cidade").fill("Nova Cidade");
+  await expect(page.locator(".coleta__estado")).toHaveText("Alterações não salvas");
+  await expect(page.locator("label[for=padrao-cidade] .coleta__etiqueta")).toHaveText("não salvo");
+  await page.locator("#coleta-salvar-padroes").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Dados padrão salvos neste computador.");
+  await expect(page.locator(".coleta__estado")).toHaveText("Tudo salvo");
+  expect(s.padroesPut[0].cidade).toBe("Nova Cidade");
+  await page.locator("#coleta-voltar-modelo").click();
+  await expect(page.locator("#padrao-cidade")).toHaveValue("Cidade do Modelo");
+  await expect(page.locator(".coleta__estado")).toHaveText("Alterações não salvas");
+});
+
+test("tema escuro: a prévia continua branca e o foco fica visível", async ({ page }) => {
+  await preparar(page);
+  await page.locator("html").evaluate(r => { r.dataset.theme = "dark"; });
+  await expect(page.locator("[data-testid=coleta-papel]")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.locator("#coleta-nf").focus();
+  await expect(page.locator("#coleta-nf")).toBeFocused();
+  const contorno = await page.locator("#coleta-nf").evaluate(e => getComputedStyle(e).outlineStyle);
+  expect(contorno).not.toBe("none");
+  // Sem rolagem horizontal.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

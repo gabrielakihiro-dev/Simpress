@@ -1,0 +1,63 @@
+import { apiFetch, apiRota } from "../../api";
+import type { ColetaPadroes, PadroesColeta } from "../../api-tipos.gerado";
+import { ASSUNTO_PADRAO, MODELO_EMAIL, nomeDoArquivo, type Dados, type Valores } from "./regras-puro";
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+// Só um sinalizador (não é dado pessoal): o modelo de e-mail "Coleta de peças" é criado na primeira vez; se for excluído, não volta.
+const CHAVE_MODELO_CRIADO = "simpress_coleta_modelo_email_criado";
+
+export const lerPadroes = () => apiRota("GET /api/coleta-pecas/padroes", {});
+export const salvarPadroes = (corpo: Valores): Promise<PadroesColeta> => apiRota("PUT /api/coleta-pecas/padroes", { corpo: corpo as ColetaPadroes });
+
+export interface Planilha { blob: Blob; nome: string }
+
+export async function gerarPlanilha(valores: Valores, dados: Dados, estado: "NOVAS" | "USADAS", observacao: string): Promise<Planilha> {
+  const resposta = await apiFetch("/api/gerar-planilha/coleta", {
+    method: "POST", headers: JSON_HEADERS, responseType: "response", errorMessage: "Não foi possível gerar a planilha.",
+    body: JSON.stringify({ ...valores, ...dados, estado, observacao }),
+  });
+  const blob = (await resposta.blob()).slice(0, undefined, XLSX);
+  return { blob, nome: nomeDoArquivo(resposta.headers.get("Content-Disposition") || "") };
+}
+
+export function baixar({ blob, nome }: Planilha) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = nome;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+interface Modelo { id: string; nome: string; para?: string; cc?: string; assunto?: string; corpo?: string }
+interface Config { contas: { id: string; email?: string }[]; modelos: Modelo[] }
+
+const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, nf);
+
+// Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
+export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string): Promise<void> {
+  const config = await apiFetch<Config>("/api/outlook/email/configuracao");
+  // Conta padrão da Coleta: a conta "simpress" do Outlook (a Home F1 continua com a sua escolha).
+  const conta = config.contas.find(c => c.id === "simpress");
+  if (!conta?.email) throw new Error("A conta Simpress do Outlook não está configurada neste computador.");
+  let modelo = config.modelos.find(m => m.nome === MODELO_EMAIL);
+  if (!modelo && !localStorage.getItem(CHAVE_MODELO_CRIADO)) {
+    const criado = await apiFetch<Modelo>("/api/outlook/email/modelos", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ nome: MODELO_EMAIL }) });
+    modelo = await apiFetch<Modelo>(`/api/outlook/email/modelos/${encodeURIComponent(criado.id)}`, {
+      method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ conta: conta.id, assunto: ASSUNTO_PADRAO("{nf}") }),
+    });
+    localStorage.setItem(CHAVE_MODELO_CRIADO, "1");
+  }
+  const formulario = new FormData();
+  const campos: Record<string, string> = {
+    conta: conta.id, para: modelo?.para || "", cc: modelo?.cc || "",
+    assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(modelo?.corpo || "", nf),
+    nome: "", setor: "", modo: "abrir", confirmado: "false",
+  };
+  for (const [chave, valor] of Object.entries(campos)) formulario.append(chave, valor);
+  formulario.append("anexos", new File([blob], nome, { type: XLSX }), nome);
+  await apiFetch("/api/outlook/email", { method: "POST", body: formulario, errorMessage: "O Outlook não abriu o e-mail." });
+}
