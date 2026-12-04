@@ -119,11 +119,6 @@
       "qualquer": 0,
       "asUnknownAs": 1
     },
-    "frontend/src/paineis/resultado-comparacao/bento-resumo.ts": {
-      "anyKeyword": 0,
-      "qualquer": 0,
-      "asUnknownAs": 2
-    },
     "frontend/src/paineis/resultado-comparacao/montar.tsx": {
       "anyKeyword": 0,
       "qualquer": 0,
