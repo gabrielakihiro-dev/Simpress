@@ -11,6 +11,7 @@ export const TEXTO = {
   buscando: "Buscando...",
   carregando: "Carregando resultados...",
   carregandoMais: "Carregando mais resultados...",
+  erroContagem: "Erro na busca",
   erroStatus: "Não foi possível carregar a pesquisa. Feche a janela e tente novamente.",
   erroToast: "Falha ao carregar resultados",
   erroApi: "Não foi possível carregar os resultados da pesquisa.",

@@ -36,6 +36,7 @@ export interface Lista {
 export interface Estado {
   termo: string;
   contagem: string;
+  contagemErro: boolean; // selo em estado de erro (falha da primeira página)
   status: string;
   categorias: Opcao[];
   cidades: Opcao[];
@@ -58,6 +59,7 @@ const novaLista = (reiniciar: boolean, novas: HTMLElement[] = []): Lista => ({ v
 let estado: Estado = {
   termo: "",
   contagem: TEXTO.zeroResultados,
+  contagemErro: false,
   status: TEXTO.carregando,
   categorias: opcoesCategoria(undefined, "").opcoes,
   cidades: [],
@@ -116,6 +118,7 @@ function iniciar(query: string, usuario: string) {
   flushSync(() => mudar({
     termo: termoExibido(query),
     contagem: TEXTO.buscando,
+    contagemErro: false,
     status: TEXTO.carregando,
     categoria: "",
     cidade: "",
@@ -146,6 +149,7 @@ export function alterarFiltrosPesquisaCompleta() {
   idPedido += 1;
   mudar({
     contagem: TEXTO.buscando,
+    contagemErro: false,
     maisVisivel: false,
     limparVisivel: filtrosAtivos(busca),
     lista: novaLista(true),
@@ -188,6 +192,7 @@ async function carregar(carregarMais: boolean, idDestePedido: number = idPedido)
       cidade: cidade.valor,
       usuario: busca.usuario,
       contagem: textoContagem(pagina.total),
+      contagemErro: false,
       status: textoStatus(pagina.total, deslocamento, pagina.temMais, busca.query),
       maisVisivel: pagina.temMais,
       limparVisivel: filtrosAtivos(busca),
@@ -196,7 +201,7 @@ async function carregar(carregarMais: boolean, idDestePedido: number = idPedido)
     }));
   } catch (erro) {
     if (idDestePedido === idPedido) {
-      mudar({ status: TEXTO.erroStatus });
+      mudar(carregarMais ? { status: TEXTO.erroStatus } : { status: TEXTO.erroStatus, contagem: TEXTO.erroContagem, contagemErro: true });
       app.showToast((erro instanceof Error && erro.message) || TEXTO.erroToast, "error");
     }
   } finally {
