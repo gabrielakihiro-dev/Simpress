@@ -1,5 +1,7 @@
 # Plano: limpeza dos textos explicativos (site inteiro)
 
+> Documento histórico de 14/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Pedido do usuário (14/11/2026): tirar os textos explicativos que poluem todas as abas, sub-abas e modais, levando a explicação para um ícone ⓘ (passar o mouse ou focar) ou removendo o que for desnecessário. Plano aprovado automaticamente pelo usuário; cada bloco roda numa sessão nova, em sequência, e o último abre um único PR.
 
 ## Referência visual obrigatória (pedido do usuário, 14/11/2026: "imitar igualzinho o layout")

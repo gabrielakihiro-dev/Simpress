@@ -1,7 +1,9 @@
 # Prompts para correção da auditoria do Simpress
 
+> Documento histórico de 11/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 11/10/2026
-Projeto: C:\Users\Gabriel\Desktop\Simpress
+Projeto: %USERPROFILE%\Desktop\Simpress
 Origem: auditoria desta conversa, com 13 apontamentos.
 
 Este arquivo prepara as execuções futuras. A geração deste documento não executa as correções. Cada bloco é um prompt independente para implementação local e validação, com escopo limitado.
@@ -69,7 +71,7 @@ Os resultados informados foram 92 testes JavaScript e 41 testes Python focados a
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -115,7 +117,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -159,7 +161,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -203,7 +205,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -245,7 +247,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -289,7 +291,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -334,7 +336,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -378,7 +380,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -421,7 +423,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -464,7 +466,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -507,7 +509,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -551,7 +553,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -596,7 +598,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como Engenheiro de Software Senior e Especialista em Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Leia o AGENTS.md e confira o estado atual do código e do Git antes de agir. Os achados vieram da auditoria de 11/10/2026; linhas são aproximadas e podem ter mudado. Confirme o defeito antes de corrigi-lo. Se já estiver corrigido, valide e relate, sem recriar a solução.
 
@@ -636,7 +638,7 @@ Execute apenas esta etapa. Não inicie automaticamente a próxima.
 Copie o bloco completo:
 
 ~~~text
-Atue como revisor Senior de Software e Segurança no projeto C:\Users\Gabriel\Desktop\Simpress.
+Atue como revisor Senior de Software e Segurança no projeto %USERPROFILE%\Desktop\Simpress.
 
 Faça uma revisão final das correções correspondentes aos 13 achados da auditoria de 11/10/2026. Leia AGENTS.md, docs/desenvolvimento/prompts_correcao_auditoria_2026-10-11.md, o estado do Git e os resultados disponíveis das etapas. Confira o código atual; não presuma que tudo foi executado porque está no documento.
 

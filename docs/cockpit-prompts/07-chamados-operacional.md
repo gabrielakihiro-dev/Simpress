@@ -2,7 +2,7 @@
 
 Migração React BF4 (17/11/2026): a ponte `cockpit-tool-panels.js` e o painel React `ferramentas-cockpit` (ferramentas do Cockpit) estão descritos no primeiro parágrafo de `14-cockpit-v2.md`.
 
-Esta seção vale no lugar do layout "lista + detalhe" descrito mais abaixo. O painel `Chamados` (`section[data-cockpit-tool-panel="chamados"]`, `F5`) passa a concentrar o fluxo que antes vivia no modal `Acompanhamento de chamados`. Mantêm-se os KPIs, a busca, a `Relação` e a tabela de OS por série (cards no mobile) com a linha expansível `Andamento`.
+Esta seção vale no lugar do layout "lista + detalhe" descrito mais abaixo. O painel `Chamados` (`section[data-cockpit-tool-panel="chamados"]`, `F5` na época; hoje a aba OS, `F6`) passa a concentrar o fluxo que antes vivia no modal `Acompanhamento de chamados`. Mantêm-se os KPIs, a busca, a `Relação` e a tabela de OS por série (cards no mobile) com a linha expansível `Andamento`.
 
 ## Composição (de cima para baixo)
 

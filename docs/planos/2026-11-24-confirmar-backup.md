@@ -1,5 +1,7 @@
 # Confirmar Backup (Resumo F3, sub-aba Backups) — plano de implementação
 
+> Situação em 12/2026: plano implementado. Rotas em `routers/backups_regionais.py`, painel em `frontend/src/paineis/backups-regionais/` e testes em `tests/test_backups_regionais.py`. As caixas abaixo ficam como foram escritas (registro histórico).
+
 > **Para agentes:** execute com superpowers:subagent-driven-development (executor por tarefa, revisor no fim). Passos com `- [ ]`.
 
 **Objetivo:** trocar o botão `Confirmar disponível por 7 dias` dos candidatos por `Confirmar Backup`, que conta o equipamento como backup da regional sem prazo e perde efeito quando o Endpoint mostra outro usuário logado naquela série.

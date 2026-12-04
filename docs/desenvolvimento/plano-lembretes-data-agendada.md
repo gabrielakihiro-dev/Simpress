@@ -1,5 +1,7 @@
 # Plano: Lembretes com data agendada (13/11/2026)
 
+**Status:** implementado; a branch e o PR #218 citados são histórico.
+
 Referência visual: Claude Design https://claude.ai/artifact/WP3qFuXR22iGdEsG74pk8Q (pranchetas "Vista Hoje", "Vista Em breve", "Agendar ao criar e editar"), aprovada pelo usuário em 13/11/2026.
 Base: branch `claude/lembretes-data-agendada`, criada de `claude/gifted-bell-48751a` (PR #218, visual estilo Todoist). O PR depende do #218.
 Fora do escopo: subtarefas, projetos, etiquetas, recorrência, calendário externo, Assistente (as ferramentas `*_lembrete` do Assistente usam outro arquivo, `NotasStore`, e não leem `data/state/lembretes.json`).

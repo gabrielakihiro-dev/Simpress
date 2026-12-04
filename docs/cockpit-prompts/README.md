@@ -17,6 +17,14 @@ Use os prompts em ordem, com o repositório Simpress aberto. Cada arquivo cobre 
 11. `11-modais-ajustes-finais.md` — modais, temas e acabamento.
 12. `12-responsividade-acessibilidade.md` — validação dos breakpoints e acessibilidade.
 13. `13-auditoria-integracao-final.md` — regressão integral e fechamento.
+- `14-cockpit-v2.md` — Cockpit v2: painéis, ids e contratos atuais das ferramentas.
+- `14-responsividade-todas-resolucoes.md` — faixas e regras de 320px a 2560px (medições de 26/10/2026).
+- `15-assistente.md` — Assistente (F9): regras, ferramentas e confirmações.
+- `16-cobertura.md` — Cobertura (F10): necessidades de equipamentos por unidade.
+- `17-termos.md` — termos de entrega e devolução (Ferramentas).
+- `18-lembretes.md` — lembretes e avisos locais.
+- `19-configuracao-local.md` — configuração local e `config/cliente.json`.
+- `20-saude-local.md` — painel de saúde local.
 
 ## Regras comuns
 

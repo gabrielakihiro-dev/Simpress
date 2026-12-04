@@ -16,8 +16,8 @@ Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 
 
 | Modelo e esforço | Equivalente Claude | Subagentes e uso |
 |---|---|---|
-| **Hydrogen (Low)** | Haiku 5.5 (leitura/busca) | `batedor`, `documentador` (leitura de logs e conferência com `GLOSSARY.md`), `research` |
-| **Hydrogen (Medium)** | Sonnet 5.5 (execuções diretas padrão) | `executor`, `testador`, `testador-e2e` (inclui WCAG 2.2 AA), `front-react`, `documentador`, `browser` |
+| **Hydrogen (Low)** | Haiku 5.5 (leitura/busca) | `batedor`, `documentador` (Low–Medium; `.md` e conferência com `GLOSSARY.md`) |
+| **Hydrogen (Medium)** | Sonnet 5.5 (execuções diretas padrão) | `executor`, `testador`, `testador-e2e` (inclui WCAG 2.2 AA), `front-react` |
 | **Hydrogen (High)** | Sonnet 5.5 (esforço alto) | `depurador` (causa raiz) e `executor` em execuções diretas multiarquivo ou lógica complexa |
 | **Neon (Medium / High)** | Opus 5.5 (cirúrgico) | `revisor` (Medium para revisão padrão, High para complexa/segurança), `implementador` (High: portal/SharePoint/OS/Endpoint), 1ª passagem do `arquiteto` (High) |
 | **Carbon (High / xHigh)** | Fable 5.2 (escalonamento raro) | `arquiteto` (ou impasse de `implementador`/`depurador`) **somente quando o Neon (High) não conseguir resolver** |
