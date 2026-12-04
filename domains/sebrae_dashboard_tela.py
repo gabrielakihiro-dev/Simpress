@@ -103,12 +103,37 @@ def os_novas_dos_abertos(
     try:
         return sebrae_os_nova.os_novas(
             efetivos, relatorio_lido, list(services.vinculos_os()), sebrae_os_recusadas.ler(pasta_estado(services)), registros, indice,
-            sebrae_os_recusadas.mantidas(pasta_estado(services)),
+            sebrae_os_recusadas.mantidas(pasta_estado(services)), juntas=sebrae_os_recusadas.juntas(pasta_estado(services)),
         )
     except DomainBusyError as erro:
         logger.warning("OS nova sugerida indisponível (%s).", type(erro).__name__)
     except Exception as erro:  # noqa: BLE001 - a sugestão é só auxílio; o F5 segue sem ela
         logger.warning("Falha ao calcular a OS nova sugerida (%s).", type(erro).__name__)
+    return {}
+
+
+def juntas_registradas(services: SebraeDashboardServices) -> Optional[Dict[str, List[str]]]:
+    """``juntas`` do registro de recusas ("Manter as duas", 04/12/2026) para quem GRAVA: registro ilegível ou ocupado devolve
+    ``None``: a gravação passa ``registro_ilegivel`` a ``sebrae_os_nova.trocas_e`` (só o vínculo para OS aberta no relatório troca)
+    e o cartão fica sem ``os_juntas``; o log leva só o tipo do erro."""
+    try:
+        return sebrae_os_recusadas.juntas(pasta_estado(services))
+    except DomainBusyError as erro:
+        logger.warning("OS mantidas juntas indisponíveis (%s).", type(erro.__cause__ or erro).__name__)
+        return None
+
+
+def os_juntas_dos_abertos(
+    services: SebraeDashboardServices, abertos: Sequence[Mapping[str, Any]], relatorio_lido: Optional[Mapping[str, Any]],
+) -> Dict[str, List[str]]:
+    """``{numero: [OS juntas ativas]}`` para o cartão (``os_juntas``); registro ilegível ou falha de cálculo: nenhuma (só exibição)."""
+    if not abertos:
+        return {}
+    try:
+        juntas = juntas_registradas(services)
+        return sebrae_os_nova.juntas_ativas(abertos, relatorio_lido, list(services.vinculos_os()), juntas) if juntas else {}
+    except Exception as erro:  # noqa: BLE001 - o cartão só mostra; o F5 segue sem as juntas
+        logger.warning("Falha ao calcular as OS mantidas juntas (%s).", type(erro).__name__)
     return {}
 
 
@@ -162,6 +187,7 @@ def abertos_com_sugestoes(
     relatorio_lido, indice = (uma_vez(leituras, "relatorio", lambda: relatorio(services)), indice_endpoint(services)) if abertos else (None, None)
     sugestoes = automaticos_dos_abertos(services, abertos, antigos, registros, relatorio_lido, indice) if abertos else {}
     os_novas = os_novas_dos_abertos(services, abertos, antigos, registros, sugestoes, relatorio_lido, indice)
+    juntas = os_juntas_dos_abertos(services, abertos, relatorio_lido)
     finalizacao = fin.ler_estado(pasta_estado(services)) if abertos else {}
     obs_map = observacoes if observacoes is not None else (obs.ler_observacoes(pasta_estado(services)) if abertos else {})
     apelidos = uma_vez(leituras, "apelidos", services.apelidos) if abertos else {}
@@ -177,6 +203,7 @@ def abertos_com_sugestoes(
          "observacao": obs_map.get(str(a.get("numero") or ""), {}).get("observacao", ""),
          "destaque": destacado(obs_map, a.get("numero")),
          **os_nova_e_sem_relacao(os_novas.get(str(a.get("numero")))),  # ``softexpert`` is the finalization state; this is the read data
+         "os_juntas": juntas.get(str(a.get("numero") or "").strip(), []),  # "Manter as duas" (04/12/2026): OS ativas além da E
          **sugestoes_antigo(a, e, antigos.get(str(a.get("numero"))), opcoes_a)}
         for a, e in zip(abertos, efetivos)
     ]

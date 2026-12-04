@@ -41,6 +41,15 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Install interface asset dependencies
         run: npm ci
+      - name: Print Google Chrome version
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $achou = $false
+          foreach ($p in "C:\Program Files\Google\Chrome\Application\chrome.exe", "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe") {
+            if (Test-Path $p) { $achou = $true; "$p $((Get-Item $p).VersionInfo.ProductVersion)" }
+          }
+          if (-not $achou) { "Google Chrome não encontrado em Program Files" }
       - name: Run project verification (tests, syntax, types and credentials)
         # Mesma verificação de `npm run verify`; a lista de checagens fica em scripts/verify.cjs.
         run: node scripts/verify.cjs

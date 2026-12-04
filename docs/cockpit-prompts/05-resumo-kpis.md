@@ -41,11 +41,11 @@ Os 5 KPIs:
 
 1. **Total de ativos** — valor de `#stat-equipamentos`. Variação: "+N no mês". Cor neutra.
 2. **Sincronizados** — percentual de sincronização. Badge "93,2%". Cor ok (verde).
-3. **Sem acesso há 7+ dias** — contagem (desde 26/11/2026, pedido do usuário: a sub-aba mostra `Sem acesso de 7 a 59 dias` + `Passou de 60 dias sem acesso` e o cartão conta cada máquina uma vez; a Situação da lista de 60+ passou a `Ainda no Endpoint, sem acesso`; detalhe em `08-comparacao-operacional.md`). Badge "+N na semana". Cor warn (âmbar).
+3. **Sem acesso há 7+ dias** — contagem (desde 26/11/2026, pedido do usuário: a sub-aba mostra `Sem acesso de 7 a 59 dias` + `Passou de 60 dias sem acesso` e o cartão conta cada máquina uma vez; a Situação da lista de 60+ passou a `Ainda no Endpoint, sem acesso`; detalhe em `08-comparacao-operacional.md`). Badge "+N na semana". Cor warn (âmbar). Hostnames `PRNOTETREIN*` (servidores, 04/12/2026) não entram nas contagens da última atualização.
 4. **Divergência de localidade** — contagem. Badge "±N na semana". Cor err (vermelho).
 5. **Sem correspondência (Simpress × Endpoint)** — contagem. Cor err (vermelho).
 
-Os números vêm dos dados reais de `#resumo-cards` e da comparação de planilhas. Os valores nas imagens são exemplo.
+Os números vêm dos dados reais da comparação de planilhas (`frontend/src/paineis/resultado-comparacao/`) e do painel local. Os valores nas imagens são exemplo.
 
 #### Comportamento
 
@@ -72,8 +72,8 @@ Os números vêm dos dados reais de `#resumo-cards` e da comparação de planilh
 
 #### IDs preservados
 
-- `#resumo-cards` (pode ser reestruturado internamente)
-- Os dados vêm do `dashboard.js` (ponte; desde o BF3, 16/11/2026, a lógica está em `frontend/src/paineis/indicadores-home/`) e da comparação de planilhas
+- O id `#resumo-cards` não existe mais; os cartões ficam em `frontend/partials/cockpit-tool-panels.html` (`.nf3-topo`) e os números são escritos por `frontend/src/paineis/resultado-comparacao/` (`bento-resumo.ts`, `estado.ts`) (pode ser reestruturado internamente)
+- Os dados vêm da comparação de planilhas
 
 ---
 

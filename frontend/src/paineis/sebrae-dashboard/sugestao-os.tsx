@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { apiFetch } from "../../api";
 import {
-  chipsSinais, CHIPS_SEM_RELACAO, corpoAceitar, corpoRecusar, corpoSemRelacao, ERRO_MANTER, ERRO_REMOVER, EXPLICACAO_SEM_RELACAO,
+  chipsSinais, CHIPS_SEM_RELACAO, corpoAceitar, corpoJuntas, corpoRecusar, ERRO_JUNTAS, notaJuntas, podeManterAsDuas, rotuloJuntas, urlOsJuntas, corpoSemRelacao, ERRO_MANTER, ERRO_REMOVER, EXPLICACAO_SEM_RELACAO,
   explicacaoCaixa, notaAceita, notaMantida, notaRecusada, notaRemovida, notaTroca, rotuloAceitar, rotuloManter, rotuloRecusar,
   rotuloRemover, seloOs, textoOuIndisponivel, tituloCaixa, tituloSemRelacao, URL_VINCULOS_OS, urlOsRecusada, urlSemRelacao,
   type ChipSinal,
@@ -79,7 +79,10 @@ function SugestaoOs({ numero, osNova, recarregar }: Propriedades) {
   const [foco, setFoco] = useState(false);
   const emEnvio = useRef(false); // o estado só vale no próximo desenho: dois cliques seguidos não podem gravar duas vezes
 
-  if (decisao) return <Nota tipo={decisao.acao === "aceita" ? "ok" : "neutro"} texto={decisao.acao === "aceita" ? notaAceita(decisao.os) : notaRecusada(decisao.os)} foco={foco} />;
+  if (decisao) {
+    const texto = decisao.acao === "aceita" ? notaAceita(decisao.os) : decisao.acao === "juntas" ? notaJuntas(decisao.atual || "", decisao.os) : notaRecusada(decisao.os);
+    return <Nota tipo={decisao.acao === "aceita" ? "ok" : "neutro"} texto={texto} foco={foco} />;
+  }
   if (!osNova) return null;
   if (osNova.tipo === "troca") return <Nota tipo="ok" texto={notaTroca(osNova.nova.os)} />;
 
@@ -91,6 +94,8 @@ function SugestaoOs({ numero, osNova, recarregar }: Propriedades) {
     try {
       if (acao === "aceita") {
         await apiFetch(URL_VINCULOS_OS, { method: "PUT", headers: CABECALHO_JSON, body: JSON.stringify(corpoAceitar(osNova)), errorMessage: "Não foi possível aceitar a OS." });
+      } else if (acao === "juntas") {
+        await apiFetch(urlOsJuntas(numero), { method: "PUT", headers: CABECALHO_JSON, body: JSON.stringify(corpoJuntas(osNova)), errorMessage: ERRO_JUNTAS });
       } else {
         await apiFetch(urlOsRecusada(numero), { method: "PUT", headers: CABECALHO_JSON, body: JSON.stringify(corpoRecusar(osNova)), errorMessage: "Não foi possível recusar a OS." });
       }
@@ -101,7 +106,7 @@ function SugestaoOs({ numero, osNova, recarregar }: Propriedades) {
       setErro((falha as Error).message || "Não foi possível gravar a escolha.");
       return;
     }
-    const gravada = { acao, os: osNova.nova.os };
+    const gravada = { acao, os: osNova.nova.os, atual: osNova.atual?.os };
     decisoes.set(numero, gravada);
     emEnvio.current = false;
     setEnviando(false);
@@ -130,6 +135,7 @@ function SugestaoOs({ numero, osNova, recarregar }: Propriedades) {
       <div className="sebrae-osnova__acoes">
         <button type="button" className="ck-btn ck-btn--primario" disabled={enviando} onClick={() => decidir("aceita")}>{rotuloAceitar(osNova)}</button>
         <button type="button" className="ck-btn ck-btn--secundario" disabled={enviando} onClick={() => decidir("recusada")}>{rotuloRecusar(osNova)}</button>
+        {podeManterAsDuas(osNova) ? <button type="button" className="ck-btn ck-btn--secundario" disabled={enviando} onClick={() => decidir("juntas")}>{rotuloJuntas}</button> : null}
       </div>
       {erro ? <p className="sebrae-osnova__erro" role="alert">{erro}</p> : null}
     </section>

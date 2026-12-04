@@ -64,6 +64,20 @@ export const notaTroca = (os: string) => `OS trocada sozinha: o número do chama
 export const notaAceita = (os: string) => `OS ${os} aceita. A aba OS já mostra o vínculo.`;
 export const notaRecusada = (os: string) => `OS ${os} recusada. Ela não volta a ser sugerida para este chamado.`;
 
+export const rotuloJuntas = "Manter as duas";
+export const ERRO_JUNTAS = "Não foi possível manter as duas OS.";
+export const notaJuntas = (atual: string, nova: string) => `OS ${atual} e ${nova} mantidas. Quando uma finalizar, sai do chamado sozinha.`;
+/** "Manter as duas" só existe quando há OS atual e nova (sugestão); não em `sem_os` nem em `troca`. */
+export const podeManterAsDuas = (osNova: OsNova) => osNova.tipo === "sugestao" && Boolean(osNova.atual);
+export const urlOsJuntas = (numero: string) => `/api/sebrae/chamados/${encodeURIComponent(numero)}/os-juntas`;
+export const corpoJuntas = (osNova: OsNova) => ({ os: osNova.nova.os });
+/** Linha discreta do cartão aberto: OS juntas ativas além da coluna E (`abertos[].os_juntas`); vazio quando não há. */
+export function textoOsJuntas(juntas: readonly unknown[] | null | undefined) {
+  const lista = Array.isArray(juntas) ? juntas.map(os => String(os ?? "").trim()).filter(Boolean) : [];
+  if (!lista.length) return "";
+  return `${lista.length > 1 ? "Também ligadas" : "Também ligada"} a este chamado: OS ${lista.join(", ")}`;
+}
+
 export const urlOsRecusada = (numero: string) => `/api/sebrae/chamados/${encodeURIComponent(numero)}/os-recusada`;
 /** Recusar e Manter gravam o mesmo par (chamado, OS nova). */
 export const corpoRecusar = (osNova: OsNova) => ({ os: osNova.nova.os });

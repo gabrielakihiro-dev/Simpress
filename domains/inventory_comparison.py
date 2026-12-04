@@ -12,7 +12,9 @@ from domains.regras_negocio import (
     e_serie_sebrae,
     hostname_de_curitiba,
     cidade_do_apelido_backup,
+    hostname_de_servidor,
     hostname_e_macbook,
+    sem_servidor,
     is_missing_cell_value,
     normalize_reference_value,
     predicado_serie_sebrae,
@@ -272,7 +274,7 @@ def _comparison_source_records(table: Dict[str, Any], role: str) -> List[Dict[st
         serial_value = _record_value(row, *serial_headers)
         if role == "endpoint":
             computer_name = str(_record_value(row, *endpoint_name_headers) or "").strip()
-            if not computer_name.upper().startswith(("PRNOTE", "PRMAC")):
+            if not computer_name.upper().startswith(("PRNOTE", "PRMAC")) or hostname_de_servidor(computer_name):
                 continue
             alias_value = computer_name
         else:
@@ -344,6 +346,25 @@ def filter_sebrae_owned_unmatched_items(items: Any) -> List[Dict[str, Any]]:
         return []
     e_propria = predicado_serie_sebrae()  # conjunto resolvido uma vez, não a cada item
     return [item for item in items if not isinstance(item, dict) or not e_propria(item.get("serie"))]
+
+def _series_sem_servidor(grupos: List[Any]) -> List[Any]:
+    """Tira os exemplos `PRNOTETREIN*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
+    saida = []
+    for grupo in grupos:
+        exemplos = grupo.get("exemplos") if isinstance(grupo, dict) else None
+        if not isinstance(exemplos, list):
+            saida.append(grupo)
+            continue
+        restantes = [nome for nome in exemplos if not hostname_de_servidor(nome)]
+        removidos = len(exemplos) - len(restantes)
+        if not removidos:
+            saida.append(grupo)
+            continue
+        quantidade = max(int(grupo.get("quantidade") or len(exemplos)) - removidos, 0)
+        if quantidade:
+            saida.append({**grupo, "exemplos": restantes, "quantidade": quantidade})
+    return saida
+
 
 def filtrar_backup_e_administrador(
     items: Any,
@@ -646,7 +667,7 @@ def comparison_history_for_display(
                 ambiguous_serials=ambiguous_serials,
             )
         )
-        comparison_view["apelidos_sem_atualizacao"] = selected_review_items
+        comparison_view["apelidos_sem_atualizacao"] = sem_servidor(selected_review_items)
 
     no_recent_verification = comparison.get("sem_acesso_7_dias")
     if isinstance(no_recent_verification, list):
@@ -678,16 +699,17 @@ def comparison_history_for_display(
         }
         comparison_view["filtros_atualizacao_aplicados"] = True
     missing_lists = {
-        key: backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint")
+        key: sem_servidor(backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"))
         for key, items in missing_lists.items()
     }
     comparison_view.update(missing_lists)
     location_mismatches = filter_curitiba_hostname_location_mismatches(
         display_annotatable_items("divergencias_local", comparison.get("divergencias_local"))
     )
-    comparison_view["divergencias_local"] = backup_admin(location_mismatches)
+    location_mismatches = sem_servidor(backup_admin(location_mismatches))
+    comparison_view["divergencias_local"] = location_mismatches
     if isinstance(comparison_view.get("sem_acesso_7_dias"), list):
-        comparison_view["sem_acesso_7_dias"] = backup_admin(comparison_view["sem_acesso_7_dias"])
+        comparison_view["sem_acesso_7_dias"] = sem_servidor(backup_admin(comparison_view["sem_acesso_7_dias"]))
     ambiguity_items = comparison.get("correspondencias_ambiguas")
     ambiguous_records = comparison.get("registros_ambiguos")
     if isinstance(ambiguity_items, list):
@@ -755,14 +777,15 @@ def comparison_history_for_display(
             "anotacao": issue.get("anotacao", ""),
         })
 
+    displayed_ambiguous_records = sem_servidor(displayed_ambiguous_records)
     if isinstance(ambiguity_items, list):
         comparison_view["correspondencias_ambiguas"] = retained_ambiguities
     if isinstance(ambiguous_records, list) or isinstance(ambiguity_items, list):
         comparison_view["registros_ambiguos"] = displayed_ambiguous_records
     unmapped_series = comparison.get("series_sem_mapeamento")
     if isinstance(unmapped_series, list):
-        comparison_view["series_sem_mapeamento"] = display_annotatable_items(
-            "series_sem_mapeamento", unmapped_series
+        comparison_view["series_sem_mapeamento"] = _series_sem_servidor(
+            display_annotatable_items("series_sem_mapeamento", unmapped_series)
         )
     user_changes = comparison.get("mudancas_usuarios")
     if isinstance(user_changes, list):
@@ -797,7 +820,10 @@ def comparison_history_for_display(
             len(retained_ambiguities) + len(displayed_ambiguous_records)
         )
     summary["divergencias_local"] = len(location_mismatches)
-    alias_changes = comparison.get("apelidos_atualizados")
+    displayed_unmapped = comparison_view.get("series_sem_mapeamento")
+    if isinstance(displayed_unmapped, list) and "series_sem_mapeamento" in summary:
+        summary["series_sem_mapeamento"] = len(displayed_unmapped)
+    alias_changes = comparison_view.get("apelidos_atualizados")
     if isinstance(alias_changes, list):
         summary["apelidos_atualizados"] = len(alias_changes)
     alias_review = comparison_view.get("apelidos_sem_atualizacao")
@@ -935,6 +961,8 @@ def _vanished_hostname_stale_items(
             known_hostname, origin = candidates[0], "simpress"
         else:
             continue
+        if hostname_de_servidor(known_hostname):
+            continue
         seen_serials.add(serial_key)
         source_row_number = row.get("__excel_row_number__")
         items.append({
@@ -966,7 +994,7 @@ def _comparison_records_by_source(
     details_table: Dict[str, Any],
     removed_endpoint_hostnames: FrozenSet[Tuple[str, str]],
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], int]:
-    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total."""
+    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*) leave the total too."""
     source_tables = {
         "endpoint": endpoint_table,
         "detalhes": details_table,

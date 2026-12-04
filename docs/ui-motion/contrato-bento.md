@@ -36,6 +36,6 @@ Vale para todo o Simpress, exceto o Assistente (`#assistente-widget`). Neste pro
 
 - `static/styles/ck-bento.css`: durações, curvas e quadros-chave.
 - `static/styles/nl-base.css` (Novo layout, carregado depois do `ck-bento.css`): tokens `--nl-*`, barra superior, véu e diálogos comuns e as peças de `frontend/src/componentes/`; todo movimento fica em `prefers-reduced-motion: no-preference` e os quadros-chave `nl-*` só usam `opacity` e `transform` (`tests/frontend/test_ui_motion.cjs`).
-- `static/js/ui/bento.js`: `iniciarBrilho()` (segue o ponteiro, ignora o Assistente) e `contarAte(el, alvo, formatar)` (termina com o texto final exato; no movimento reduzido, escreve o final na hora).
+- `frontend/src/ui/bento.ts`: `iniciarBrilho()` (segue o ponteiro, ignora o Assistente) e `contarAte(el, alvo, formatar)` (termina com o texto final exato; no movimento reduzido, escreve o final na hora).
 - `frontend/src/ui/cursor.ts` e `static/styles/ck-cursor.css`: cursor do Novo layout (teste: `tests/e2e/cursor.spec.cjs`).
-- `SimpressMotion` (`static/js/ui/ui-motion.js`, 160 e 220 ms) continua valendo para modais, gavetas e trocas de conteúdo; não é substituído por este contrato.
+- `SimpressMotion` (`frontend/src/ui/ui-motion.ts`, 160 e 220 ms) continua valendo para modais, gavetas e trocas de conteúdo; não é substituído por este contrato.

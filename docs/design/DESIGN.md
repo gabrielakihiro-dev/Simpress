@@ -1,5 +1,7 @@
 # DESIGN.md: estado visual atual do Simpress
 
+> Documento histórico de 04 a 17/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Linha de base do visual, extraída à mão a partir do CSS em `static/styles/` (B0 do plano em `docs/design/PLANO-MELHORIA-VISUAL.md`). Nenhuma extensão de navegador foi usada e nenhuma tela foi renderizada para escrever este arquivo: todo valor abaixo vem da leitura do código. Os contrastes são calculados a partir dos hex (fórmula WCAG 2.x), não medidos no navegador.
 
 Arquivos lidos: `ck-tokens.css`, `nocturne.css`, `tokens.css`, `theme.css`, `ck-cockpit.css` (trechos e greps; tem 1918 linhas), `ui-motion.css`, `ux-refinements.css`. `app.css` (fora de `static/styles/`) e `ck-pendencias.css` só por grep.

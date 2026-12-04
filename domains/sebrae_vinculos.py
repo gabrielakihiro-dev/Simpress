@@ -211,14 +211,23 @@ def candidatas_de_troca(
     return sorted(candidatas, key=lambda chave: (_numero_da_chave(ordens, chave), chave), reverse=True)
 
 
-def donos_da_e(abertos: Sequence[Mapping[str, Any]], vinculos: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Set[str]]:
-    """``{_os_chave: {chamados}}``: which open tickets hold each OS in their effective E (manual link, else the row's E)."""
+def donos_da_e(
+    abertos: Sequence[Mapping[str, Any]], vinculos: Sequence[Mapping[str, Any]] = (),
+    juntas: Mapping[str, Collection[str]] | None = None,
+) -> Dict[str, Set[str]]:
+    """``{_os_chave: {chamados}}``: which open tickets hold each OS in their effective E (manual link, else the row's E).
+
+    ``juntas`` (optional, ``{numero: [OS]}``): the ACTIVE OS kept together with E ("Manter as duas", 04/12/2026) also belong
+    to their ticket, so they are never suggested or swapped to another open ticket. The caller filters out the finished ones."""
     donos: Dict[str, Set[str]] = {}
     for item in abertos:
         numero = str(item.get("numero") or "").strip()
         atual = _os_chave(os_do_chamado(vinculos, numero) or (item.get("automaticos") or {}).get("E"))
         if numero and atual:
             donos.setdefault(atual, set()).add(numero)
+        for junta in (juntas or {}).get(numero) or () if numero else ():
+            if _os_chave(junta):
+                donos.setdefault(_os_chave(junta), set()).add(numero)
     return donos
 
 

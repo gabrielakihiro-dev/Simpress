@@ -2,12 +2,15 @@
 
 Uma OS recusada para um chamado nunca mais é sugerida nem trocada sozinha para ele (``sebrae_os_nova``).
 O registro vive em ``data/state/sebrae_os_recusadas.json`` (``{"version": 1, "recusadas": {numero: [os, ...]}}``, mais as
-chaves opcionais ``mantidas`` e ``removidas`` no mesmo formato), não leva nome, texto nem dado pessoal e nunca vai ao SoftExpert,
-ao Dashboard ou ao SharePoint.
+chaves opcionais ``mantidas``, ``removidas`` e ``juntas`` no mesmo formato), não leva nome, texto nem dado pessoal e nunca vai
+ao SoftExpert, ao Dashboard ou ao SharePoint.
 
 - ``mantidas`` (decisão de 18/11/2026): o usuário clicou Manter; a OS na E não volta a ser apontada como "sem relação".
 - ``removidas``: o usuário clicou Remover; a OS também entra em ``recusadas`` e a gravação do Dashboard limpa só a E que
   ainda for exatamente essa OS (``sebrae_dashboard_gravacao.atualizar``, ``limpar_e``).
+- ``juntas`` (pedido do usuário de 04/12/2026, "Manter as duas"): a OS sugerida fica no chamado junto com a da E, sem entrar em
+  ``recusadas``; enquanto as duas estão abertas a E não muda. Quando a da E finaliza, a gravação do Dashboard troca a E pela
+  junta aberta (``sebrae_os_nova.trocas_e``); a junta que finaliza só some do cartão (``sebrae_os_nova.juntas_ativas``).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ logger = logging.getLogger(__name__)
 MAX_OS = 32
 OCUPADO = "O registro de OS recusadas está ocupado no momento (aberto em outro programa ou travado). Tente novamente em instantes."
 _PADRAO_OS = re.compile(rf"^[A-Z0-9-]{{1,{MAX_OS}}}$")
-_LISTAS = ("recusadas", "mantidas", "removidas")  # ``recusadas`` é obrigatória; as outras só existem depois do primeiro Manter/Remover
+_LISTAS = ("recusadas", "mantidas", "removidas", "juntas")  # ``recusadas`` é obrigatória; as outras só existem depois do primeiro Manter/Remover/Manter as duas
 
 
 def caminho_recusadas(state_dir: Path) -> Path:
@@ -90,6 +93,11 @@ def removidas(state_dir: Path) -> Dict[str, List[str]]:
     return _lista(state_dir, "removidas")
 
 
+def juntas(state_dir: Path) -> Dict[str, List[str]]:
+    """``{numero do chamado: [OS que o usuário mandou manter junto com a da E]}`` ("Manter as duas", 04/12/2026)."""
+    return _lista(state_dir, "juntas")
+
+
 def ler_ou_none(state_dir: Path) -> Optional[Dict[str, List[str]]]:
     """``ler`` estrito para quem GRAVA (marcas e congelamento de OS): registro ilegível devolve ``None``.
 
@@ -141,3 +149,8 @@ def manter(state_dir: Path, numero: str, os_: Any) -> Dict[str, str]:
 def remover(state_dir: Path, numero: str, os_: Any) -> Dict[str, str]:
     """Recusa a OS para o chamado e marca a E para ser limpa, tudo numa só gravação. Devolve ``{numero, os}``."""
     return _registrar(state_dir, ("recusadas", "removidas"), numero, os_)
+
+
+def juntar(state_dir: Path, numero: str, os_: Any) -> Dict[str, str]:
+    """Grava que a OS fica no chamado junto com a da E ("Manter as duas"); não recusa nada. Devolve ``{numero, os}``."""
+    return _registrar(state_dir, ("juntas",), numero, os_)

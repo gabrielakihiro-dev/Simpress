@@ -1,3 +1,5 @@
+> Documento histórico de 8 de outubro de 2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 # Auditoria de arquitetura e qualidade de código
 
 **Projeto:** Simpress

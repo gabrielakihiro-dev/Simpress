@@ -31,7 +31,7 @@ O ZIP é lido em memória, sem extrair caminhos para o computador. Arquivos com 
 
 Os botões continuam acessíveis nos detalhes depois da configuração, permitindo substituir arquivos. O painel começa recolhido quando todas as funções estão disponíveis; atualizar o status respeita a abertura ou o fechamento escolhido pelo usuário.
 
-O modelo de transferência deixou de ser versionado: importe-o pela tela (importador de modelo). A importação cria a cópia local em `data/planilhas_entrada/_modelos/transferencia.xlsx`; quando existe, esse modelo passa a ser usado na geração. O modelo de exportação fica em `modelos/EquipamentosDetalhes-exportacao.xlsx`.
+O modelo de transferência deixou de ser versionado: importe-o pela tela (importador de modelo). A importação cria a cópia local em `data/planilhas_entrada/_modelos/transferencia.xlsx`; quando existe, esse modelo passa a ser usado na geração. O modelo de exportação fica em `modelos/EquipamentosDetalhes-exportacao.xlsx` (arquivo local, fora do Git).
 
 Substituições dos modelos importados guardam a cópia anterior em `data/planilhas_entrada/_backups/modelos/`. A gravação usa uma transação recuperável. Um envio inválido ou uma falha de gravação preserva o arquivo anterior. Os modelos operacionais e backups ficam fora do Git. Para restaurar uma cópia, selecione o arquivo do backup no mesmo importador de modelo.
 

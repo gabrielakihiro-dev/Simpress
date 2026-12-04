@@ -322,7 +322,7 @@ function osNovaDe(tipo, chamado, os, atual) {
 }
 
 async function simularOsNova(page) {
-  const estado = { vinculos: [], recusas: [], mantidas: [], removidas: [], leituras: 0, tentativas: 0, falhar: false, decididos: new Set() };
+  const estado = { vinculos: [], recusas: [], mantidas: [], removidas: [], juntas: [], leituras: 0, tentativas: 0, falhar: false, decididos: new Set() };
   await page.route("**/api/sebrae/novos", async rota => {
     const resposta = await rota.fetch();
     const corpo = await resposta.json();
@@ -333,6 +333,7 @@ async function simularOsNova(page) {
     corpo.importado.abertos = [
       antigo(CHAMADOS_OS.sugestao, "Teclado sem resposta", {
         automaticos: { E: "7303022", K: "DEMO0001" }, automaticos_sugeridos: {},
+        os_juntas: estado.juntas.some(j => j.numero === CHAMADOS_OS.sugestao) ? ["7400000"] : [],
         os_nova: decidido(CHAMADOS_OS.sugestao) ? null : osNovaDe("sugestao", CHAMADOS_OS.sugestao, "7400000", { os: "7303022", assunto: "Teclado sem resposta (OS antiga)", descricao: "", data: "03/11/2026" }),
       }),
       antigo(CHAMADOS_OS.sem_os, "Monitor sem imagem", {
@@ -366,6 +367,15 @@ async function simularOsNova(page) {
     if (estado.falhar) return rota.fulfill({ status: 500, json: { detail: "Falha sintética ao gravar." } });
     const numero = decodeURIComponent(new URL(rota.request().url()).pathname.split("/")[4]);
     estado.recusas.push({ numero, corpo: rota.request().postDataJSON() });
+    estado.decididos.add(numero);
+    return rota.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/sebrae/chamados/*/os-juntas", async rota => {
+    if (rota.request().method() !== "PUT") return rota.fallback();
+    estado.tentativas += 1;
+    if (estado.falhar) return rota.fulfill({ status: 500, json: { detail: "Falha sintética ao gravar." } });
+    const numero = decodeURIComponent(new URL(rota.request().url()).pathname.split("/")[4]);
+    estado.juntas.push({ numero, corpo: rota.request().postDataJSON() });
     estado.decididos.add(numero);
     return rota.fulfill({ json: { ok: true } });
   });
@@ -449,6 +459,30 @@ test("OS nova sugerida: Manter a OS atual grava a recusa da OS nova", async ({ p
   await expect(nota).toHaveText("OS 7400000 recusada. Ela não volta a ser sugerida para este chamado.");
   expect(simulacao.recusas).toEqual([{ numero: CHAMADOS_OS.sugestao, corpo: { os: "7400000" } }]);
   expect(simulacao.vinculos).toEqual([]);
+});
+
+test("OS nova sugerida: Manter as duas grava em os-juntas, mostra a nota, tira o rosa e passa a mostrar a OS junta", async ({ page, request }) => {
+  const { simulacao, linha, cartao, caixa, nota } = await abrirChamadoOs(page, request, CHAMADOS_OS.sugestao);
+  await abrirItemAntigo(cartao);
+  await expect(cartao.locator("[data-os-juntas]")).toHaveCount(0);
+  await caixa.getByRole("button", { name: "Manter as duas", exact: true }).click();
+  await expect(nota).toHaveText("OS 7303022 e 7400000 mantidas. Quando uma finalizar, sai do chamado sozinha.");
+  await expect(nota).toHaveAttribute("data-tipo", "neutro");
+  await expect(nota).toBeFocused();
+  expect(simulacao.juntas).toEqual([{ numero: CHAMADOS_OS.sugestao, corpo: { os: "7400000" } }]);
+  expect(simulacao.vinculos).toEqual([]);
+  expect(simulacao.recusas).toEqual([]);
+  await expect(cartao.locator("[data-sugestao-os]").getByRole("button")).toHaveCount(0);
+  await expect(linha).not.toHaveAttribute("data-os-decidir");
+  await expect(linha.locator("> summary .sebrae-selo-os-nova")).toHaveCount(0);
+  await expect(cartao.locator("[data-os-juntas]")).toHaveText("Também ligada a este chamado: OS 7400000");
+});
+
+test("OS nova sugerida: Manter as duas não aparece em chamado sem OS", async ({ page, request }) => {
+  const { cartao, caixa } = await abrirChamadoOs(page, request, CHAMADOS_OS.sem_os);
+  await abrirItemAntigo(cartao);
+  await expect(caixa.getByRole("button", { name: "Aceitar 7400001" })).toBeVisible();
+  await expect(caixa.getByRole("button", { name: "Manter as duas" })).toHaveCount(0);
 });
 
 test("OS nova sugerida: troca automática só mostra a nota verde, sem selo, sem marca no campo e sem botões", async ({ page, request }) => {

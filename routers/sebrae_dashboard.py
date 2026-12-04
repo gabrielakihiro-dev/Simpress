@@ -414,6 +414,12 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
         sebrae_os_recusadas.remover(_pasta_estado(), fin.validar_numero(numero), payload.os)  # só UTIC-AAAA-N: linha:N não identifica o chamado
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
+    @router.put("/api/sebrae/chamados/{numero}/os-juntas")
+    def juntar_os(numero: str, payload: OsRecusadaPayload):
+        """Manter as duas (04/12/2026): a OS sugerida fica no chamado junto com a da E; só local, a E muda só quando a dela finalizar."""
+        sebrae_os_recusadas.juntar(_pasta_estado(), fin.validar_numero(numero), payload.os)  # só UTIC-AAAA-N: linha:N não identifica o chamado
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
     @router.put("/api/sebrae/chamados/{numero}/destaque")
     def definir_destaque(numero: str, payload: DestaquePayload):
         """Destaque manual do chamado (só local, inclusive finalizado; fica até o usuário tirar)."""

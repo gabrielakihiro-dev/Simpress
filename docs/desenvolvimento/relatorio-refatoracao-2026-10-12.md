@@ -1,5 +1,7 @@
 # Relatório final — organização e refatoração do Simpress
 
+> Documento histórico de 12/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 12/10/2026. Branch das fases: `codex/reorganizacao-frontend-20261012`. Integração: `origin/main` sobre `fd70a26`.
 
 ## Resultado e escopo

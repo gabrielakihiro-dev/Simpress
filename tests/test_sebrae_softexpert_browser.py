@@ -18,8 +18,10 @@ Chromium do Playwright, os testes de navegador são pulados.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -558,6 +560,21 @@ def localizar_navegador() -> Path | None:
         return None
 
 
+def versao_do_chrome(executavel: Path) -> str:
+    """Versão do Chrome para o diagnóstico; no Windows lê a pasta irmã, pois `chrome.exe --version` não imprime."""
+    try:
+        if sys.platform == "win32":
+            versoes = [
+                pasta.name for pasta in executavel.parent.iterdir()
+                if pasta.is_dir() and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", pasta.name)
+            ]
+            return max(versoes, key=lambda v: tuple(int(p) for p in v.split("."))) if versoes else "desconhecida"
+        resultado = subprocess.run([str(executavel), "--version"], capture_output=True, text=True, timeout=10)
+        return resultado.stdout.strip() or "desconhecida"
+    except Exception:
+        return "desconhecida"
+
+
 class ChromeDaBancada:
     """Chrome com porta CDP e perfil próprios, como o Chrome de automação da rotina."""
 
@@ -565,16 +582,19 @@ class ChromeDaBancada:
         self.porta = 0
         self.perfil = pasta / "perfil"
         self.perfil.mkdir(parents=True)
-        self.processo = subprocess.Popen(
-            [
-                str(executavel), *([] if os.environ.get("SIMPRESS_TESTE_COM_JANELA") == "1" else ["--headless=new"]),
-                "--remote-debugging-port=0", f"--user-data-dir={self.perfil}",
-                "--no-first-run", "--no-default-browser-check", "--window-size=1440,900", "--no-proxy-server",
-                "about:blank",
-            ],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+        self.arquivo_stderr = pasta / "chrome-stderr.log"
+        with open(self.arquivo_stderr, "wb") as saida:
+            self.processo = subprocess.Popen(
+                [
+                    str(executavel), *([] if os.environ.get("SIMPRESS_TESTE_COM_JANELA") == "1" else ["--headless=new"]),
+                    "--remote-debugging-port=0", f"--user-data-dir={self.perfil}",
+                    "--no-first-run", "--no-default-browser-check", "--window-size=1440,900", "--no-proxy-server",
+                    "about:blank",
+                ],
+                stdout=subprocess.DEVNULL, stderr=saida,
+            )
         limite = time.time() + 30
+        ultimo_erro: BaseException | None = None
         while time.time() < limite:
             try:
                 self.porta = int(
@@ -583,10 +603,44 @@ class ChromeDaBancada:
                 self.url = f"http://127.0.0.1:{self.porta}"
                 with urllib.request.urlopen(f"{self.url}/json/version", timeout=1):
                     return
-            except (OSError, ValueError, IndexError):
+            except (OSError, ValueError, IndexError) as erro:
+                ultimo_erro = erro
                 time.sleep(0.3)
+        situacao = self.processo.poll()
+        try:
+            porta_lida: str | None = (self.perfil / "DevToolsActivePort").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            porta_lida = None
         self.fechar()
-        raise RuntimeError("O Chrome da bancada não abriu a porta CDP.")
+        raise RuntimeError(
+            "O Chrome da bancada não abriu a porta CDP."
+            + self._diagnostico(executavel, pasta, situacao, porta_lida, ultimo_erro)
+        )
+
+    def _diagnostico(
+        self, executavel: Path, pasta: Path, situacao: int | None, porta_lida: str | None,
+        ultimo_erro: BaseException | None,
+    ) -> str:
+        def mascarar(texto: str) -> str:
+            for original, troca in ((self.perfil, "<perfil>"), (pasta, "<bancada>"), (Path.home(), "~")):
+                for forma in (str(original), original.as_posix()):
+                    texto = texto.replace(forma, troca)
+            return re.sub(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s'\"]+", "~", texto, flags=re.IGNORECASE)
+
+        try:
+            saiu = "ainda rodando" if situacao is None else f"saiu com código {situacao}"
+            arquivo_porta = "não existia" if porta_lida is None else f"existia ({mascarar(porta_lida)[:200]!r})"
+            try:
+                linhas = self.arquivo_stderr.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                linhas = []
+            fim = "\n".join(mascarar(linha)[:300] for linha in linhas[-20:]) or "(stderr vazio)"
+            return mascarar(
+                f"\nChrome: {saiu}; DevToolsActivePort {arquivo_porta}; última exceção: {ultimo_erro!r}; "
+                f"versão: {versao_do_chrome(executavel)}\nÚltimas linhas do stderr do Chrome:\n{fim}"
+            )
+        except Exception:
+            return ""
 
     def fechar(self) -> None:
         self.processo.terminate()
@@ -620,6 +674,68 @@ class ChromeDaBancadaStartupTests(unittest.TestCase):
         self.assertEqual(chrome.porta, porta)
         self.assertEqual(chrome.url, f"http://127.0.0.1:{porta}")
         abrir_cdp.assert_called_once_with(f"{chrome.url}/json/version", timeout=1)
+
+    def test_failure_message_explains_why_chrome_did_not_open(self):
+        casa = str(Path.home())
+
+        def iniciar(args, **kwargs):
+            perfil = Path(next(arg for arg in args if arg.startswith("--user-data-dir=")).split("=", 1)[1])
+            (perfil / "DevToolsActivePort").write_text(f"99999\n{casa}\\porta", encoding="utf-8")
+            especiais = {
+                21: "x" * 290 + casa + "\\segredo",
+                22: f"perfil em {perfil}",
+                23: "c:\\USERS\\Fulano\\x",
+                25: f"{casa}\\segredo",
+            }
+            for numero in range(1, 26):
+                kwargs["stderr"].write(f"linha {numero:02d} {especiais.get(numero, '')}\n".encode())
+            processo = MagicMock()
+            processo.poll.return_value = 21
+            return processo
+
+        relogio = [0.0]
+
+        def dormir(_segundos):
+            relogio[0] += 31
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(subprocess, "Popen", side_effect=iniciar),
+            patch.object(urllib.request, "urlopen", side_effect=OSError("recusado")),
+            patch.object(time, "time", side_effect=lambda: relogio[0]),
+            patch.object(time, "sleep", side_effect=dormir),
+            patch(f"{__name__}.versao_do_chrome", return_value="131.0.6778.86"),
+        ):
+            with self.assertRaises(RuntimeError) as contexto:
+                ChromeDaBancada(Path("chrome"), Path(temp))
+
+        mensagem = str(contexto.exception)
+        self.assertTrue(mensagem.startswith("O Chrome da bancada não abriu a porta CDP."))
+        self.assertIn("linha 25", mensagem)
+        self.assertIn("linha 06", mensagem)
+        self.assertNotIn("linha 05", mensagem)
+        self.assertIn("131.0.6778.86", mensagem)
+        self.assertIn("código 21", mensagem)
+        self.assertIn("recusado", mensagem)
+        self.assertIn("DevToolsActivePort existia", mensagem)
+        self.assertIn("~\\segredo", mensagem)
+        self.assertIn("~\\\\porta", mensagem)  # repr dobra a barra
+        self.assertIn("<perfil>", mensagem)
+        for proibido in (casa, Path.home().name, "Fulano"):
+            self.assertNotIn(proibido, mensagem)
+        self.assertTrue(all(len(linha) <= 300 + len("linha 21 ") for linha in mensagem.splitlines()[3:]))
+
+    @unittest.skipUnless(sys.platform == "win32", "leitura da pasta irmã vale só no Windows")
+    def test_versao_do_chrome_le_pasta_irma_no_windows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pasta = Path(temp)
+            (pasta / "chrome.exe").write_bytes(b"")
+            for nome in ("9.0.0.1", "131.0.6778.86", "SetupMetrics"):
+                (pasta / nome).mkdir()
+            with patch.object(subprocess, "run") as executar:
+                self.assertEqual(versao_do_chrome(pasta / "chrome.exe"), "131.0.6778.86")
+            executar.assert_not_called()
+            self.assertEqual(versao_do_chrome(pasta / "nao_existe" / "chrome.exe"), "desconhecida")
 
 
 class RegrasPurasTests(unittest.TestCase):

@@ -1,3 +1,5 @@
+> Documento histórico de 7 de outubro de 2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 # Relatório de auditoria e correções do front-end
 
 **Data:** 7 de outubro de 2026

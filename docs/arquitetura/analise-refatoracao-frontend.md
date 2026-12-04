@@ -1,3 +1,5 @@
+> Documento histórico de 12/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 # Análise da reorganização e refatoração do Simpress
 
 Data: 12/10/2026. Fase 1, concluída antes de alterar código.

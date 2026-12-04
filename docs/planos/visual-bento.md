@@ -1,5 +1,7 @@
 # Plano: visual bento em todas as abas (menos o Assistente)
 
+> Documento histórico de 14/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Pedido do usuário (14/11/2026): imitar em todas as abas e sub-abas o layout do componente "Interactive tech stack bento grid with hover effects" (https://21st.dev/@themeocean/components/interactive-tech-stack-bento-grid-with-hover-effects), adaptado aos dados do Simpress, com animações mais destacadas. O Assistente (F9) não muda.
 
 ## Decisões já tomadas (14/11/2026)

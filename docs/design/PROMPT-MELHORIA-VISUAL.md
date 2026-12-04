@@ -1,5 +1,7 @@
 # Prompt de melhoria visual do Simpress
 
+> Documento histórico de 04/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Prompt para colar numa nova sessão. Troque `<Bn>` pelo bloco a executar e `<lista de arquivos do bloco>` pelos arquivos do fatiamento abaixo. Fonte: `docs/design/PLANO-MELHORIA-VISUAL.md`.
 
 ## Prompt
