@@ -359,6 +359,15 @@ test("Chamados (painel sebrae-chamados) tem aba na barra, item de menu, botão n
   assert.match(css, /^\.sebrae-chamado \{/m);
 });
 
+test("painel Planilhas: Atualizar planilhas é o único botão primário e Fluxo completo é secundário", () => {
+  const painel = html.match(/<section[^>]*data-cockpit-tool-panel="planilhas"[\s\S]*?\n        <\/section>/)?.[0] || "";
+  assert.ok(painel, "painel planilhas montado");
+  const primarios = painel.match(/class="[^"]*\bck-btn--primario\b[^"]*"/g) || [];
+  assert.equal(primarios.length, 1, "exatamente 1 ck-btn--primario no painel Planilhas");
+  assert.match(painel, /<button[^>]*id="cockpit-sheets-submit"[^>]*class="[^"]*\bck-btn--primario\b|<button[^>]*class="[^"]*\bck-btn--primario\b[^"]*"[^>]*id="cockpit-sheets-submit"/, "o primário é Atualizar planilhas");
+  assert.match(painel, /<button[^>]*class="[^"]*\bck-btn--secundario\b[^"]*"[^>]*id="cockpit-sheets-legacy"|<button[^>]*id="cockpit-sheets-legacy"[^>]*class="[^"]*\bck-btn--secundario\b/, "Fluxo completo é secundário");
+});
+
 test("abrir Chamados (sebrae-chamados) mostra o painel sem recarregar a lista", async () => {
   const { api, el } = criarAmbientePaineis();
   try {
