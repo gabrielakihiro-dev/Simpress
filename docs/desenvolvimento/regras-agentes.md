@@ -29,7 +29,7 @@ Vocabulário do domínio: consulte o `GLOSSARY.md` (definições; as regras cont
 Vale para todas as abas do site (Home, Transporte, Resumo, Automação e as que vierem). Ao mudar uma aba (tela, comportamento, rotina, endpoint, texto aprovado, dado gravado ou regra de segurança), faça no mesmo trabalho:
 
 - Atualizar o `.md` da aba: em `AGENTS.md` (regra) e no documento específico em `docs/` (ex.: `docs/operacao/*.md`; contratos de API em `docs/arquitetura/CONTRATOS_API_BACKEND.md`). Se a aba não tiver documento, criar um.
-- Manter a integração coerente: backend, front-end (`static/js/features/`), testes (Python, `tests/frontend`, `tests/e2e`) e rótulos aprovados, que se propagam para interface, validação e testes.
+- Manter a integração coerente: backend, front-end (`frontend/src/`), testes (Python, `tests/frontend`, `tests/e2e`) e rótulos aprovados, que se propagam para interface, validação e testes.
 - Regra permanente do usuário (03/11/2026): toda mudança de funcionalidade deve manter o assistente de IA alinhado (ferramentas, descrições, cartão de confirmação, máscara de dados e `Assistente (OpenRouter)` acima) e testado de verdade: além dos testes unitários com cliente falso, peça a mudança ao assistente real no servidor local e confira o resultado na tela.
 - Registrar o que a mudança escreve ou apaga em sistemas externos ou em dados locais, e a autorização do usuário com a data. Escrita nova em SoftExpert, SharePoint ou outro sistema externo não entra sem autorização explícita.
 - No relatório final, informar quais `.md` foram atualizados.

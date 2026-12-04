@@ -41,7 +41,7 @@ Use **exclusivamente** **Hydrogen**, **Neon** e **Carbon** (nunca use Flash nem 
 - **GPT-6.2 Sol (medium ou high conforme a complexidade):** implementador, revisor e auditor de segurança.
 - **GPT-6.2 Astra (medium ou high):** arquiteto para decisões de arquitetura e estratégia.
 - Para execução de complexidade extra high, delegue usando GPT-6.1 Terra medium e as instruções de `.codex/agents/executor.toml`; se o perfil `executor` fixar o modelo, use um agente que permita escolher o modelo e passe essas instruções. Os perfis fixam o esforço indicado em cada arquivo; quando o runtime fixar o perfil, não é possível ajustá-lo por chamada. A seleção não troca o modelo da conversa principal nem garante equivalência de capacidade.
-- Antes do PR, use o `revisor` para revisão independente no formato Ponytail descrito em `.codex/agents/revisor.toml`; corrija os achados de Corrigir antes e revise novamente. Após revisão e verificações aprovadas, faça commit, push e abra o PR; acompanhe a CI do PR até concluir e corrija falhas dentro do limite do projeto. Merge e `git pull` cabem ao Antigravity.
+- Antes do PR, use o `revisor` para revisão independente no formato Ponytail descrito em `.codex/agents/revisor.toml`; corrija os achados de Corrigir antes e revise novamente. Após revisão e verificações aprovadas, faça commit, push e abra o PR; acompanhe a CI do PR até concluir e corrija falhas dentro do limite do projeto. Merge e `git pull` seguem a seção Git de `docs/desenvolvimento/regras-agentes.md`.
 
 ## Sequência de trabalho
 

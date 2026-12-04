@@ -180,7 +180,7 @@ Cole este prompt no agente de código com o repositório Simpress aberto.
 
 ## Objetivo
 
-Preencher o painel `Chamados` preparado no Prompt 2 e aberto em `Ferramentas` (`F5`) com um painel operacional inspirado na captura: indicadores no topo, lista filtrável à esquerda e detalhe do chamado selecionado à direita. Chamados não aparece como aba na navegação principal.
+Preencher o painel `Chamados` preparado no Prompt 2 e aberto em `Ferramentas` (`F5`; hoje: aba OS, F6, na barra principal, ver linha 40) com um painel operacional inspirado na captura: indicadores no topo, lista filtrável à esquerda e detalhe do chamado selecionado à direita.
 
 ## Regras obrigatórias
 
@@ -195,7 +195,7 @@ Preencher o painel `Chamados` preparado no Prompt 2 e aberto em `Ferramentas` (`
 
 ## Layout do painel
 
-- Use o painel de ferramenta preparado no Prompt 2. O item `Chamados` do menu funciona como `menuitem`, fecha o menu ao abrir o painel e move o foco para seu título; `F5` aciona o mesmo destino. Não crie uma segunda navegação de abas no cabeçalho.
+- Use o painel de ferramenta preparado no Prompt 2. (Hoje: aba OS, F6, na barra principal; ver linha 40.) O item `Chamados` do menu funcionava como `menuitem`, fecha o menu ao abrir o painel e move o foco para seu título; `F5` aciona o mesmo destino. Não crie uma segunda navegação de abas no cabeçalho.
 - No topo, use KPIs para Abertos, Atrasados 5+ dias, Tempo médio até fechar e Concluídos no mês. Só calcule atrasos/tempo se a regra de prazo e as datas reais estiverem confirmadas; não some categorias sobrepostas.
 - Na barra de filtros, apresente Todos, Atrasados 5+ d, Aguardando, Em atendimento e Concluídos com contagens reais. À direita, mostre `Atualizar do portal` e `Novo chamado`: use o fluxo local existente para atualização; `Novo chamado` leva à Home, sem criar um chamado automaticamente.
 - A área principal tem uma lista à esquerda e o detalhe do registro selecionado à direita. Na lista, apresente apenas campos que existam nos registros atuais: número do chamado/OS, tipo, série, unidade, abertura, tempo desde atualização e estado.
@@ -207,7 +207,7 @@ Preencher o painel `Chamados` preparado no Prompt 2 e aberto em `Ferramentas` (`
 
 ## Responsividade e acessibilidade
 
-- Mantenha `min-width:1200px` no app. Abaixo disso, a página pode rolar horizontalmente para preservar a composição completa; não esconda colunas ou ações.
+- Não use `min-width:1200px`: vale a regra de 320px a 2560px sem rolagem horizontal (`14-responsividade-todas-resolucoes.md`); não esconda colunas ou ações.
 - Em desktop, mantenha lista e detalhe lado a lado; a coluna de detalhe segue o padrão de 380–420px.
 - Dê nomes acessíveis aos filtros, à seleção atual, aos estados e aos botões. Preserve foco visível, navegação por teclado e `prefers-reduced-motion`.
 
@@ -216,7 +216,7 @@ Preencher o painel `Chamados` preparado no Prompt 2 e aberto em `Ferramentas` (`
 1. Confirme no código qual endpoint/modelo abastece cada indicador e coluna; anote o mapeamento. Se um campo não existir, não o derive de um texto aproximado.
 2. Reaproveite o histórico real para preencher a linha do tempo. Confirme que registros antigos sem evento continuam legíveis.
 3. Adicione testes para filtros, valores ausentes, seleção/detalhe, estados vazios e ausência de ações de escrita fictícias.
-4. Rode `npm run verify` e `npm run test:ui:e2e`. Verifique o painel em tema claro/escuro em 1200px ou mais e confirme rolagem horizontal acessível abaixo desse limite.
+4. Rode `npm run verify` e `npm run test:ui:e2e`. Verifique o painel em tema claro/escuro em 1200px ou mais e confirme, de 320px a 2560px, que não há rolagem horizontal (`14-responsividade-todas-resolucoes.md`).
 5. Revise o diff e `git diff --check`. Faça commit local apenas se autorizado na conversa atual; não faça push sem autorização explícita.
 
 ## Relato final

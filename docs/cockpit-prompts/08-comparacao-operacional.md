@@ -8,7 +8,7 @@ Migração React BF4 (17/11/2026): a ponte `cockpit-tool-panels.js` e o painel R
 
 ## Objetivo
 
-Preencher o painel `Comparação` preparado no Prompt 2 e aberto em `Ferramentas` (`F6`) com o layout da captura: indicadores de inventário no topo, filtros por resultado, tabela de registros à esquerda e detalhe da série selecionada à direita. Comparação não aparece como aba na navegação principal.
+Preencher o painel `Comparação` preparado no Prompt 2 e que fica dentro do Resumo (`F3`) com o layout da captura: indicadores de inventário no topo, filtros por resultado, tabela de registros à esquerda e detalhe da série selecionada à direita. Comparação não aparece como aba na navegação principal.
 
 ## Regras obrigatórias
 
@@ -23,10 +23,10 @@ Preencher o painel `Comparação` preparado no Prompt 2 e aberto em `Ferramentas
 
 ## Layout do painel
 
-- Abra o painel `Comparação` pelo item `menuitem` no menu Ferramentas ou pelo atalho `F6`; feche o menu e mova o foco para o título do painel. Não o adicione ao `tablist` principal.
+- A `Comparação` fica dentro do Resumo (`F3`), selecionada pelo seletor `Comparação` da barra do topo do Resumo; `F6` não abre a Comparação (hoje é a aba OS). Não a adicione como aba própria no `tablist` principal.
 - No topo, mostre KPIs para `Simpress`, `Endpoint Central`, `Iguais` (e percentual), `Divergentes` (local/usuário) e `Sem correspondência`. Inclua percentuais/subtotais apenas quando o denominador e as categorias não se sobrepuserem.
 - A barra de filtros oferece `Todos`, `Localidade`, `Usuário`, `Só Simpress` e `Só Endpoint`, com contagens calculadas sobre registros únicos. Se um tipo não existir na resposta, não invente linhas para completar a captura.
-- A barra de filtros mostra também o horário real da comparação, `Nova comparação` e `Exportar`. `Nova comparação` abre Automação (`F4`) e não inicia uma rotina; Exportar usa o handler existente.
+- A barra de filtros mostra também o horário real da comparação, `Nova comparação` e `Exportar`. `Nova comparação` abre o modal Atualizar planilhas (`abrirModalAtualizarPlanilhas`) e não inicia uma rotina; Exportar usa o handler existente.
 - A área principal usa tabela/lista à esquerda e detalhe persistente de 380–420px à direita em desktop. As colunas seguem a captura: série, modelo, local de cada fonte, usuário de cada fonte e resultado. Valores ausentes aparecem como `—` ou `Não encontrado`.
 - Selecione uma linha por clique ou teclado. O painel lateral mostra a série, o modelo e uma grade de 3 colunas (campo, Simpress, Endpoint Central), com células divergentes destacadas e uma caixa `Ação sugerida`. Destaque diferenças com texto e estado semântico; cor não pode ser o único sinal.
 - Mostre a origem e o horário da comparação selecionada. Ao escolher outro evento no histórico, tabela, contagens e detalhe devem se referir ao mesmo `evento_id`; por padrão, use o evento mais recente válido.
@@ -36,7 +36,7 @@ Preencher o painel `Comparação` preparado no Prompt 2 e aberto em `Ferramentas
 
 ## Responsividade e acessibilidade
 
-- Mantenha `min-width:1200px` no app. Abaixo disso, a página pode rolar horizontalmente para preservar a composição completa; não esconda fontes, filtros ou ações.
+- Não use `min-width:1200px`: vale a regra de 320px a 2560px sem rolagem horizontal e sem `min-width:1200px` (`14-responsividade-todas-resolucoes.md`); não esconda fontes, filtros ou ações.
 - Em desktop, mantenha lista e detalhe lado a lado, com largura de detalhe de 380–420px.
 - Dê nome acessível aos filtros e à linha selecionada; preserve foco visível, navegação por teclado e `prefers-reduced-motion`.
 
@@ -45,7 +45,7 @@ Preencher o painel `Comparação` preparado no Prompt 2 e aberto em `Ferramentas
 1. Registre o mapeamento dos contratos locais usados pelos cartões, filtros, tabela, detalhe e ações. Confirme como registros ambíguos e ausências são tratados.
 2. Teste comparação existente com divergência de localidade, divergência de usuário, registro presente em apenas uma fonte e registro igual apenas quando cada caso existir nos fixtures ou dados de teste do projeto.
 3. Adicione testes para contagens sem sobreposição indevida, filtros, seleção e atualização do detalhe, campos ausentes, histórico vazio e ausência de ações fictícias.
-4. Rode `npm run verify` e `npm run test:ui:e2e`. Confira tema claro/escuro em 1200px ou mais e rolagem horizontal acessível abaixo desse limite. Não use os valores da captura como fixture de produto.
+4. Rode `npm run verify` e `npm run test:ui:e2e`. Confira tema claro/escuro em 1200px ou mais e, abaixo disso, a disposição sem rolagem horizontal da página. Não use os valores da captura como fixture de produto.
 5. Revise `git diff --check` e o diff. Faça commit local apenas se autorizado na conversa atual; não faça push sem autorização explícita.
 
 ## Relato final

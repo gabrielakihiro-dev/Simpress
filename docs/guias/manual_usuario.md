@@ -49,7 +49,7 @@ Fora da numeração: [Ver a saúde local e limpar temporários](#ver-a-saúde-lo
 | Inventário Simpress (`EquipamentosDetalhes`) | enviado pela tela (seção 4) | Busca, transferência, exportação |
 | Inventário do Endpoint (`InvAllComputersSummary`) | enviado pela tela (seção 4) | Hostname e comparação |
 | `(MODELO) - TRANSFERENCIA SIMPRESS.xlsx` | enviado pela tela, no importador de modelo (a cópia local fica em `data/planilhas_entrada/_modelos`) | Gerar transferência |
-| `EquipamentosDetalhes-exportacao.xlsx` | pasta `modelos` | Botão **Exportar Excel** (aba **Comparação**) |
+| `EquipamentosDetalhes-exportacao.xlsx` | pasta `modelos` | Botão **Exportar Excel** (barra do topo do **Resumo**, F3) |
 
 Sem algum desses arquivos o sistema abre normalmente; só as funções que dependem dele ficam indisponíveis.
 
@@ -72,18 +72,20 @@ Sem algum desses arquivos o sistema abre normalmente; só as funções que depen
 
 **Como confirmar:** a página do Simpress carrega no navegador. Se o Simpress já estava aberto, o iniciador apenas abre a instância existente, sem iniciar uma segunda cópia.
 
-**Primeiro acesso:** a base começa vazia, com a mensagem **Base ainda não importada**. Isso é esperado; siga a seção 4.
+**Primeiro acesso:** a base começa vazia, com o cartão **Base não encontrada** e o botão **Importar base**. Isso é esperado; siga a seção 4.
 
 ## 3. Conhecer a tela
 
-Menu lateral:
+Barra superior e menu Ferramentas:
 
 - **Home** — pesquisa de equipamentos.
 - **Transporte** — formulário de retirada e entrega (geração da planilha de transferência).
 - **Nova transferência** — limpa o formulário para começar outra.
-- **Ferramentas:** **Comparação** (F3, junto do **Resumo**), **Histórico de apelidos** (F7), **Relatório mensal** (F8), **Catálogo de unidades** e, em telas menores, **Chamados** (F5) e **OS** (F6), que nas telas largas ficam na barra superior. **Atualizar planilhas** não está mais no menu: abra pela aba **Comparação › Nova comparação**, pelo botão **Importar** da Home ou pelo alerta **Atualizar base**. **Exportar Excel** agora fica na barra da aba **Comparação**. No Catálogo, **Nova unidade** abre o formulário no próprio painel; para corrigir um CNPJ, clique no lápis ao lado dele, altere o campo e salve (atualizado em 31/10/2026). O **Histórico de apelidos** (F7) é o histórico completo de alterações; veja o passo a passo logo abaixo. A janela antiga **Histórico de alterações** não existe mais.
+- **Resumo** (F3): a **Comparação** fica dentro dele; na barra do topo ficam o seletor **Comparação** e os botões **Nova comparação**, **Exportar Excel** e **Histórico e ações completas**.
+- **Automação** (F4), **Chamados** (F5) e **OS** (F6): ficam sempre na barra superior, em qualquer largura de tela.
+- **Ferramentas** (nove pontos): **Histórico de apelidos** (F7), **Relatório mensal** (F8), **Cobertura** (F10), **Lembretes**, **Catálogo de unidades**. **Atualizar planilhas** não está mais no menu: abra pelo botão **Nova comparação** do **Resumo** (F3), pelo botão **Importar** da Home ou pelo alerta **Atualizar base**. **Exportar Excel** fica na barra do topo do **Resumo** (F3). No Catálogo, **Nova unidade** abre o formulário no próprio painel; para corrigir um CNPJ, clique no lápis ao lado dele, altere o campo e salve (atualizado em 31/10/2026). O **Histórico de apelidos** (F7) é o histórico completo de alterações; veja o passo a passo logo abaixo. A janela antiga **Histórico de alterações** não existe mais.
 
-Para pesquisar: na **Home**, digite série, apelido/hostname, modelo, cidade ou nome do usuário e pressione `Enter` (ou clique em **Buscar Equipamento**). De qualquer aba (F2–F4) ou painel (F5–F9), a pesquisa leva direto à **Home (F1)**. A lista rápida mostra até 15 resultados; **Mostrar mais** abre a pesquisa completa, com filtros de categoria (**Notebooks**, **MacBooks**, **Monitores**, **Fones**) e cidade.
+Para pesquisar: na **Home**, digite série, apelido/hostname, modelo, cidade ou nome do usuário e pressione `Enter` (ou clique em **Buscar Equipamento**). De qualquer aba (F2–F6) ou painel (F7, F8, F10), a pesquisa leva direto à **Home (F1)**. A lista rápida mostra até 15 resultados; **Mostrar mais** abre a pesquisa completa, com filtros de categoria (**Notebooks**, **MacBooks**, **Monitores**, **Fones**) e cidade.
 
 O mesmo campo acha **chamados** e **OS**: digite o número do chamado (por exemplo `UTIC-2026-15`), o número da OS (4 dígitos ou mais) ou também nome, série, hostname, apelido, título ou descrição. Quando o resultado não veio pelo número, a linha traz um rótulo pequeno, como **encontrado em: solicitante** ou **encontrado em: equipamento**, dizendo onde o termo apareceu. A lista ganha os grupos **Chamados** e **OS** abaixo dos equipamentos. Escolher um chamado abre a aba de chamados (F5) no cartão dele; escolher uma OS abre a aba de OS (F6) na sub-aba certa (Abertas ou Finalizadas), com o número da OS na busca e a linha destacada (se a OS não aparecer ali, um aviso curto explica).
 
@@ -119,7 +121,7 @@ A base oficial de equipamentos é o `EquipamentosDetalhes` mais recente que voc�
 **Passos pela tela (recomendado)**
 
 1. Tenha em mãos os dois arquivos: o `.xlsx` do **Endpoint** (`InvAllComputersSummary`) e o `.xlsx` ou `.zip` da **Simpress** (`EquipamentosDetalhes`, exportação completa de 50 colunas).
-2. Abra **Comparação** (menu **Ferramentas**, F3) e clique em **Nova comparação** (ou use **Importar** na Home) para abrir **Atualizar planilhas**.
+2. Abra o **Resumo** (F3) e clique em **Nova comparação** (ou use **Importar** na Home) para abrir **Atualizar planilhas**.
 3. Em **1. Endpoint**, clique em **Escolher arquivo** e selecione o `.xlsx` do Endpoint.
 4. Em **2. Simpress**, clique em **Escolher arquivo** e selecione o ZIP (ou `.xlsx`) da Simpress.
 5. Clique em **Pré-visualizar impacto**. Confira as contagens de séries novas, removidas e duplicadas. A prévia vale por 10 minutos; se passar disso ou os arquivos mudarem, refaça.
@@ -131,7 +133,7 @@ Sempre envie **os dois** arquivos, mesmo na primeira vez. Cada arquivo pode ter 
 
 - A tela de resultado da comparação abre (veja a seção 5).
 - O contador de equipamentos no cabeçalho reflete o novo total.
-- Na janela do histórico (**Comparação** › **Histórico e ações completas**) aparece uma nova atualização com a data de agora.
+- Na janela do histórico (**Resumo** › **Histórico e ações completas**) aparece uma nova atualização com a data de agora.
 - Pesquise na **Home** uma série que só existe no arquivo novo e confirme que ela aparece.
 
 **Se a base não bater com o esperado:** o total vem sempre do `EquipamentosDetalhes` enviado — o `InvAll` (Endpoint) não acrescenta equipamentos à base. Séries vazias ou duplicadas aparecem sinalizadas no resultado.
@@ -140,7 +142,7 @@ Sempre envie **os dois** arquivos, mesmo na primeira vez. Cada arquivo pode ter 
 
 ## 5. Comparar os inventários
 
-A comparação acontece **automaticamente** a cada atualização (seção 4). Para rever uma comparação antiga, abra **Comparação** (menu **Ferramentas**) e clique em **Histórico e ações completas**.
+A comparação acontece **automaticamente** a cada atualização (seção 4). Para rever uma comparação antiga, abra o **Resumo** (F3), clique, na barra do topo, em **Histórico e ações completas**.
 
 O resultado traz, entre outras seções:
 
@@ -160,11 +162,11 @@ Equipamento com apelido `Backup <Cidade>` (por exemplo `Backup Curitiba 03`) usa
 - Cada linha tem um campo de **anotação** (até 2.000 caracteres). Ele salva sozinho e é incluído nas exportações. Use-o para registrar o que já foi verificado.
 - Notebooks próprios do Sebrae e hostnames de Curitiba já são tratados pelo sistema e não aparecem como erro; você não precisa fazer nada.
 
-**Exportar o resultado:** na janela do histórico (**Comparação** › **Histórico e ações completas**), escolha a data no seletor *Selecionar a data do histórico para exportar* e clique no botão de exportação. A confirmação exata é **Planilha Exportada com Sucesso!**.
+**Exportar o resultado:** na janela do histórico (**Resumo** › **Histórico e ações completas**), escolha a data no seletor *Selecionar a data do histórico para exportar* e clique no botão de exportação. A confirmação exata é **Planilha Exportada com Sucesso!**.
 
-**Comparar duas atualizações:** a tela **Evolução das atualizações** foi removida em 31/10/2026. A comparação de cada atualização fica em **Comparação** (menu **Ferramentas**); o aviso **Divergências novas** (Home e sino) traz o botão **Ver evolução**, que abre **Comparação**.
+**Comparar duas atualizações:** a tela **Evolução das atualizações** foi removida em 31/10/2026. A comparação de cada atualização fica na **Comparação**, dentro do **Resumo** (F3); o aviso **Divergências novas** (Home e sino) traz o botão **Ver evolução**, que abre a **Comparação**.
 
-**Exportar Excel** (barra da aba **Comparação**, F3; só aparece quando há alteração para exportar) baixa o modelo com `Apelido` e `IdCliente` atualizados. Em seguida pergunta **Enviar ao UX Simpress?**: com **Enviar ao UX**, a mesma planilha é enviada ao UX Simpress (autorizado em 03/11/2026); com **Cancelar** ou Esc, só fica o download. Por exemplo: o arquivo que acabou de baixar é o mesmo escolhido em **Enviar planilha**, sem procurar outro em Downloads. A rotina confirma o contrato configurado em `config/cliente.json` (**<contrato> - <nome do contrato>**), abre **Editar apelido e id**, envia e clica **Salvar edições** uma vez. Login/senha/MFA ficam com você no Chrome de automação. Acompanhe em **Automação (F4)**; pode cancelar ali.
+**Exportar Excel** (barra do topo do **Resumo**, F3; só aparece quando há alteração para exportar) baixa o modelo com `Apelido` e `IdCliente` atualizados. Em seguida pergunta **Enviar ao UX Simpress?**: com **Enviar ao UX**, a mesma planilha é enviada ao UX Simpress (autorizado em 03/11/2026); com **Cancelar** ou Esc, só fica o download. Por exemplo: o arquivo que acabou de baixar é o mesmo escolhido em **Enviar planilha**, sem procurar outro em Downloads. A rotina confirma o contrato configurado em `config/cliente.json` (**<contrato> - <nome do contrato>**), abre **Editar apelido e id**, envia e clica **Salvar edições** uma vez. Login/senha/MFA ficam com você no Chrome de automação. Acompanhe em **Automação (F4)**; pode cancelar ali.
 
 **Planilha Exportada com Sucesso!** confirma o download. A atualização no UX tem mensagem e resultado separados: se houver erro de contrato/editor/arquivo, ela para antes de salvar; se o clique em salvar já ocorreu e o aviso não for claro, confira manualmente no UX antes de tentar novamente. Se a resposta do início se perder, consulte Automação (F4) antes de tentar de novo. A rotina não repete o clique. Os controles e o aviso real do UX ainda precisam de validação supervisionada; os testes usam uma bancada local. Pedir uma exportação no **Assistente** continua fornecendo apenas o arquivo para baixar e não inicia essa escrita externa.
 
@@ -242,7 +244,7 @@ Antes de cada atualização (seção 4) o sistema guarda uma cópia dos dois inv
 
 **Passos**
 
-1. Abra **Comparação** (menu **Ferramentas**) e clique em **Histórico e ações completas**.
+1. Abra o **Resumo** (F3) e clique em **Histórico e ações completas**.
 2. Localize a atualização que você quer desfazer. Só aparece o botão **Restaurar versão anterior** quando existe backup completo e válido dos dois inventários.
 3. Clique em **Restaurar versão anterior**. Abre a janela **Restaurar inventários?** com nomes, datas e contagens dos arquivos que serão trocados.
 4. Leia e, se estiver certo, clique em **Restaurar**. (Em caso de dúvida, cancele; nada muda.)
@@ -347,10 +349,10 @@ Serve para ver quanto espaço o Simpress usa neste computador e apagar arquivos 
 - **Solução:** rode o `.bat` novamente e use o endereço exato que aparece no terminal. Mantenha o terminal aberto.
 - **Verificação:** o site responde no endereço do terminal.
 
-### 3. Aparece "Base ainda não importada", a busca não acha nada ou mostra dados antigos
+### 3. Aparece "Base não encontrada", a busca não acha nada ou mostra dados antigos
 
 - **Causa:** a base ainda não foi enviada, ou um arquivo foi trocado à mão na pasta.
-- **Solução:** faça a seção 4 pela tela **Atualizar planilhas** (aba **Comparação › Nova comparação**). Se você substituiu arquivos manualmente em `data/planilhas_entrada`, **reinicie o servidor** (Ctrl+C e rode o `.bat`).
+- **Solução:** faça a seção 4 pela tela **Atualizar planilhas** (**Resumo** › botão **Nova comparação**). Se você substituiu arquivos manualmente em `data/planilhas_entrada`, **reinicie o servidor** (Ctrl+C e rode o `.bat`).
 - **Verificação:** o contador do cabeçalho mostra o total esperado e a série buscada aparece.
 
 ### 4. A planilha é recusada ao atualizar ("arquivo inválido", cabeçalhos ausentes, aba ambígua)

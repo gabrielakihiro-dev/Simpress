@@ -12,7 +12,7 @@ Use o vocabulário de [VOCABULARIO-DESIGN.md](./VOCABULARIO-DESIGN.md) (**módul
 
 ## Onde está o código
 
-Confirme a estrutura listando a raiz antes de citar pastas. Hoje: backend FastAPI em `core/`, `domains/`, `routers/`, `scripts/` e `security/`; frontend em `static/js` (`features/`, `shared/`, `ui/`). As regras de negócio vivem no `AGENTS.md`: elas são o contrato que um módulo mais profundo precisa preservar, nunca um atrito a "simplificar".
+Confirme a estrutura listando a raiz antes de citar pastas. Hoje: backend FastAPI em `core/`, `domains/`, `routers/`, `scripts/` e `security/`; frontend React/Vite em `frontend/src/` (`aplicacao/`, `arranque/`, `componentes/`, `comum/`, `paineis/`, `ui/`). As regras de negócio vivem no `AGENTS.md`: elas são o contrato que um módulo mais profundo precisa preservar, nunca um atrito a "simplificar".
 
 ## Passos
 
