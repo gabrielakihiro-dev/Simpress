@@ -28,6 +28,7 @@ O layout fica **exatamente idêntico** ao artefato do Cockpit (https://claude.ai
 - lista da Home: 360px
 - painel "Chamados abertos": 300px
 - busca da barra: `flex: 0 1 240px; min-width: 120px` (valor do artefato original; antes constava `clamp(220px, 23vw, 340px)`, que difere do artefato; o 427px de um diagnóstico veio de zoom do Windows)
+- Faixa 1200 a 1365,98 px (03/12/2026, `static/styles/nl-base.css`): o selo `Ctrl K` do campo fica oculto (o atalho segue funcionando); abas com padding 0 7px e gap 6px; barra com gap 8px e padding 0 16px; ícones das abas 15×15 px (`.ck-aba .ck-ico`, com `max-width:none`, para não serem achatados pelo `img, svg { max-width:100% }` de `ck-tokens.css`; abaixo de 1200 px seguem 18 px). Campo de busca medido: 129 px a 1200, 209 px a 1280, 132 px a 1366. Lista de sugestões (`.ck-ac`, 560 px): de 1200 a 1399,98 px ela abre alinhada à borda direita do campo (`left:auto; right:0`), porque o campo começa à direita demais; a 1366 px, com `left:0`, ela passaria 0,75 px da tela. A partir de 1400 px volta a abrir à esquerda.
 
 ## Composição por tela e faixa
 

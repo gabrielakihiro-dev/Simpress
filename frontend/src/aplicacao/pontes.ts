@@ -3,7 +3,8 @@
  * Cada entrada da tabela só encaminha: não tem regra, não lê DOM, não chama a API. A regra mora no painel
  * (frontend/src/paineis/<painel>/) e `app.ts` publica o que `criarPonte` devolve no `window`.
  *
- * - `sincronas`: devolvem no mesmo turno (ponteReactSincrona); sem o painel, o erro sobe para quem chamou.
+ * - `sincronas`: devolvem no mesmo turno (ponteReactSincrona); sem o painel, só registram console.error e devolvem
+ *   undefined (não lançam).
  * - `assincronas`: esperam o painel React carregar (ponteReact); sem o painel, a rejeição vai ao console como "nome: mensagem"
  *   (LGPD: nunca o objeto de erro inteiro) e a ação resolve com undefined.
  * - `silenciosa`: igual às assíncronas, mas sem console, porque o que passa por elas pode ter dado pessoal.
@@ -159,36 +160,52 @@ const TABELA = {
   // Contatos e representantes: ações migradas para frontend/src/paineis/contatos-regionais/.
   regionalContacts: {
     painel: "contatos-regionais",
+    // Síncronas (E3-B4): formatarTelefoneBrasileiro, entregaAlmocoNaoFecha e obterDadosCliente devolvem um valor que o
+    // chamador usa no mesmo turno; atualizarObrigatoriedadeDuracaoPausaEntrega e preencherRepresentanteRegional são
+    // chamadas por outros painéis (cartao-equipamento, pesquisa-equipamento, unidades) logo antes de ler os campos do
+    // formulário, então o efeito precisa estar pronto na volta. As demais esperam o painel: só data-on-*,
+    // data-close-function ou a montagem do próprio painel as chamam e ninguém lê o retorno.
     sincronas: [
-      "formatarTelefoneBrasileiro", "entregaAlmocoNaoFecha", "abrirConfiguracaoContatoOrigem",
-      "fecharConfiguracaoContatoOrigem", "obterDadosCliente", "fecharConfiguracaoCliente",
-      "abrirImportacaoModeloTransferencia", "atualizarObrigatoriedadeDuracaoPausaEntrega",
-      "popularSeletoresRepresentantesRegionais", "preencherRepresentanteRegional", "handleRepresentanteRegionalChange",
-      "inicializarMascarasTelefone", "abrirEdicaoRepresentanteRegional", "fecharEdicaoRepresentanteRegional",
-      "alternarAlmocoRepresentanteRegional",
+      "formatarTelefoneBrasileiro", "entregaAlmocoNaoFecha", "obterDadosCliente",
+      "atualizarObrigatoriedadeDuracaoPausaEntrega", "preencherRepresentanteRegional",
     ],
     assincronas: [
+      "popularSeletoresRepresentantesRegionais", "inicializarMascarasTelefone",
       "carregarConfiguracaoTransferencia", "salvarConfiguracaoContatoOrigem", "abrirConfiguracaoCliente",
       "salvarConfiguracaoCliente", "carregarRepresentantesRegionais", "salvarRepresentanteRegional",
-      "restaurarRepresentanteRegional",
+      "restaurarRepresentanteRegional", "abrirConfiguracaoContatoOrigem", "fecharConfiguracaoContatoOrigem",
+      "fecharConfiguracaoCliente", "abrirImportacaoModeloTransferencia", "handleRepresentanteRegionalChange",
+      "abrirEdicaoRepresentanteRegional", "fecharEdicaoRepresentanteRegional", "alternarAlmocoRepresentanteRegional",
     ],
   },
   // Comportamento da Home e do Transporte migrado para frontend/src/paineis/transporte/.
   transferForm: {
     painel: "transporte",
+    // Síncronas (E3-B4), cada uma por um destes motivos: (1) outro painel ou módulo a chama e usa o efeito no mesmo
+    // turno (pesquisa-equipamento, unidades, ferramentas-cockpit, historico-transferencias, ux-enhancements):
+    // atualizarResumoSerieTransferencia, ativarAbaTransferencia, atualizarEstadoCopiaCnpjEntrega, atualizarChipsUnidade,
+    // handleUnidadeDestinoChange, adicionarObsChamado, recolherVisualizacoesModelosChamado, atualizarPreviaTransporteCockpit;
+    // (2) devolve valor lido por quem chama (ux-ticket, ou a validação antes de gerar a planilha): montarTextoSolicitacaoTransporte,
+    // montarTextoAlterarEndereco, serialAlterarEndereco, validarCamposObrigatoriosPlanilha; (3) abrirAbaTransporteDoEquipamento
+    // (ativa a aba e foca o painel; só data-on-click a chama, mantida síncrona fora do escopo do E3-B4);
+    // (4) controlarAbasTransferencia recebe $event e faz preventDefault e click sintético no mesmo turno do teclado;
+    // (5) abrirHomeParaPesquisarEquipamento: o botão do banner de transferência vazia abre a Home e foca a busca no
+    // mesmo turno (coberto por test_inventory_transfer_copy).
+    // As assíncronas só são chamadas por data-on-*, data-close-function ou pelo próprio painel, sem ler o retorno.
     sincronas: [
       "atualizarResumoSerieTransferencia", "ativarAbaTransferencia", "abrirAbaTransporteDoEquipamento",
-      "abrirHomeParaPesquisarEquipamento", "controlarAbasTransferencia", "forcarSedePradoVelho",
-      "atualizarEstadoCopiaCnpjEntrega", "atualizarChipsUnidade", "trocarEquipamentoTransporte",
-      "handleUnidadeDestinoChange", "selecionarUnidadePorCidade", "adicionarObsChamado", "alternarVisualizacaoModelo",
-      "recolherVisualizacoesModelosChamado", "alternarChamadosManuais", "abrirModalPreview", "fecharModalPreview",
-      "copiarTextoDoModal", "montarTextoSolicitacaoTransporte", "gerarTextoSolicitacaoTransporte",
-      "montarTextoAlterarEndereco", "serialAlterarEndereco", "atualizarBotaoAlterarEndereco",
-      "atualizarPreviaTransporteCockpit", "fecharModalTextoTransporte", "validarCamposObrigatoriosPlanilha",
+      "controlarAbasTransferencia", "atualizarEstadoCopiaCnpjEntrega", "atualizarChipsUnidade",
+      "handleUnidadeDestinoChange", "adicionarObsChamado", "recolherVisualizacoesModelosChamado",
+      "montarTextoSolicitacaoTransporte", "montarTextoAlterarEndereco", "serialAlterarEndereco",
+      "atualizarPreviaTransporteCockpit", "validarCamposObrigatoriosPlanilha", "abrirHomeParaPesquisarEquipamento",
     ],
     assincronas: [
+      "forcarSedePradoVelho", "trocarEquipamentoTransporte",
+      "selecionarUnidadePorCidade",
       "copiarModeloChamado", "prepararTransporte", "copiarSerieAtual", "copiarDadoLocalAtual", "copiarDadoEntrega",
-      "copiarTextoSolicitacaoTransporte", "gerarPlanilhaExcel", "resetarFormulario",
+      "copiarTextoSolicitacaoTransporte", "gerarPlanilhaExcel", "resetarFormulario", "alternarVisualizacaoModelo",
+      "alternarChamadosManuais", "abrirModalPreview", "fecharModalPreview", "copiarTextoDoModal",
+      "gerarTextoSolicitacaoTransporte", "fecharModalTextoTransporte", "atualizarBotaoAlterarEndereco",
     ],
   },
   // Busca, lista da Home e Endpoint migrados para frontend/src/paineis/pesquisa-equipamento/.

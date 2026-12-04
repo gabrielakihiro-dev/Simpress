@@ -29,7 +29,7 @@ function Filtro({ id, rotulo, todos, opcoes, valor, desabilitado, aoEscolher }: 
 }
 
 export function Dialogo() {
-  const { termo, contagem, status, categorias, cidades, usuarios, categoria, cidade, usuario, carregando, maisVisivel,
+  const { termo, contagem, contagemErro, status, categorias, cidades, usuarios, categoria, cidade, usuario, carregando, maisVisivel,
     limparVisivel, lista, busca } = useSyncExternalStore(assinar, ler);
   const listaRef = useRef<HTMLDivElement>(null);
 
@@ -67,7 +67,7 @@ export function Dialogo() {
           <p className="text-xs text-fg-subtle mt-1">Termo: <span id="pesquisa-completa-termo" className="font-mono text-cyan-300 break-all">{termo}</span></p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span id="pesquisa-completa-contagem" className="px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-500/25 text-xs font-semibold" role="status" aria-live="polite">{contagem}</span>
+          <span id="pesquisa-completa-contagem" className="px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-500/25 text-xs font-semibold" role="status" aria-live="polite" data-status={contagemErro ? "erro" : undefined}>{contagemErro && <IconeLucide nome="circle-alert" className="w-3.5 h-3.5" />}{contagem}</span>
           <button type="button" id="btn-fechar-pesquisa-completa" data-on-click="fecharModalPesquisaCompleta" className="ck-btn ck-btn--fantasma ck-btn--icone ck-btn--sm" aria-label="Fechar resultados da pesquisa">
             <IconeLucide nome="x" className="w-5 h-5" />
           </button>

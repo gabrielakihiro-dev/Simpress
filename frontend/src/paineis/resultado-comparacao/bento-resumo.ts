@@ -32,7 +32,7 @@ function pintarBackups(dados: unknown): void {
     escreverNumeroCartao("backups", null);
     if (anel) {
       globalThis.SimpressBento?.cancelar?.(anel);
-      delete (anel as unknown as HTMLElement).dataset.bentoAnel;
+      delete anel.dataset.bentoAnel;
       anel.style.setProperty("stroke-dashoffset", "326.73");
     }
     caixa?.setAttribute("aria-label", "Backups em dia: dados indisponíveis");
@@ -41,9 +41,8 @@ function pintarBackups(dados: unknown): void {
   const fracao = resumo.ok / resumo.total;
   escreverNumeroCartao("backups", Math.floor(fracao * 100), "%"); // floor: 998 de 1000 não vira 100%
   if (anel) {
-    const el = anel as unknown as HTMLElement;
-    if (el.dataset.bentoAnel !== String(fracao)) {
-      el.dataset.bentoAnel = String(fracao);
+    if (anel.dataset.bentoAnel !== String(fracao)) {
+      anel.dataset.bentoAnel = String(fracao);
       if (globalThis.SimpressBento?.animarAnel) globalThis.SimpressBento.animarAnel(anel, fracao);
       else anel.style.setProperty("stroke-dashoffset", (326.73 * (1 - fracao)).toFixed(2));
     }

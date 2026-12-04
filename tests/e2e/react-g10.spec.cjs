@@ -52,6 +52,7 @@ async function preparar(page, { tema = "light", pesquisa = "ok" } = {}) {
       if (pesquisa === "erro") return route.fulfill({ status: 500, json: { detail: "Detalhe interno do servidor" } });
       if (pesquisa === "vazia") return route.fulfill({ json: { items: [], total: 0, offset: 0, limit: 50, has_more: false, filters: FILTROS_VAZIOS } });
       const offset = Number(busca.get("offset"));
+      if (pesquisa === "erro-mais" && offset > 0) return route.fulfill({ status: 500, json: { detail: "Detalhe interno do servidor" } });
       const pagina = offset === 0 ? itens(50, 0) : itens(20, 50);
       return route.fulfill({ json: { items: pagina, total: 70, offset, limit: 50, has_more: offset + pagina.length < 70, filters: FILTROS } });
     }
@@ -169,8 +170,18 @@ for (const tema of ["light", "dark"]) {
   test(`baseline: pesquisa completa com erro do servidor, tema ${tema}`, async ({ page }) => {
     await abrirPesquisa(page, { tema, pesquisa: "erro" });
     await expect(page.locator("#pesquisa-completa-status")).toHaveText("Não foi possível carregar a pesquisa. Feche a janela e tente novamente.");
-    await expect(page.locator("#pesquisa-completa-contagem")).toHaveText("Buscando...");
+    await expect(page.locator("#pesquisa-completa-contagem")).toHaveText("Erro na busca");
+    await expect(page.locator("#pesquisa-completa-contagem")).toHaveAttribute("data-status", "erro");
     await fotografar(page, "#modal-pesquisa-completa > .ck-dialogo", `pesquisa-erro-${tema}.png`);
+  });
+
+  test(`pesquisa completa: falha só no Carregar mais mantém o total, tema ${tema}`, async ({ page }) => {
+    await abrirPesquisa(page, { tema, pesquisa: "erro-mais" });
+    await expect(page.locator("#pesquisa-completa-contagem")).toHaveText("70 resultados");
+    await page.locator("#btn-carregar-mais-pesquisa").click();
+    await expect(page.locator("#pesquisa-completa-status")).toHaveText("Não foi possível carregar a pesquisa. Feche a janela e tente novamente.");
+    await expect(page.locator("#pesquisa-completa-contagem")).toHaveText("70 resultados");
+    await expect(page.locator("#pesquisa-completa-contagem")).not.toHaveAttribute("data-status", "erro");
   });
 
   test(`baseline: edição do cadastro do equipamento, tema ${tema}`, async ({ page }) => {

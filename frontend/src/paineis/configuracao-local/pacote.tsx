@@ -25,7 +25,7 @@ function tamanho(bytes: number): string {
   return bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 const mensagem = (e: unknown, padrao: string) => (e as Error)?.message || padrao;
-const toast = (texto: string) => (window as unknown as { showToast?: (m: string, t: string) => void }).showToast?.(texto, "success");
+const toast = (texto: string) => window.showToast?.(texto, "success");
 
 interface Props { visivel: boolean; revisao: number; Cabecalho: React.ComponentType<{ secao: string; titulo: string; desc: string }> }
 

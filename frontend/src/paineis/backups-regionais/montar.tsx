@@ -11,7 +11,7 @@ import { marcarPainelIndisponivel, pintarPainelNoBento } from "../resultado-comp
 // sino não dependerem do bundle React.
 
 type Marca = Record<string, string | undefined>;
-const mostrarToast = (mensagem: string, tipo: string) => (window as unknown as { showToast?: (m: string, t: string) => void }).showToast?.(mensagem, tipo);
+const mostrarToast = (mensagem: string, tipo: string) => window.showToast?.(mensagem, tipo);
 const pedirPainel = () => document.dispatchEvent(new CustomEvent("simpress:atualizar-notificacoes"));
 
 let raiz: Root;
