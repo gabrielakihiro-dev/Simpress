@@ -1,5 +1,5 @@
 /** Page-wide services: toasts, accessible modals and the sidebar page they belong to, the confirmation dialog, and clipboard access. */
-import type { Acoes, ContextoApp } from "./tipos.ts";
+import type { ContextoApp } from "./tipos.ts";
 
 type BlocoConfirmacao = {
   id: string;
@@ -23,7 +23,8 @@ type OpcoesConfirmarAcao = {
   blocos?: BlocoConfirmacao[];
 };
 
-export function createShell(context: ContextoApp): Acoes {
+// Sem tipo de retorno de propósito: o tipo de `showToast` do global vem de `ReturnType<typeof createShell>`.
+export function createShell(context: ContextoApp) {
   const { app, motion } = context;
   const { createIcon } = context.dom;
 

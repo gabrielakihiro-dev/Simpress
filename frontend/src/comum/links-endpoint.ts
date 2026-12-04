@@ -4,7 +4,7 @@
 import { apiRota } from "../api.ts";
 
 const FALHA = "Não foi possível abrir o Endpoint Central.";
-const toast = (mensagem: string) => (window as unknown as { showToast?: (m: string, t: string) => void }).showToast?.(mensagem, "error");
+const toast = (mensagem: string) => window.showToast?.(mensagem, "error");
 
 export function abrirLinkEndpoint(evento: MouseEvent) {
   const link = (evento.target as Element | null)?.closest?.("[data-endpoint-tela]");
