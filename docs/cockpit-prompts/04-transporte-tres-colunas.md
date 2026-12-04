@@ -214,3 +214,19 @@ Migração React E2-B6 (03/12/2026, `frontend/src/paineis/transporte/`): o que `
 ## Textos explicativos no ⓘ (Bloco 4, 14/11/2026)
 
 No modal `#modal-representante-regional`, a frase `A alteração fica salva somente neste computador, em config/representantes_regionais.json.` saiu da tela e está no ⓘ ao lado do título; o modal mostra `Cidade: <cidade>`. A gravação em `config/representantes_regionais.json` não mudou. Detalhes e as regras do ⓘ: `docs/cockpit-prompts/11-modais-ajustes-finais.md` e `docs/cockpit-prompts/14-cockpit-v2.md`.
+
+## Coleta de peças (F2, 04/12/2026)
+
+- Seletor no topo da aba Transporte: "Transferência de equipamento" | "Coleta de peças" (`frontend/src/paineis/coleta-pecas/`). A transferência segue igual.
+- Campos: solicitante (nome, matrícula, depto, centro de custo, telefone), data, local (cliente, CNPJ, horário, endereço, contatos), estado das peças (NOVAS ou USADAS, começa em NOVAS), nota fiscal, quantidade, peso e observação (até 250 caracteres, com contador).
+- Obrigatórios para gerar: Data, Nota fiscal, Quantidade e Peso. A barra mostra "Faltam N campos" ou "Pronto para gerar". Cada campo tem a etiqueta "padrão", "editado" ou "você preenche".
+- Agora: põe a data de hoje (dd/mm/aaaa, sem horário) pelo relógio do computador.
+- Dados padrão: tela "Dados padrão" (botão no topo da coleta). Ficam em `data/state/coleta_pecas_padroes.json` (fora do Git; entram no pacote de backup). Sem o arquivo, vêm os valores do modelo; sem o modelo, os campos ficam vazios. Não é o painel de Lembretes da Home.
+- Modelo: `data/planilhas_entrada/_modelos/coleta_pecas.xlsx`, copiado à mão e fora do Git (o arquivo tem nomes e telefone reais). Entra no pacote de backup, como o `transferencia.xlsx`. Modelo ausente: 503; modelo diferente do esperado (aba APOIO_013, 6 caixas, botões NOVAS/USADAS): 409. Nos dois casos nada é gerado e a mensagem não repete o conteúdo do modelo.
+- Arquivo gerado: só a aba APOIO_013 (o modelo tem outras abas, que saem no arquivo gerado). O nome guarda só NF e data, como `Solicitacao_Coleta_NF123456_04-12-2026.xlsx`. Sucesso: `Planilha Exportada com Sucesso!`.
+- Histórico: `data/state/coleta_pecas_historico.json`, com data, NF, quantidade, estado e horário de geração (`gerado_em`). Sem nome e sem telefone. Guarda até 500 itens, entra no backup e na saúde local. Nesta versão não há tela para ver o histórico.
+- Gerar: baixa a planilha e abre no Outlook um e-mail novo, com o modelo "Coleta de peças" e a planilha anexada, pela conta Simpress (a conta do Outlook com o domínio configurado; se não houver, o campo Conta avisa e pede para escolher). O e-mail só abre; quem revisa e envia é o usuário. Nunca envia sozinho. Se o Outlook não abrir, a planilha continua baixada e a tela diz o motivo.
+- Caixa "Ao gerar, abrir o e-mail no Outlook com a planilha anexada": marcada no computador; no celular vem desmarcada, e o e-mail abre no Outlook do computador só se a caixa for marcada.
+- Celular: seções recolhíveis, teclado numérico na NF e "Gerar planilha" fixo no rodapé. A prévia da planilha fica sempre branca.
+- Assistente (F9): nesta versão não tem ferramenta de Coleta (a decisão 7 do plano prevê só explicar e abrir a tela; ainda não está no código).
+- Contrato da API (`GET/PUT /api/coleta-pecas/padroes`, `POST /api/gerar-planilha/coleta`): `docs/arquitetura/CONTRATOS_API_BACKEND.md`. Textos aprovados: `docs/desenvolvimento/regras-agentes.md`. Plano: `docs/planos/coleta-pecas-e-anexos-outlook.md`.
