@@ -2,14 +2,14 @@
 
 Escrito em 30/11/2026 a partir da `main` no commit `8a5134dd` (pós-Bloco 4c e pós-Dia 4, PR #458). **Execução começa na quarta-feira, 02/12/2026**, pelo bloco E1-B1.
 
-Continua `docs/planos/migracao-react-vite.md`. Aquele plano levou a interface para React + Vite + TypeScript; este fecha o acabamento: tipos reais, painéis declarativos, bundle menor e, por último e opcional, a raiz React única.
+Continua `docs/planos/migracao-react-vite.md`. Aquele plano levou a interface para React + Vite + TypeScript; este fecha o acabamento: tipos reais, painéis declarativos, bundle menor. A raiz React única, última etapa, o usuário decidiu em 04/12/2026 não fazê-la (D3), e o plano termina na Etapa 3.
 
 ## Resumo para leigo
 
 - **Etapa 1 — Tipos reais.** O código usa um tipo coringa (`any`, apelidado `Qualquer`). Onde ele aparece, o TypeScript (a ferramenta que confere os tipos) para de conferir: se alguém passar um número onde deveria ir texto, nada avisa. A etapa troca o coringa pelo tipo verdadeiro. **Nada muda na tela**, e cada bloco prova isso comparando o código empacotado antes e depois.
 - **Etapa 2 — Painéis declarativos.** Alguns painéis ainda montam a tela "à mão" (criam elementos um a um). A etapa os reescreve no jeito React (descrever a tela e deixar o React desenhar). Muda o código por dentro; IDs, textos e comportamento ficam iguais.
-- **Etapa 3 — Partida mais leve.** Hoje 23 de 35 painéis carregam quando o site abre. A etapa passa para "sob demanda" (carrega só quando o usuário abre o painel) os que puderem, e mede o ganho.
-- **Etapa 4 — Raiz React única (opcional).** Hoje o HTML da página é montado pelo Python a partir de 7 pedaços (`frontend/partials/`) e o React encaixa "ilhas" nele. A etapa faria o React desenhar a página inteira. Só começa se a decisão do bloco E4-B0 disser que vale o risco.
+- **Etapa 3 — Partida mais leve.** No início da etapa, 23 de 35 painéis carregavam quando o site abre; hoje são 16 (19 sob demanda). A etapa passa para "sob demanda" (carrega só quando o usuário abre o painel) os que puderem, e mede o ganho.
+- **Etapa 4 — Raiz React única (encerrada, não será feita).** Hoje o HTML da página é montado pelo Python a partir de 7 pedaços (`frontend/partials/`) e o React encaixa "ilhas" nele. A etapa faria o React desenhar a página inteira. Em 04/12/2026 o usuário decidiu não fazer, seguindo a recomendação do arquiteto. A página continua como hoje, montada pelo Python, e quem usa o app não vê diferença. Não há etapa pendente.
 
 ### Termos usados abaixo
 
@@ -27,16 +27,16 @@ Continua `docs/planos/migracao-react-vite.md`. Aquele plano levou a interface pa
 - O bloco seguinte começa depois que o anterior foi mesclado na `main`. Se a branch ficar para trás, `git merge origin/main` (rebase em branch já enviada exige force push, que `AGENTS.md` proíbe sem autorização).
 - `static/dist` é commitado e nunca editado à mão. Com conflito nele, a exceção permitida é apagar a pasta e regerar com `npm run build:react` (`docs/arquitetura/estrutura_frontend.md:7`).
 - Início: **quarta 02/12/2026 com E1-B1**. Sem datas fixas para os demais: o ritmo depende das revisões e dos merges.
-- Ordem: Etapa 1 inteira → Etapa 2 → Etapa 3 → decisão E4-B0 → (se aprovada) Etapa 4.
+- Ordem: Etapa 1 inteira → Etapa 2 → Etapa 3 → decisão E4-B0 (feita em 04/12/2026: não fazer a Etapa 4). O plano termina na Etapa 3 e no E4-B0.
 - Etapa 3 depende da 2: painel convertido pode trocar ponte síncrona por assíncrona e então sair da partida.
 
-## Decisões do usuário (pendentes)
+## Decisões do usuário
 
 | Id | Decisão | Recomendação | Bloqueia |
 |---|---|---|---|
 | D1 | Três painéis da Etapa 2 estão na lista "Fica imperativo de propósito" de `docs/planos/migracao-react-vite.md`: `resultado-comparacao` (linha 181), detalhe de Apelidos com Restaurar/Excluir (linha 179, é o `historico-apelidos`) e `tabela-os.ts`/`paineis.ts` (linha 178, é o `paineis-dados`). Partes de `contatos-regionais`, `transporte` e `cartao-equipamento` estão nos "miúdos" (linha 187). | Converter `historico-apelidos` (pequeno, escrita só local) revendo a linha 179. O motivo daquela linha é que os botões Restaurar/Excluir são entregues às funções de desfazer e excluir, que os travam com `disabled`; no React a trava vira estado do componente (`pendente`) e as funções recebem um aviso de fim em vez do botão. Critério de entrada do E2-B2: spec provando que clique duplo não envia duas vezes, verde antes da conversão; **manter imperativos** `resultado-comparacao` (2287 linhas, escreve no Endpoint) e `paineis-dados` (1823 linhas, tabela compartilhada por F6 e outros); nos outros três, os "miúdos" da linha 187 ficam imperativos. | Etapa 2 |
 | D2 | Proteção contra `any` voltar: catraca própria (teste) ou instalar ESLint. | Catraca: sem dependência nova, roda no `npm run verify`. | E1-B1 |
-| D3 | Fazer ou não a Etapa 4. | Decidir só no E4-B0, com números da Etapa 3. | Etapa 4 |
+| D3 | Fazer ou não a Etapa 4. **Decidida:** Não fazer (decisão do usuário, 04/12/2026, seguindo a recomendação do arquiteto). | Recomendação do `arquiteto` (04/12/2026): não fazer. Detalhe no E4-B0. | Nada: a Etapa 4 está encerrada sem ser feita |
 
 Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter nada).
 
@@ -45,7 +45,7 @@ Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter na
 **Proibido em qualquer bloco:**
 - Mudar IDs, ARIA, `data-*`, atalhos F1–F10 (`shortcutAction`, `toolKeys`, `kbd`, `title`, `aria-keyshortcuts`), textos aprovados, temas claro/escuro, visual bento ou a CSP (`script-src 'self'`, sem `data:`, sem `style=` inline).
 - Tocar fluxo da lista "Fica imperativo de propósito" sem decisão D1, e qualquer escrita externa (SharePoint, SoftExpert, Endpoint PowerShell sem Enter, envio real do UX/Outlook) sem aval explícito registrado com data.
-- Ler ou editar `static/dist/` à mão, `static/vendor/`, `data/`, `.transactions/`. Back-end Python só em `domains/frontend_assets.py` e só na Etapa 4.
+- Ler ou editar `static/dist/` à mão, `static/vendor/`, `data/`, `.transactions/`. Back-end Python: nenhum (a Etapa 4, única que permitiria mexer em `domains/frontend_assets.py`, não será feita).
 - Afrouxar ou apagar teste sem substituto equivalente.
 - `as unknown as` (conversão forçada que só esconde o coringa).
 
@@ -256,7 +256,7 @@ O que pesa dentro de `aplicacao-*.js`: o bundle não traz mapa de módulos, ent�
 
 Conferência por sourcemap (03/12/2026, `vite build --sourcemap` em pasta fora do repo, bytes minificados atribuídos por origem; estimativa relativa): os painéis somam cerca de 85% de `aplicacao-*.js` (753730). Maiores: `sebrae-dashboard` 109462, `ferramentas-cockpit` 68746, `resultado-comparacao` 63112, `chrome-automation` 45699, `pesquisa-equipamento` 44747, `paineis-dados` 43462, `transporte` 35700, `indicadores-home` 22113, `cartao-equipamento` 21635, `importacao-planilhas` 21607, `contatos-regionais` 18299, `historico-comparacoes` 17537, `backups-regionais` 16343, `comum/sebrae-dashboard-model.ts` 15936, `cockpit-chamados` 15193. `react-entry.js` é 87% `main.tsx`.
 
-Catraca: `node --test tests/frontend/test_bundle_size_ratchet.cjs` (também no `npm run verify`, que roda todo `tests/frontend/test_*.cjs`) falha se a partida passar de 973597 bytes + 1% (983332). Para baixar a base depois de mover painel para sob demanda: `npm run build:react` e `node tests/frontend/support/bundle_size_ratchet.cjs --update` (recusa subir).
+Catraca: `node --test tests/frontend/test_bundle_size_ratchet.cjs` (também no `npm run verify`, que roda todo `tests/frontend/test_*.cjs`) falha se a partida passar de 885811 bytes + 1% (894669). Para baixar a base depois de mover painel para sob demanda: `npm run build:react` e `node tests/frontend/support/bundle_size_ratchet.cjs --update` (recusa subir).
 
 AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da partida e ganha arquivo próprio — PROVEN BY lista de arquivos de `static/dist/` depois da build e base da catraca de tamanho menor no diff; `tests/frontend/test_app_ponte_react.cjs` verde.
 
@@ -278,45 +278,55 @@ AC de todo bloco E3 que move painel (além dos comuns): o painel some do JS da p
 - Resultado (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas; transporte 15 síncronas e 19 assíncronas. `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona. Nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda; a base da catraca fica em 885811 (partida medida 885881, dentro da folga).
 
 **E3-B5 — Fechamento** (medium, `documentador`)
-- Atualizar `docs/arquitetura/estrutura_frontend.md:11-13` (quem fica na partida e por quê) e a pendência "bundle de 740 KB" de `migracao-react-vite.md:215`.
+- Atualizar `docs/arquitetura/estrutura_frontend.md:11-13` (quem fica na partida e por quê) e a pendência "bundle de 740 KB" de `migracao-react-vite.md:222`.
 - AC: tamanho final e lista da partida nos docs batem com a build — PROVEN BY base da catraca de tamanho citada no doc.
 - Resultado (03/12/2026): `estrutura_frontend.md` ganhou o tamanho da partida (885881 bytes, base da catraca 885811, limite 894669) e o porquê de os painéis ficarem nela; a pendência "bundle de 740 KB" de `migracao-react-vite.md` ganhou a medição atual. Os 70 bytes acima da base vêm de dois passos medidos pelo `aplicacao-*.js` no git: E3-B3 (toast do F8, 665973, partida 885840 = base + 29) e E3-B4 (666014, +41, partida 885881). `estrutura_frontend.md` também deixou de listar `regras-chamados` como painel lido de `window.SimpressReact` (hoje só `regras.ts`). Só documentação; nenhum código mudou.
 
 ---
 
-## Etapa 4 — Raiz React única (opcional)
+## Etapa 4 — Raiz React única (encerrada, não será feita)
 
-### Situação (30/11/2026)
+**Estado: encerrada sem ser feita.** Em 04/12/2026 o usuário decidiu (D3) não fazer a Etapa 4, seguindo a recomendação do `arquiteto`. Nenhum bloco E4 será executado. O app segue montado pelo Python a partir dos partials. O que está abaixo é o registro do que foi analisado e da decisão.
 
-- `static/index.html` (291 linhas) inclui 5 partials no corpo; dois deles incluem outros dois (`frontend/partials/`: 7 arquivos, 1556 linhas, 34 containers `data-react-painel`).
-- `domains/frontend_assets.py` (105 linhas) expande os `<!-- include: partials/... -->` (profundidade máxima 2) e põe `?v=<hash>` nos arquivos locais. A CSP é fixa (`frontend_assets.py:12-16`, enviada por `routers/frontend.py`), sem nonce.
+### Situação (30/11/2026; números conferidos em 04/12/2026)
+
+- `static/index.html` (291 linhas) inclui 5 partials no corpo; dois deles incluem outros dois (`frontend/partials/`: 7 arquivos, 1555 linhas, 33 containers `data-react-painel`, mais 2 no `static/index.html`).
+- `domains/frontend_assets.py` (104 linhas) expande os `<!-- include: partials/... -->` (profundidade máxima 2) e põe `?v=<hash>` nos arquivos locais. A CSP é fixa (`frontend_assets.py:12-16`, enviada por `routers/frontend.py`), sem nonce.
 - No `<head>` ficam só dois scripts clássicos: `static/js/shared/theme-preference.js` (59 linhas, aplica o tema antes da pintura) e `static/vendor/lucide-1.48.0-subset.js`. O bundle é `type="module"` (adiado), por isso o tema não pode ir para dentro dele sem causar "flash" de tema.
-- Cerca de 40 arquivos de teste dependem do HTML montado, entre eles `tests/test_frontend_assets.py`, `tests/frontend/support/assembled-html.cjs` (replica a regra de include) e `tests/frontend/test_dom_id_coverage.cjs`.
+- 42 arquivos de teste (mais 3 de suporte) dependem do HTML montado, entre eles `tests/test_frontend_assets.py`; o suporte `tests/frontend/support/assembled-html.cjs` replica a regra de include e `tests/frontend/test_dom_id_coverage.cjs`.
 
 ### Riscos
 
 - **Pintura inicial:** hoje o HTML chega pronto e aparece antes do JS. Com raiz única, a página fica vazia até o bundle carregar, a não ser que haja um esqueleto no `index.html`.
-- **Testes:** os ~40 testes que leem o HTML montado precisam de substituto equivalente (proibido apagar sem substituto).
+- **Testes:** os 42 testes que leem o HTML montado precisam de substituto equivalente (proibido apagar sem substituto).
 - **CSP:** tem que continuar igual (`script-src 'self'`, sem inline).
 
 ### Blocos
 
-**E4-B0 — Decisão (vale a pena?)** (high, `arquiteto`)
-- Com os números da Etapa 3, o `arquiteto` compara: ganho real × custo de reescrever 1556 linhas de HTML e substituir os testes. Saída: "fazer", "fazer parcial" ou "não fazer", registrada aqui. O usuário decide (D3).
+**E4-B0 — Decisão (vale a pena?)** (high, `arquiteto`) — **concluído (04/12/2026)**
+- Com os números da Etapa 3, o `arquiteto` compara: ganho real × custo de reescrever 1555 linhas de HTML e substituir os testes. Saída: "fazer", "fazer parcial" ou "não fazer", registrada aqui. O usuário decidiu (D3, 04/12/2026).
 
-Se D3 = fazer, a ordem sugerida, um partial por bloco. O partial de dentro vem antes do que o inclui: `home.html:50` inclui `card-equipamento.html`, e `cockpit-tool-panels.html:308` inclui `sebrae-conflitos.html`.
+  **Saída registrada e decidida (04/12/2026): não fazer.** O `arquiteto` recomendou não fazer, e o usuário decidiu seguir a recomendação.
+  - Ganho real: só organização interna (uma forma de escrever tela e fim da regra de include duplicada em `domains/frontend_assets.py` e `tests/frontend/support/assembled-html.cjs`); quem usa o app não vê diferença.
+  - Custo e risco: as 1555 linhas de HTML viram JSX (HTML escrito dentro do JavaScript) dentro da partida, que tem folga de só 8788 bytes (885881 medidos, limite 894669) e o script da catraca só baixa a base (subir exige decisão do usuário e edição explícita do JSON no PR); a tela passa a aparecer só depois do bundle carregar, a não ser com esqueleto (E4-B7); cerca de 522 linhas com `getElementById`/`querySelector` em 84 arquivos de `frontend/src` supõem o HTML já pronto; `resultado-comparacao` e `paineis-dados` seguem imperativos (D1) e correm risco dentro de uma raiz React; 42 testes precisariam de substituto, em 7 blocos em sequência.
+  - "Fazer parcial" não vale: o E4-B1 (50 linhas) não elimina o include nem os testes e cria um terceiro jeito de montar tela.
+  - Em linguagem simples: ao não fazer, o app abre como hoje e nada que se vê muda; quem cria um painel novo continua mexendo em dois arquivos (o HTML e o componente), incômodo só de quem programa.
+  - Registro histórico, sem efeito (D3 = não fazer): se a decisão fosse "fazer", a tabela abaixo valeria, com um bloco antes do E4-B1 para adaptar `assembled-html.cjs` e `test_dom_id_coverage.cjs` e renegociar a base da catraca; parar e devolver se a partida passar do limite, surgir flash de tema ou um spec e2e (teste que abre o app de verdade) precisar ser afrouxado.
+  - Reabrir só com decisão nova do usuário, se `resultado-comparacao` e `paineis-dados` forem convertidos (plano próprio) ou se manter os partials causar erro recorrente.
 
-| Bloco | Partial | Linhas | Containers |
-|---|---|---|---|
-| E4-B1 | `sebrae-conflitos.html` e `automacao.html` | 1 + 49 | 1 + 4 |
-| E4-B2 | `card-equipamento.html` | 342 | 1 |
-| E4-B3 | `home.html` (depois do cartão, que ele inclui) | 54 | 0 |
-| E4-B4 | `transporte.html` (o `#select-unidade-destino` continua imperativo) | 351 | 0 |
-| E4-B5 | `cockpit-tool-panels.html` | 352 | 10 |
-| E4-B6 | `modais.html` | 407 | 18 |
-| E4-B7 | `index.html` vira casca com um container raiz e esqueleto; `assembled_html` perde a expansão de include (mantém o `?v=`) | — | — |
+Registro histórico, sem efeito (D3 = não fazer): a ordem que seria seguida, um partial por bloco, se a decisão fosse fazer. O partial de dentro viria antes do que o inclui: `home.html:50` inclui `card-equipamento.html`, e `cockpit-tool-panels.html:307` inclui `sebrae-conflitos.html`.
 
-Em cada bloco E4:
+| Bloco | Partial | Linhas | Containers | Situação |
+|---|---|---|---|---|
+| E4-B1 | `sebrae-conflitos.html` e `automacao.html` | 1 + 49 | 1 + 4 | não será feito (D3, 04/12/2026) |
+| E4-B2 | `card-equipamento.html` | 342 | 1 | não será feito (D3, 04/12/2026) |
+| E4-B3 | `home.html` (depois do cartão, que ele inclui) | 54 | 0 | não será feito (D3, 04/12/2026) |
+| E4-B4 | `transporte.html` (o `#select-unidade-destino` continua imperativo) | 351 | 0 | não será feito (D3, 04/12/2026) |
+| E4-B5 | `cockpit-tool-panels.html` | 351 | 9 | não será feito (D3, 04/12/2026) |
+| E4-B6 | `modais.html` | 407 | 18 | não será feito (D3, 04/12/2026) |
+| E4-B7 | `index.html` vira casca com um container raiz e esqueleto; `assembled_html` perde a expansão de include (mantém o `?v=`) | — | — | não será feito (D3, 04/12/2026) |
+
+Regras que valeriam em cada bloco E4 (registro; não se aplicam, porque a Etapa 4 não será feita):
 - O partial vira componente JSX com os mesmos IDs, classes, ARIA e atalhos; o marcador de include sai.
 - Testes que liam o partial passam a ler o componente renderizado (Playwright) ou o JSX; `tests/frontend/support/assembled-html.cjs` acompanha.
 - AC: CSP inalterada — PROVEN BY `tests/test_frontend_assets.py` verde sem mudar a política.
@@ -344,16 +354,23 @@ Em cada bloco E4:
 | E1-B10 | feito (02/12/2026) | — |
 | E1-B11 | feito (02/12/2026) | — |
 | E2-B1 | feito (02/12/2026) | — |
-| E2-B2 | feito (03/12/2026): `historico-apelidos` declarativo, trava de clique duplo no estado do componente | PR aberto (ver GitHub) |
-| E2-B3 | feito (03/12/2026): mensagens de status e avisos dos 3 modais de contatos-regionais em React (portal); selects e travas de salvar ficam imperativos | PR aberto (ver GitHub) |
-| E2-B4 | feito (03/12/2026): textos e estados de exibição do cartão (cidade, usuário, nome da pessoa, botão "Editar nome", contador da edição cadastral) em React por portal; `#badge-apelido` fica imperativo (3 escritores em 3 painéis), assim como input inline, travas, foco, toasts, `ponteReact`, modelos de chamado e `layout-nl.ts` | PR aberto (ver GitHub) |
-| E2-B5 | feito (03/12/2026): selos, segmentos, estado e abertura das etapas, chips, checklist, passos, avatares e barra do Transporte (`etapas.ts`) em React por portal e atributos, com loja `etapas-exibicao.ts`; `#select-unidade-destino`, `status-summary`, spinners do botão de gerar, `#ux-pending-chip`, os ouvintes no `document` e `estado.ts` ficam imperativos | PR aberto (ver GitHub) |
-| E2-B6 | feito (03/12/2026): `#transfer-serial`, `#transfer-alias`, banner e descrição do equipamento, `#ck-passo-retirada-serie`, nomes dos locais, 13 linhas `#cockpit-preview-*`, contagem, estado da prévia e `disabled` de `#btn-alterar-endereco` e do botão de copiar o CNPJ da entrega em React por portal e atributos, com loja `previa-exibicao.ts`; `#select-unidade-destino`, `#status-summary`/`#status-indicator`, spinner do botão de gerar, `#ux-pending-chip`, as saídas `<output>`, campos, foco, toasts e eventos ficam imperativos | PR aberto (ver GitHub) |
-| E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | PR aberto (ver GitHub) |
-| E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | PR aberto (ver GitHub) |
-| E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR aberto (ver GitHub) |
-| E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | PR 492 mesclado |
-| E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3570 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 665973 bytes (partida 885840) e base da catraca 889132 → 885811 (o toast de falha do F8 somou 29 bytes depois da medição; dentro da folga de 1%) | PR aberto (ver GitHub) |
+| E2-B2 | feito (03/12/2026): `historico-apelidos` declarativo, trava de clique duplo no estado do componente | [PR #483](https://github.com/gabrielakihiro-dev/Simpress/pull/483) |
+| E2-B3 | feito (03/12/2026): mensagens de status e avisos dos 3 modais de contatos-regionais em React (portal); selects e travas de salvar ficam imperativos | [PR #484](https://github.com/gabrielakihiro-dev/Simpress/pull/484) |
+| E2-B4 | feito (03/12/2026): textos e estados de exibição do cartão (cidade, usuário, nome da pessoa, botão "Editar nome", contador da edição cadastral) em React por portal; `#badge-apelido` fica imperativo (3 escritores em 3 painéis), assim como input inline, travas, foco, toasts, `ponteReact`, modelos de chamado e `layout-nl.ts` | [PR #485](https://github.com/gabrielakihiro-dev/Simpress/pull/485) |
+| E2-B5 | feito (03/12/2026): selos, segmentos, estado e abertura das etapas, chips, checklist, passos, avatares e barra do Transporte (`etapas.ts`) em React por portal e atributos, com loja `etapas-exibicao.ts`; `#select-unidade-destino`, `status-summary`, spinners do botão de gerar, `#ux-pending-chip`, os ouvintes no `document` e `estado.ts` ficam imperativos | [PR #486](https://github.com/gabrielakihiro-dev/Simpress/pull/486) |
+| E2-B6 | feito (03/12/2026): `#transfer-serial`, `#transfer-alias`, banner e descrição do equipamento, `#ck-passo-retirada-serie`, nomes dos locais, 13 linhas `#cockpit-preview-*`, contagem, estado da prévia e `disabled` de `#btn-alterar-endereco` e do botão de copiar o CNPJ da entrega em React por portal e atributos, com loja `previa-exibicao.ts`; `#select-unidade-destino`, `#status-summary`/`#status-indicator`, spinner do botão de gerar, `#ux-pending-chip`, as saídas `<output>`, campos, foco, toasts e eventos ficam imperativos | [PR #487](https://github.com/gabrielakihiro-dev/Simpress/pull/487) |
+| E2-B7 | feito (03/12/2026): lista "Fica imperativo de propósito" conferida contra o código (busca de `innerHTML`/`createElement` nos painéis convertidos, cada ocorrência citada) e resumo em `estrutura_frontend.md` | [PR #488](https://github.com/gabrielakihiro-dev/Simpress/pull/488) |
+| E3-B0 | feito (03/12/2026): medição abaixo e catraca de tamanho `tests/frontend/test_bundle_size_ratchet.cjs` (base 973597 bytes) | [PR #489](https://github.com/gabrielakihiro-dev/Simpress/pull/489) e [PR #490](https://github.com/gabrielakihiro-dev/Simpress/pull/490) |
+| E3-B1 | feito (03/12/2026): `unidades` e `entra-users` em `frontend/src/paineis.ts` (arquivos `unidades-*.js` e `entra-users-*.js`); `aplicacao-*.js` 753730 → 738740 bytes e base da catraca 973597 → 958615; chamadas do arranque inalteradas (a ponte já esperava o painel) | [PR #491](https://github.com/gabrielakihiro-dev/Simpress/pull/491) |
+| E3-B2 | feito (03/12/2026): `chrome-automation`, `sebrae-historico`, `sebrae-conflitos` e `historico-comparacoes` em `frontend/src/paineis.ts` (arquivos próprios em `static/dist/`); base da catraca 958615 → 889132; chamadas do arranque inalteradas (a ponte já esperava o painel) | [PR #492](https://github.com/gabrielakihiro-dev/Simpress/pull/492) |
+| E3-B3 | feito (03/12/2026): `relatorio-mensal` em `frontend/src/paineis.ts` (arquivo `relatorio-mensal-*.js`, 3570 bytes); `exportMonthlyWorkbook` (F8) passa o mês como argumento; `aplicacao-*.js` 665973 bytes (partida 885840) e base da catraca 889132 → 885811 (o toast de falha do F8 somou 29 bytes depois da medição; dentro da folga de 1%) | [PR #493](https://github.com/gabrielakihiro-dev/Simpress/pull/493) |
 | E3-B4 | feito (03/12/2026): `pontes.ts` com contatos-regionais 5 síncronas e 17 assíncronas, transporte 15 síncronas e 19 assíncronas; `cartao-equipamento`, `resultado-comparacao` e `historico-apelidos` sem mudança (contrato "DOM já atualizado", leitura de retorno ou ponte fora da TABELA); `mostrarChamadoSebrae` segue síncrona; nenhum painel ficou 100% assíncrono, então nenhum foi para sob demanda e a base da catraca fica em 885811 (partida 885881, dentro da folga) | [PR #494](https://github.com/gabrielakihiro-dev/Simpress/pull/494) |
-| E3-B5 | feito (03/12/2026): estrutura_frontend.md e a pendência do bundle atualizados com a partida medida 885881 (base da catraca 885811); só documentação | PR aberto (ver GitHub) |
-| E4-B0 | a fazer (depende de D3) | — |
+| E3-B5 | feito (03/12/2026): estrutura_frontend.md e a pendência do bundle atualizados com a partida medida 885881 (base da catraca 885811); só documentação | [PR #496](https://github.com/gabrielakihiro-dev/Simpress/pull/496) |
+| E4-B0 | feito (04/12/2026): D3 decidida, não fazer; só documentação | [PR #498](https://github.com/gabrielakihiro-dev/Simpress/pull/498) |
+| E4-B1 | não será feito (D3, 04/12/2026) | — |
+| E4-B2 | não será feito (D3, 04/12/2026) | — |
+| E4-B3 | não será feito (D3, 04/12/2026) | — |
+| E4-B4 | não será feito (D3, 04/12/2026) | — |
+| E4-B5 | não será feito (D3, 04/12/2026) | — |
+| E4-B6 | não será feito (D3, 04/12/2026) | — |
+| E4-B7 | não será feito (D3, 04/12/2026) | — |

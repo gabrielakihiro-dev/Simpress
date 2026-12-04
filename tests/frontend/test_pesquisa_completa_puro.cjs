@@ -49,6 +49,7 @@ test("textos de contagem e de status seguem os aprovados", () => {
 
 test("textos aprovados da falha de pesquisa não mudam", () => {
   assert.equal(puro.TEXTO.buscando, "Buscando...");
+  assert.equal(puro.TEXTO.erroContagem, "Erro na busca");
   assert.equal(puro.TEXTO.erroStatus, "Não foi possível carregar a pesquisa. Feche a janela e tente novamente.");
   assert.equal(puro.TEXTO.digiteMinimo, "Digite ao menos 2 caracteres para pesquisar.");
 });
