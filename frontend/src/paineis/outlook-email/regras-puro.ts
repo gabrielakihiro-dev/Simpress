@@ -104,6 +104,67 @@ export function contaInicial(contas: Conta[], idDoModelo: string): string {
   return contas.some(conta => conta.id === idDoModelo) ? idDoModelo : (contas.find(conta => conta.padrao) || contas[0]).id;
 }
 
+// ---------------------------------------------------------------- anexos
+// Mesmos limites e extensões de domains/outlook_anexos.py; o servidor confere de verdade, aqui é só para avisar antes de enviar.
+export const MAX_ANEXOS = 10;
+export const MAX_BYTES_ANEXOS = 20 * 1024 * 1024;
+export const EXTENSOES_ANEXO = ["pdf", "xlsx", "xls", "docx", "doc", "png", "jpg", "jpeg"];
+export const ACEITA_ANEXO = EXTENSOES_ANEXO.map(extensao => `.${extensao}`).join(",");
+export const TEXTO_ANEXOS = {
+  titulo: "Anexos",
+  adicionar: "+ Adicionar arquivo",
+  apoio: "Arraste aqui ou clique em Adicionar. Aceita PDF, Excel (.xlsx/.xls), Word (.docx/.doc), PNG e JPG. Até 10 arquivos, 20 MB no total.",
+  vazio: "Nenhum arquivo anexado.",
+  nota: "'Abrir no Outlook' abre a mensagem pronta, com os anexos, para você conferir e enviar por lá. Os arquivos ficam numa pasta temporária só até o Outlook recebê-los e depois são apagados. O nome e o conteúdo dos anexos não vão para log.",
+  confirmarTitulo: "Enviar agora, sem abrir no Outlook?",
+  demais: `Anexe no máximo ${MAX_ANEXOS} arquivos.`, // espelho
+  grandes: "Os anexos passam de 20 MB no total. Remova algum arquivo e tente de novo.", // espelho
+};
+
+export interface ItemAnexo { nome: string; tamanho: number }
+
+export const naoAceito = (nome: string): string => `Arquivo não aceito: ${nome}. Use PDF, Excel, Word, PNG ou JPG.`;
+export const contarArquivos = (n: number): string => `${n} ${n === 1 ? "arquivo" : "arquivos"}`;
+
+export function extensaoAnexo(nome: string): string {
+  const ponto = nome.lastIndexOf(".");
+  return ponto > 0 ? nome.slice(ponto + 1).toLowerCase() : "";
+}
+
+export function tamanhoLegivel(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
+// "(N arquivo(s) · X de 20 MB)"
+export function resumoAnexos(itens: ItemAnexo[]): string {
+  const total = itens.reduce((soma, item) => soma + item.tamanho, 0);
+  const mb = (total / (1024 * 1024)).toFixed(1).replace(".", ",");
+  return `(${contarArquivos(itens.length)} · ${mb} de ${MAX_BYTES_ANEXOS / (1024 * 1024)} MB)`;
+}
+
+// Quais arquivos novos entram; os recusados ficam de fora, os aceitos entram, e o primeiro motivo vira o erro.
+export function conferirAnexos<T extends ItemAnexo>(atuais: ItemAnexo[], novos: T[]): { aceitos: T[]; erro: string } {
+  const aceitos: T[] = [];
+  let erro = "";
+  let quantidade = atuais.length;
+  let bytes = atuais.reduce((soma, item) => soma + item.tamanho, 0);
+  for (const novo of novos) {
+    if (!EXTENSOES_ANEXO.includes(extensaoAnexo(novo.nome))) {
+      erro = erro || naoAceito(novo.nome);
+    } else if (quantidade + 1 > MAX_ANEXOS) {
+      erro = erro || TEXTO_ANEXOS.demais;
+    } else if (bytes + novo.tamanho > MAX_BYTES_ANEXOS) {
+      erro = erro || TEXTO_ANEXOS.grandes;
+    } else {
+      aceitos.push(novo);
+      quantidade += 1;
+      bytes += novo.tamanho;
+    }
+  }
+  return { aceitos, erro };
+}
+
 // Resposta do POST /email. Um envio que o servidor não provou nunca aparece como enviado, nem como falha comum.
 export function resultadoEmail(resposta: { status?: string; aviso?: string } | null | undefined, modo: ModoEmail): Resultado {
   const { status, aviso } = resposta || {};

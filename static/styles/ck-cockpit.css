@@ -2695,9 +2695,33 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
 .ck-veu > .ck-dialogo.email-outlook .email-outlook__status[data-tipo="ok"] { background: var(--cor-ok-fundo); color: var(--cor-ok-texto); }
 .ck-veu > .ck-dialogo.email-outlook .email-outlook__status[data-tipo="aviso"] { background: var(--cor-alerta-fundo); color: var(--cor-alerta-texto); }
 .ck-veu > .ck-dialogo.email-outlook .email-outlook__status[data-tipo="erro"] { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+/* Anexos: borda tracejada roxa clara (vermelha com erro), lista com selo de tipo, nome truncado e × de 44px no toque */
+.email-outlook__anexos { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px dashed color-mix(in srgb, var(--cor-destaque) 45%, transparent); border-radius: var(--raio-md); background: color-mix(in srgb, var(--cor-destaque-fundo) 40%, transparent); }
+.email-outlook__anexos[data-arrastando="true"] { border-style: solid; border-color: var(--cor-destaque); background: var(--cor-destaque-fundo); }
+.email-outlook__anexos[data-erro="true"] { border-color: var(--cor-erro-texto); }
+.email-outlook__anexos-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.email-outlook__anexos-titulo { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--cor-texto); }
+.email-outlook__anexos-resumo { font-weight: 400; font-size: var(--fs-xs); color: var(--cor-texto-mudo); }
+.ck-veu > .ck-dialogo.email-outlook .email-outlook__anexos-apoio, .ck-veu > .ck-dialogo.email-outlook .email-outlook__anexos-vazio, .ck-veu > .ck-dialogo.email-outlook .email-outlook__nota { font-size: 11.5px; color: var(--cor-texto-mudo); }
+.email-outlook__anexos-lista { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.email-outlook__anexo { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px 2px 8px; border: 1px solid var(--cor-borda); border-radius: var(--raio-sm); background: var(--cor-superficie-elevada); font-size: var(--fs-ui); }
+.email-outlook__selo { flex: none; min-width: 38px; padding: 2px 5px; border-radius: var(--raio-sm); font: 700 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; background: var(--cor-neutro-fundo); color: var(--cor-neutro-texto); }
+.email-outlook__selo[data-tipo="pdf"] { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+.email-outlook__selo[data-tipo="xlsx"], .email-outlook__selo[data-tipo="xls"] { background: var(--cor-ok-fundo); color: var(--cor-ok-texto); }
+.email-outlook__selo[data-tipo="docx"], .email-outlook__selo[data-tipo="doc"] { background: var(--cor-destaque-fundo); color: var(--cor-destaque-texto); }
+.email-outlook__selo[data-tipo="png"], .email-outlook__selo[data-tipo="jpg"], .email-outlook__selo[data-tipo="jpeg"] { background: var(--cor-alerta-fundo); color: var(--cor-alerta-texto); }
+.email-outlook__anexo-nome { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-texto); }
+.email-outlook__anexo-tamanho { flex: none; font-size: var(--fs-xs); color: var(--cor-texto-mudo); }
+.email-outlook__anexo-remover { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--raio-sm); background: none; color: var(--cor-texto-mudo); font-size: 18px; line-height: 1; cursor: pointer; }
+.email-outlook__anexo-remover:hover:not(:disabled) { background: var(--cor-erro-fundo); color: var(--cor-erro-texto); }
+.email-outlook__anexo-remover:focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 1px; }
+.ck-veu > .ck-dialogo.email-outlook .email-outlook__anexos-erro { padding: 6px 10px; border-radius: var(--raio-md); background: var(--cor-erro-fundo); color: var(--cor-erro-texto); font-size: var(--fs-ui); }
 @media (max-width: 767.98px) {
   .email-outlook__modelo, .email-outlook__envio { grid-template-columns: minmax(0, 1fr); }
   .email-outlook .ck-grupo-botoes > .ck-btn { flex: 1 1 100%; }
+}
+@media (pointer: coarse), (max-width: 767.98px) {
+  .email-outlook__anexo-remover { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .email-outlook__lista, .email-outlook__opcao, .ck-veu > .ck-dialogo.email-outlook .email-outlook__status { animation: none; transition: none; }

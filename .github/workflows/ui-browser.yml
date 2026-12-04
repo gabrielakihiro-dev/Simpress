@@ -71,7 +71,7 @@ jobs:
               react-g3.spec.cjs busca-unificada.spec.cjs
           - shard: 4
             specs: >-
-              cockpit-tools.spec.cjs react-g4.spec.cjs outlook-email.spec.cjs configuracao-local.spec.cjs
+              cockpit-tools.spec.cjs react-g4.spec.cjs outlook-email.spec.cjs outlook-email-anexos.spec.cjs configuracao-local.spec.cjs
               react-b2.spec.cjs
           - shard: 5
             specs: >-

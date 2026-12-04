@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -202,6 +203,10 @@ REGIONAL_REPRESENTATIVE_DEFAULTS_FILE = STATE_DIR / "representantes_regionais_pa
 # Local (git-ignored, read-only) default text of the Outlook "Modelo 1 - Cabo": any of conta, para, cc, assunto, corpo.
 # Shape: config/outlook_modelo_cabo_padrao.exemplo.json. Without this file the generic code default is used.
 OUTLOOK_MODELO_CABO_DEFAULTS_FILE = STATE_DIR / "outlook_modelo_cabo_padrao.json"
+# Attachments of one Outlook e-mail live only while it is prepared, in a random subfolder deleted right after. Outside the
+# repository on purpose: never in static/, in the local package, in backups nor in a OneDrive-synced Desktop. Resolved
+# once so the 8.3 short name of %TEMP% (C:\Users\ADMINI~1) never reaches the PowerShell prefix check.
+OUTLOOK_ANEXOS_TMP_DIR = Path(tempfile.gettempdir()).resolve() / "simpress_outlook_anexos"
 
 
 def resolve_history_annotations_dir(base_dir: Path, environment: Mapping[str, str] | None = None) -> tuple[Path, bool]:
