@@ -10,7 +10,7 @@ from unittest import mock
 
 from core.errors import DomainBusyError, DomainValidationError
 from domains import sebrae_os_recusadas as recusadas_store
-from domains.sebrae_os_nova import limpar_e, os_da_chegada, os_novas, trocas_e
+from domains.sebrae_os_nova import juntas_ativas, limpar_e, os_da_chegada, os_finalizada, os_novas, trocas_e
 
 
 def oracle(os_, assunto="", descricao="", data="2026-11-01T10:00:00"):
@@ -489,3 +489,283 @@ class ManterERemoverTest(unittest.TestCase):
             recusadas_store.remover(self.pasta, "chamado-qualquer", "100")
         with self.assertRaises(DomainValidationError):
             recusadas_store.manter(self.pasta, "UTIC-2026-2000", "os com espaço!")
+
+
+class ManterAsDuasTest(unittest.TestCase):
+    """Terceira opção "Manter as duas" (pedido do usuário de 04/12/2026): a OS da E e a sugerida ficam no chamado; a que
+    finaliza sai sozinha. Finalizada = ``data_conclusao`` na Oracle ou ``Pedido entregue`` com data completa no Simpress."""
+
+    CHAMADO = "UTIC-2026-0094"
+
+    def vinculo(self, os_, numero="0094"):
+        return {"fonte": "oracle", "serie": "SER1", "os": os_, "ano": 2026, "numero": numero, "chamado": f"UTIC-2026-{numero}", "origem": "manual"}
+
+    def concluida(self, os_, assunto=""):
+        return {**oracle(os_, assunto), "data_conclusao": "2026-12-01T10:00:00"}
+
+    def ativas(self, abertos, chamados, juntas, vinculos=()):
+        return juntas_ativas(abertos, None if chamados is None else {"chamados": chamados}, list(vinculos), juntas)
+
+    def test_a_as_duas_abertas_sem_troca_e_a_sugestao_some_e_a_junta_fica_no_cartao(self):
+        chamados = [linha("SER1", oracle_=[oracle("100"), oracle("200")])]
+        abertos, juntas = [aberto(E="100")], {self.CHAMADO: ["200"]}
+        sugestoes = os_novas(abertos, {"chamados": chamados}, [], {}, [], None, None, juntas=juntas)
+        self.assertEqual(sugestoes, {})
+        self.assertEqual(trocas_e(sugestoes, abertos, [], {"chamados": chamados}, juntas), {})
+        self.assertEqual(self.ativas(abertos, chamados, juntas), {self.CHAMADO: ["200"]})
+
+    def test_b_os_da_e_finalizada_na_oracle_troca_para_a_junta_aberta(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("100"), oracle("200")])]
+        abertos, juntas = [aberto(E="100")], {self.CHAMADO: ["200"]}
+        sugestoes = os_novas(abertos, {"chamados": chamados}, [], {}, [], juntas=juntas)
+        self.assertEqual(trocas_e(sugestoes, abertos, [], {"chamados": chamados}, juntas), {self.CHAMADO: "200"})
+        self.assertEqual(trocas_e(sugestoes, abertos, []), {})  # sem relatório e juntas (chamador antigo): nada muda
+        depois = [aberto(E="200")]  # depois da gravação a junta é a E: sai do cartão e nada mais troca
+        self.assertEqual(self.ativas(depois, chamados, juntas), {})
+        self.assertEqual(trocas_e({}, depois, [], {"chamados": chamados}, juntas), {})
+
+    def test_b_com_varias_juntas_abertas_a_de_maior_numero_vence(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("100"), oracle("300"), oracle("250"), self.concluida("400")])]
+        juntas = {self.CHAMADO: ["250", "300", "400"]}
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [], {"chamados": chamados}, juntas), {self.CHAMADO: "300"})
+
+    def test_c_junta_finalizada_sai_do_cartao_e_a_e_fica(self):
+        chamados = [linha("SER1", oracle_=[oracle("100"), self.concluida("200")])]
+        abertos, juntas = [aberto(E="100")], {self.CHAMADO: ["200"]}
+        self.assertEqual(self.ativas(abertos, chamados, juntas), {})
+        self.assertEqual(trocas_e({}, abertos, [], {"chamados": chamados}, juntas), {})
+        self.assertEqual(os_novas(abertos, {"chamados": chamados}, [], {}, [], juntas=juntas), {})  # nem volta como sugestão
+
+    def test_d_e_fora_do_relatorio_nunca_finaliza_nem_sai_sozinha(self):
+        chamados = [linha("SER1", oracle_=[oracle("7374211")])]  # a OS da E (7420633) não está no relatório
+        abertos, juntas = [aberto(E="7420633")], {self.CHAMADO: ["7374211"]}
+        self.assertFalse(os_finalizada(chamados, "7420633"))
+        self.assertEqual(trocas_e({}, abertos, [], {"chamados": chamados}, juntas), {})
+        self.assertEqual(self.ativas(abertos, chamados, juntas), {self.CHAMADO: ["7374211"]})
+        self.assertEqual(os_novas(abertos, {"chamados": chamados}, [], {}, [], juntas=juntas), {})
+
+    def test_e_junta_ausente_da_importacao_vale_como_aberta(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("100")])]  # a junta 200 sumiu do relatório
+        abertos, juntas = [aberto(E="100")], {self.CHAMADO: ["200"]}
+        self.assertFalse(os_finalizada(chamados, "200"))
+        self.assertEqual(self.ativas(abertos, chamados, juntas), {self.CHAMADO: ["200"]})
+        # leitura literal de "Ausência na planilha não confirma resolução.": a E finalizada dá lugar à junta mesmo fora do relatório
+        self.assertEqual(trocas_e({}, abertos, [], {"chamados": chamados}, juntas), {self.CHAMADO: "200"})
+        self.assertEqual(self.ativas(abertos, None, juntas), {self.CHAMADO: ["200"]})  # sem relatório nada finaliza
+        self.assertEqual(trocas_e({}, abertos, [], None, juntas), {})  # nem a E
+
+    def test_f_vinculo_manual_para_os_aberta_vence_e_para_os_finalizada_perde_para_a_junta(self):
+        chamados = [linha("SER1", oracle_=[oracle("100"), oracle("150"), self.concluida("160"), oracle("200")])]
+        abertos, juntas, relatorio = [aberto(E="100")], {self.CHAMADO: ["200"]}, {"chamados": chamados}
+        self.assertEqual(trocas_e({}, abertos, [self.vinculo("150")], relatorio, juntas), {self.CHAMADO: "150"})
+        self.assertEqual(trocas_e({}, abertos, [self.vinculo("160")], relatorio, juntas), {self.CHAMADO: "200"})
+        self.assertEqual(self.ativas(abertos, chamados, juntas, [self.vinculo("150")]), {self.CHAMADO: ["200"]})
+
+    def test_f_troca_por_chave_forte_vence_a_junta(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("100"), oracle("200"), oracle("300", "UTIC-2026-0094")])]
+        abertos, juntas, relatorio = [aberto(E="100")], {self.CHAMADO: ["200"]}, {"chamados": chamados}
+        sugestoes = os_novas(abertos, relatorio, [], {}, [], juntas=juntas)
+        self.assertEqual(sugestoes[self.CHAMADO]["tipo"], "troca")
+        trocas = trocas_e(sugestoes, abertos, [], relatorio, juntas)
+        self.assertEqual(trocas, {self.CHAMADO: "300"})
+        self.assertEqual(limpar_e(abertos, {self.CHAMADO: ["100"]}, [], trocas), {})  # quem tem troca não é limpo
+
+    def test_g_simpress_pedido_entregue_com_data_completa_conta_como_finalizada(self):
+        def simpress(chave, data):
+            return {"serie": "SER2", "oracle": [], "simpress": {"ordens_servico": ["S-100"], "etapa_atual": {"chave": chave, "rotulo": "x", "data": data}}}
+        self.assertTrue(os_finalizada([simpress("entregue", " 03/12/2026 ")], "s-100"))
+        self.assertFalse(os_finalizada([simpress("entregue", "12/2026")], "S-100"))
+        self.assertFalse(os_finalizada([simpress("entregue", "")], "S-100"))
+        self.assertFalse(os_finalizada([simpress("faturado", "03/12/2026")], "S-100"))
+        self.assertFalse(os_finalizada([simpress("entregue", "03/12/2026")], "S-200"))
+        self.assertFalse(os_finalizada([{"serie": "SER2", "simpress": {"ordens_servico": ["S-100"], "etapa_atual": None}}], "S-100"))
+        self.assertFalse(os_finalizada([linha("SER1", oracle_=[{**oracle("100"), "data_conclusao": "  "}])], "100"))
+        chamados = [linha("SER1", oracle_=[oracle("100")]), simpress("entregue", "03/12/2026")]
+        juntas = {self.CHAMADO: ["S-100"]}
+        self.assertEqual(self.ativas([aberto(E="100")], chamados, juntas), {})  # a junta entregue sai do cartão
+
+    def test_h_junta_ativa_de_um_chamado_nao_e_sugerida_a_outro_chamado_aberto(self):
+        chamados = [linha("SER1", oracle_=[oracle("100"), oracle("200", "UTIC-2026-0002")])]
+        a, b = aberto("UTIC-2026-0001", E="100"), aberto("UTIC-2026-0002", E="50")
+        juntas = {"UTIC-2026-0001": ["200"]}
+        self.assertNotIn("UTIC-2026-0002", os_novas([a, b], {"chamados": chamados}, [], {}, [], juntas=juntas))
+        self.assertEqual(os_novas([a, b], {"chamados": chamados}, [], {}, [])["UTIC-2026-0002"]["nova"]["os"], "200")
+        finalizada = [linha("SER1", oracle_=[oracle("100"), {**oracle("200", "UTIC-2026-0002"), "data_conclusao": "2026-12-01"}])]
+        self.assertEqual(os_novas([a, b], {"chamados": finalizada}, [], {}, [], juntas=juntas)["UTIC-2026-0002"]["nova"]["os"], "200")
+
+    def test_i_terceira_os_mais_nova_ainda_e_sugerida(self):
+        chamados = [linha("SER1", oracle_=[oracle("100"), oracle("200"), oracle("300")])]
+        sugestoes = os_novas([aberto(E="100")], {"chamados": chamados}, [], {}, [], juntas={self.CHAMADO: ["200"]})
+        self.assertEqual((sugestoes[self.CHAMADO]["tipo"], sugestoes[self.CHAMADO]["nova"]["os"]), ("sugestao", "300"))
+
+    def test_junta_ativa_cala_o_sem_relacao_da_os_atual(self):
+        chamados = [linha("SER1", oracle_=[oracle("7365311", "Corretiva Mobile", "", "2026-11-13T10:00:00"), oracle("7365300", "Outra", "", "2026-11-12T10:00:00")])]
+        item = {**aberto("UTIC-2026-2000", E="7365311", titulo="Instalar programa"), "abertura": "09/12/2026 08:00"}
+        self.assertEqual(calcular([item], chamados)["UTIC-2026-2000"]["tipo"], "sem_relacao")
+        self.assertEqual(os_novas([item], {"chamados": chamados}, [], {}, [], juntas={"UTIC-2026-2000": ["7365300"]}), {})
+
+    def test_juntas_ativas_normaliza_e_dedupe_e_ignora_chamado_fora_dos_abertos(self):
+        chamados = [linha("SER1", oracle_=[oracle("100")])]
+        juntas = {self.CHAMADO: ["a-1", "A-1", "100"], "UTIC-2026-0777": ["9"]}
+        self.assertEqual(self.ativas([aberto(E="100")], chamados, juntas), {self.CHAMADO: ["A-1"]})
+
+    # Revisão de 04/12/2026: a E nunca volta para OS finalizada, e a junta registrada nunca reativa o aviso sem relação.
+
+    def test_cenario_a_vinculo_finalizado_junta_vira_e_e_finaliza_sem_voltar_ao_vinculo(self):
+        juntas, vinculos = {self.CHAMADO: ["200"]}, [self.vinculo("160")]
+        aberta = {"chamados": [linha("SER1", oracle_=[self.concluida("100"), self.concluida("160"), oracle("200")])]}
+        self.assertEqual(trocas_e({}, [aberto(E="100")], vinculos, aberta, juntas), {self.CHAMADO: "200"})
+        promovida = [aberto(E="200")]  # Dashboard reimportado com E = junta; o vínculo 160 continua
+        self.assertEqual(trocas_e({}, promovida, vinculos, aberta, juntas), {})
+        self.assertEqual(juntas_ativas(promovida, aberta, vinculos, juntas), {})  # os_juntas == [] com E gravada = junta
+        fechada = {"chamados": [linha("SER1", oracle_=[self.concluida("100"), self.concluida("160"), self.concluida("200")])]}
+        self.assertEqual(trocas_e({}, promovida, vinculos, fechada, juntas), {})  # nunca volta para a 160 finalizada
+
+    def test_cenario_a_com_duas_juntas_a_e_junta_aberta_nao_pula_para_a_outra(self):
+        juntas, vinculos, promovida = {self.CHAMADO: ["200", "300"]}, [self.vinculo("160")], [aberto(E="200")]
+        abertas = {"chamados": [linha("SER1", oracle_=[self.concluida("160"), oracle("200"), oracle("300")])]}
+        self.assertEqual(trocas_e({}, promovida, vinculos, abertas, juntas), {})
+        self.assertEqual(juntas_ativas(promovida, abertas, vinculos, juntas), {self.CHAMADO: ["300"]})
+        fechou_200 = {"chamados": [linha("SER1", oracle_=[self.concluida("160"), self.concluida("200"), oracle("300")])]}
+        self.assertEqual(trocas_e({}, promovida, vinculos, fechou_200, juntas), {self.CHAMADO: "300"})
+
+    def test_cenario_b_manter_as_duas_e_depois_aceitar_terceira_os(self):
+        juntas = {self.CHAMADO: ["200"]}
+        def relatorio(*fechadas):
+            return {"chamados": [linha("SER1", oracle_=[self.concluida(o) if o in fechadas else oracle(o) for o in ("100", "200", "300")])]}
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("300")], relatorio(), juntas), {self.CHAMADO: "300"})
+        self.assertEqual(trocas_e({}, [aberto(E="300")], [self.vinculo("300")], relatorio("300"), juntas), {self.CHAMADO: "200"})
+        self.assertEqual(trocas_e({}, [aberto(E="200")], [self.vinculo("300")], relatorio("300"), juntas), {})
+        self.assertEqual(trocas_e({}, [aberto(E="200")], [self.vinculo("300")], relatorio("300", "200"), juntas), {})
+
+    def test_depois_da_promocao_a_os_atual_da_sugestao_e_a_junta_da_e_nao_o_vinculo_finalizado(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("160"), oracle("200"), oracle("300")])]
+        sugestoes = os_novas([aberto(E="200")], {"chamados": chamados}, [self.vinculo("160")], {}, [], juntas={self.CHAMADO: ["200"]})
+        sugestao = sugestoes[self.CHAMADO]
+        self.assertEqual((sugestao["tipo"], sugestao["atual"]["os"], sugestao["nova"]["os"]), ("sugestao", "200", "300"))
+        aberto_160 = [linha("SER1", oracle_=[oracle("160"), oracle("200"), oracle("300")])]  # vínculo aberto: continua valendo
+        self.assertEqual(os_novas([aberto(E="200")], {"chamados": aberto_160}, [self.vinculo("160")], {}, [], juntas={self.CHAMADO: ["200"]})[self.CHAMADO]["atual"]["os"], "160")
+
+    def test_junta_vira_e_com_vinculo_finalizado_continua_dona_para_outro_chamado(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("160"), oracle("200", "UTIC-2026-0002")])]
+        a, b = aberto("UTIC-2026-0001", E="200"), aberto("UTIC-2026-0002", E="50")
+        vinculos = [self.vinculo("160", "0001")]
+        self.assertNotIn("UTIC-2026-0002", os_novas([a, b], {"chamados": chamados}, vinculos, {}, [], juntas={"UTIC-2026-0001": ["200"]}))
+
+    def test_junta_finalizada_nao_reativa_o_sem_relacao(self):
+        chamados = [linha("SER1", oracle_=[
+            oracle("7365311", "Corretiva Mobile", "", "2026-11-13T10:00:00"),
+            {**oracle("7365300", "Outra", "", "2026-11-12T10:00:00"), "data_conclusao": "2026-12-01"},
+        ])]
+        item = {**aberto("UTIC-2026-2000", E="7365311", titulo="Instalar programa"), "abertura": "09/12/2026 08:00"}
+        self.assertEqual(os_novas([item], {"chamados": chamados}, [], {}, [], juntas={"UTIC-2026-2000": ["7365300"]}), {})
+
+    def test_junta_promovida_a_e_nao_reativa_o_sem_relacao(self):
+        chamados = [linha("SER1", oracle_=[
+            {**oracle("7365300", "Outra", "", "2026-11-12T10:00:00"), "data_conclusao": "2026-12-01"},
+            oracle("7365311", "Corretiva Mobile", "", "2026-11-13T10:00:00"),
+        ])]
+        item = {**aberto("UTIC-2026-2000", E="7365311", titulo="Instalar programa"), "abertura": "09/12/2026 08:00"}
+        self.assertEqual(calcular([item], chamados)["UTIC-2026-2000"]["tipo"], "sem_relacao")
+        self.assertEqual(os_novas([item], {"chamados": chamados}, [], {}, [], juntas={"UTIC-2026-2000": ["7365311"]}), {})
+
+    def test_oracle_com_varias_solicitacoes_so_finaliza_com_todas_concluidas(self):
+        uma_aberta = [linha("SER1", oracle_=[self.concluida("100"), oracle("100")])]
+        self.assertFalse(os_finalizada(uma_aberta, "100"))
+        self.assertFalse(os_finalizada([linha("SER1", oracle_=[self.concluida("100")]), linha("SER2", oracle_=[oracle("100")])], "100"))
+        self.assertTrue(os_finalizada([linha("SER1", oracle_=[self.concluida("100"), self.concluida("100")])], "100"))
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [], {"chamados": uma_aberta + [linha("SER1", oracle_=[oracle("200")])]}, {self.CHAMADO: ["200"]}), {})
+
+    def test_ordens_servico_que_nao_e_lista_vale_como_vazia(self):
+        for ordens in (100, "S-100", None, {"S-100": 1}):
+            chamados = [{"serie": "SER2", "oracle": [], "simpress": {"ordens_servico": ordens, "etapa_atual": {"chave": "entregue", "data": "03/12/2026"}}}]
+            self.assertFalse(os_finalizada(chamados, "S-100"))
+            self.assertEqual(trocas_e({}, [aberto(E="S-100")], [], {"chamados": chamados}, {self.CHAMADO: ["200"]}), {})
+
+    def test_junta_que_e_e_de_outro_chamado_aberto_nao_e_promovida(self):
+        chamados = [linha("SER1", oracle_=[self.concluida("100"), oracle("200")])]
+        a, b = aberto(E="100"), aberto("UTIC-2026-0002", E="200")
+        self.assertEqual(trocas_e({}, [a, b], [], {"chamados": chamados}, {self.CHAMADO: ["200"]}), {})
+        vinculo_b = [self.vinculo("200", "0002")]
+        self.assertEqual(trocas_e({}, [a, aberto("UTIC-2026-0002", E="50")], vinculo_b, {"chamados": chamados}, {self.CHAMADO: ["200"]}), {"UTIC-2026-0002": "200"})
+
+    # Caminhos degradados (revisão de 04/12/2026): sem saber se o vínculo finalizou, a E não volta para ele às cegas.
+
+    def test_registro_ilegivel_so_troca_pelo_vinculo_para_os_aberta_no_relatorio(self):
+        relatorio = {"chamados": [linha("SER1", oracle_=[self.concluida("160"), oracle("200"), oracle("300", "UTIC-2026-0094")])]}
+        promovida, vinculos = [aberto(E="200")], [self.vinculo("160")]  # E gravada = junta promovida; vínculo 160 finalizado
+        sugestoes = {self.CHAMADO: {"tipo": "troca", "nova": {"os": "300"}}}
+        self.assertEqual(trocas_e(sugestoes, promovida, vinculos, relatorio, None, registro_ilegivel=True), {})
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("150")], relatorio, None, registro_ilegivel=True), {})  # 150 fora do relatório
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("150")]), {self.CHAMADO: "150"})  # chamador antigo: igual
+        # vínculo para OS aberta no relatório: troca mesmo sem conhecer as juntas; a troca por chave forte fica ignorada
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("200")], relatorio, None, registro_ilegivel=True), {self.CHAMADO: "200"})
+        self.assertEqual(trocas_e(sugestoes, [aberto(E="100")], [self.vinculo("200")], relatorio, None, registro_ilegivel=True), {self.CHAMADO: "200"})
+        promocao = {"chamados": [linha("SER1", oracle_=[self.concluida("100"), oracle("200")])]}  # sem juntas conhecidas, nada é promovido
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [], promocao, {self.CHAMADO: ["200"]}, registro_ilegivel=True), {})
+        for sem_relatorio in (None, {"chamados": []}, {"chamados": "x"}):
+            self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("200")], sem_relatorio, None, registro_ilegivel=True), {}, sem_relatorio)
+
+    def test_sem_relatorio_a_junta_na_e_nao_volta_para_o_vinculo(self):
+        juntas, vinculos = {self.CHAMADO: ["200"]}, [self.vinculo("160")]
+        for relatorio in (None, {"chamados": []}, {"chamados": "x"}):
+            self.assertEqual(trocas_e({}, [aberto(E="200")], vinculos, relatorio, juntas), {}, relatorio)
+            # E que não é junta do chamado: o vínculo manual continua valendo, como antes
+            self.assertEqual(trocas_e({}, [aberto(E="100")], vinculos, relatorio, juntas), {self.CHAMADO: "160"}, relatorio)
+            self.assertEqual(trocas_e({}, [aberto(E="200")], vinculos, relatorio, {}), {self.CHAMADO: "160"}, relatorio)  # sem juntas
+
+    def test_vinculo_fora_do_relatorio_nao_tira_a_junta_da_e(self):
+        # L (160) finalizou, a junta 200 virou a E; a importação nova não traz mais a 160: a E fica na 200, sem alternar
+        juntas, vinculos, promovida = {self.CHAMADO: ["200", "250"]}, [self.vinculo("160")], [aberto(E="200")]
+        relatorio = {"chamados": [linha("SER1", oracle_=[oracle("200"), oracle("250"), oracle("300")])]}
+        self.assertEqual(trocas_e({}, promovida, vinculos, relatorio, juntas), {})
+        sugestao = os_novas(promovida, relatorio, vinculos, {}, [], juntas=juntas)[self.CHAMADO]
+        self.assertEqual((sugestao["tipo"], sugestao["atual"]["os"], sugestao["nova"]["os"]), ("sugestao", "200", "300"))
+        self.assertEqual(juntas_ativas(promovida, relatorio, vinculos, juntas), {self.CHAMADO: ["250"]})
+        # o vínculo para OS conhecidamente aberta no relatório continua tirando a junta da E
+        aberto_160 = {"chamados": [linha("SER1", oracle_=[oracle("160"), oracle("200"), oracle("250")])]}
+        self.assertEqual(trocas_e({}, promovida, vinculos, aberto_160, juntas), {self.CHAMADO: "160"})
+
+
+class JuntasRegistroTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.pasta = Path(self._tmp.name)
+        self.arquivo = self.pasta / "sebrae_os_recusadas.json"
+
+    def test_juntar_grava_so_em_juntas_sem_recusar_sem_duplicar_e_preserva_as_outras_chaves(self):
+        self.assertEqual(recusadas_store.juntas(self.pasta), {})
+        recusadas_store.recusar(self.pasta, "UTIC-2026-1942", "8")
+        self.assertEqual(recusadas_store.juntar(self.pasta, "utic-2026-1942", " 7374211 "), {"numero": "UTIC-2026-1942", "os": "7374211"})
+        recusadas_store.juntar(self.pasta, "UTIC-2026-1942", "7374211")
+        self.assertEqual(recusadas_store.juntas(self.pasta), {"UTIC-2026-1942": ["7374211"]})
+        self.assertEqual(json.loads(self.arquivo.read_text(encoding="utf-8")), {
+            "version": 1, "recusadas": {"UTIC-2026-1942": ["8"]}, "juntas": {"UTIC-2026-1942": ["7374211"]},
+        })
+
+    def test_entrada_invalida_da_422_e_nada_e_gravado(self):
+        for numero, os_ in (("chamado-qualquer", "100"), ("UTIC-2026-1942", "os com espaço!"), ("UTIC-2026-1942", "")):
+            with self.assertRaises(DomainValidationError) as erro:
+                recusadas_store.juntar(self.pasta, numero, os_)
+            self.assertEqual(erro.exception.status_code, 422)
+        self.assertFalse(self.arquivo.exists())
+
+    def test_registro_ilegivel_ou_ocupado_da_503_e_e_preservado(self):
+        for conteudo in ("{ nao e json", json.dumps({"version": 1, "recusadas": {}, "juntas": {"UTIC-2026-1942": "7374211"}})):
+            self.arquivo.write_text(conteudo, encoding="utf-8")
+            with self.assertRaises(DomainBusyError) as erro:
+                recusadas_store.juntas(self.pasta)
+            self.assertEqual(erro.exception.status_code, 503)
+            with self.assertRaises(DomainBusyError):
+                recusadas_store.juntar(self.pasta, "UTIC-2026-1942", "7374211")
+            self.assertEqual(self.arquivo.read_text(encoding="utf-8"), conteudo)
+        self.arquivo.write_text(json.dumps({"version": 1, "recusadas": {}}), encoding="utf-8")
+        with mock.patch.object(recusadas_store, "atomic_write_json", side_effect=PermissionError("travado")):
+            with self.assertRaises(DomainBusyError) as erro:
+                recusadas_store.juntar(self.pasta, "UTIC-2026-1942", "7374211")
+            self.assertIn("ocupado", str(erro.exception.detail))
+
+    def test_chave_fora_do_formato_no_json_editado_a_mao_fica_de_fora(self):
+        self.arquivo.write_text(json.dumps({"version": 1, "recusadas": {}, "juntas": {"UTIC-2026-1942": ["1", " "], "x": ["2"]}}), encoding="utf-8")
+        self.assertEqual(recusadas_store.juntas(self.pasta), {"UTIC-2026-1942": ["1"]})

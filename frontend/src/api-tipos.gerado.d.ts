@@ -2010,6 +2010,11 @@ export interface Rotas {
     corpo: ObservacaoPayload;
     resposta: unknown;
   };
+  "PUT /api/sebrae/chamados/{numero}/os-juntas": {
+    consulta: never;
+    corpo: OsRecusadaPayload;
+    resposta: unknown;
+  };
   "PUT /api/sebrae/chamados/{numero}/os-manter": {
     consulta: never;
     corpo: OsRecusadaPayload;

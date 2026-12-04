@@ -825,7 +825,8 @@ def atualizar(
     only with ``G`` and replaces H only when G is empty and H is exactly that title (``_titulo_em_h``), else it is ignored.
     A column in ``edicoes`` (typed on the site) wins: ``automaticos`` never overrides it.
     ``trocas_e``: ``{key: OS}``, the only way to replace an E that is already filled (a newer OS of the serial that cites the
-    ticket, or the OS of a manual link): writes only column E, only on old open tickets, only when the value differs; an empty
+    ticket, the OS of a manual link, or, since 04/12/2026 ("Manter as duas", authorized by the user), the open OS kept together
+    with an E that finished; see ``sebrae_os_nova.trocas_e``): writes only column E, only on old open tickets, only when the value differs; an empty
     value is ignored and it wins over ``automaticos``.
     ``limpar_e``: ``{key: OS}``, empties column E of an old open ticket only when that cell is exactly this OS (the user clicked
     Remover on an OS unrelated to the ticket); a cell with another OS, or already empty, is left alone; ``trocas_e`` wins over it.

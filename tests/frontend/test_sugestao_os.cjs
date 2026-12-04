@@ -86,6 +86,27 @@ test("Aceitar copia o corpo pronto do servidor; Recusar e Manter gravam só a OS
   assert.equal(modelo.urlOsRecusada("linha:27"), "/api/sebrae/chamados/linha%3A27/os-recusada");
 });
 
+test("Manter as duas: só em sugestão com OS atual e nova; rota, corpo, nota e erro seguem os textos aprovados", () => {
+  assert.equal(modelo.rotuloJuntas, "Manter as duas");
+  assert.equal(modelo.podeManterAsDuas(sugestao()), true);
+  assert.equal(modelo.podeManterAsDuas(semOs()), false);
+  assert.equal(modelo.podeManterAsDuas(troca()), false);
+  assert.equal(modelo.podeManterAsDuas({ ...sugestao(), atual: null }), false);
+  assert.equal(modelo.urlOsJuntas("UTIC-2026-1200"), "/api/sebrae/chamados/UTIC-2026-1200/os-juntas");
+  assert.equal(modelo.urlOsJuntas("linha:27"), "/api/sebrae/chamados/linha%3A27/os-juntas");
+  assert.deepEqual(modelo.corpoJuntas(sugestao()), { os: "7400000" });
+  assert.equal(modelo.notaJuntas("7303022", "7400000"), "OS 7303022 e 7400000 mantidas. Quando uma finalizar, sai do chamado sozinha.");
+  assert.equal(modelo.ERRO_JUNTAS, "Não foi possível manter as duas OS.");
+});
+
+test("linha 'Também ligada(s) a este chamado': uma OS, várias OS e ausência", () => {
+  assert.equal(modelo.textoOsJuntas(["7400000"]), "Também ligada a este chamado: OS 7400000");
+  assert.equal(modelo.textoOsJuntas(["7400000", "7400005"]), "Também ligadas a este chamado: OS 7400000, 7400005");
+  assert.equal(modelo.textoOsJuntas([]), "");
+  assert.equal(modelo.textoOsJuntas(undefined), "");
+  assert.equal(modelo.textoOsJuntas(null), "");
+});
+
 test("aviso sem relação: título, explicação, chips e botões seguem os textos aprovados (dois chips ausentes e um em alerta)", () => {
   const aviso = semRelacao();
   assert.equal(modelo.tituloSemRelacao(aviso), "OS da coluna E sem relação com este chamado: 7303888");
@@ -322,7 +343,9 @@ const fonteTsx = fs.readFileSync(path.resolve(__dirname, "../../frontend/src/pai
 test("sugestao-os.tsx: Aceitar grava em vinculos-os, Recusar e Manter em os-recusada, sem repetir sozinho e sem importar CSS", () => {
   assert.match(fonteTsx, /apiFetch\(URL_VINCULOS_OS, \{ method: "PUT"[^}]*body: JSON\.stringify\(corpoAceitar\(osNova\)\)/);
   assert.match(fonteTsx, /apiFetch\(urlOsRecusada\(numero\), \{ method: "PUT"[^}]*body: JSON\.stringify\(corpoRecusar\(osNova\)\)/);
-  assert.equal((fonteTsx.match(/apiFetch\(/g) || []).length, 3, "só três pontos de gravação: vínculo ou recusa (SugestaoOs) e Manter ou Remover (AvisoSemRelacao)");
+  assert.match(fonteTsx, /apiFetch\(urlOsJuntas\(numero\), \{ method: "PUT"[^}]*body: JSON\.stringify\(corpoJuntas\(osNova\)\)/);
+  assert.match(fonteTsx, /podeManterAsDuas\(osNova\) \? <button[^>]*onClick=\{\(\) => decidir\("juntas"\)\}>\{rotuloJuntas\}/);
+  assert.equal((fonteTsx.match(/apiFetch\(/g) || []).length, 4, "só quatro pontos de gravação: vínculo, recusa e juntas (SugestaoOs) e Manter ou Remover (AvisoSemRelacao)");
   assert.doesNotMatch(fonteTsx, /setTimeout|setInterval|retry/i, "sem repetição automática");
   assert.doesNotMatch(fonteTsx, /import\s+["'][^"']+\.css["']/, "o CSS vem de static/styles/ck-cockpit.css");
   assert.match(fonteTsx, /emEnvio\.current/, "guarda contra dois cliques seguidos");

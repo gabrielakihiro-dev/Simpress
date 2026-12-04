@@ -23,22 +23,117 @@ chamado ou depois; ou, criada antes, tem assunto parecido. O nome da pessoa não
 abertura valem como relacionados (nada se adivinha). ``os_da_chegada`` escolhe a OS mais nova da série que passa nessa regra.
 E preenchida na planilha (não por vínculo manual), sem OS mais nova a trocar e sem relação com o chamado: ``sem_relacao``
 (``atual`` e ``sinais``, sem ``nova``), a menos que o usuário já tenha escolhido Manter essa OS para o chamado.
+
+Manter as duas (pedido do usuário de 04/12/2026; registro ``juntas`` de ``sebrae_os_recusadas``): a OS sugerida fica no chamado
+junto com a da E. Ela não volta como sugestão (como uma recusada), conta como do chamado para os outros chamados abertos
+(``donos_da_e``) e, registrada (finalizada ou não), cala o ``sem_relacao`` do chamado. A E da planilha não muda enquanto as
+duas estão abertas; quando a E efetiva finaliza e há junta aberta, ``trocas_e`` troca a E pela junta (nova exceção à regra da
+coluna E, 04/12/2026); a junta que finaliza só some do cartão (``juntas_ativas``). A E nunca volta para OS finalizada: com a
+junta já na E gravada, o vínculo manual só a troca se a OS dele está no relatório e não finalizou (``_e_efetiva``).
+Finalizada = ``os_finalizada`` (abaixo); OS ausente do relatório nunca finaliza ("Ausência na planilha não confirma
+resolução."), então a E fora do relatório (sem dados) nunca sai sozinha, e a junta fora do relatório vale como aberta.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
-from typing import Any, Collection, Dict, Mapping, Optional, Sequence
+from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence
 
 from domains.assistant_lgpd import e_solicitante_sistema
 from domains.sebrae_chamados import NUMERO_UTIC, interpretar_data
-from domains.sebrae_cruzamento import _palavras, nome_do_chamado
+from domains.sebrae_cruzamento import _numero_da_os, _palavras, nome_do_chamado
 from domains.sebrae_vinculos import (
     _data_br, _os_chave, candidatas_de_troca, cita_chamado, donos_da_e, ordens_da_serie_com_macbook, os_cita_chamado,
     os_do_chamado, textos_da_os,
 )
 
 LIMIAR_ASSUNTO = 0.25  # Jaccard mínimo entre as palavras do chamado e as da OS para o sinal "assunto parecido"
+_DATA_COMPLETA = re.compile(r"^\d{2}/\d{2}/\d{4}$")  # a mesma data completa do selo "Pedido entregue" da aba OS (F6)
+
+
+def os_finalizada(chamados: Sequence[Any], os_: Any) -> bool:
+    """A OS terminou, pelo relatório de chamados? Regra de 04/12/2026 ("Manter as duas").
+
+    Oracle: TODOS os registros de ``oracle[]`` do relatório com essa ``ordem_servico`` têm ``data_conclusao`` preenchida (várias
+    solicitações na mesma OS: uma aberta segura a OS aberta, decisão conservadora da revisão de 04/12/2026); havendo registro
+    Oracle da OS, a Oracle decide sozinha. Sem registro Oracle, Simpress/UX: a mesma
+    regra do selo da aba OS (F6, ``collectTicketOsRows`` em ``frontend/src/paineis/paineis-dados/tabela-os.ts``): a linha cujo
+    ``simpress.ordens_servico`` tem a OS está com ``etapa_atual.chave == "entregue"`` e data completa ``DD/MM/AAAA``. Limite: a
+    etapa é da série (``ticket_reconciliation._build_order_stages`` sobre o pedido atual) e ``ordens_servico`` só traz a OS
+    mais recente da série, então uma OS antiga do Simpress que saiu dessa lista nunca conta como entregue. Não contam o status
+    fechado da Oracle sem data de conclusão nem a marca manual de finalização do F6. OS fora do relatório: ``False``."""
+    return _situacao_os(chamados, os_) is True
+
+
+def _situacao_os(chamados: Sequence[Any], os_: Any) -> Optional[bool]:
+    """A varredura de ``os_finalizada``: ``True`` finalizada, ``False`` no relatório e aberta, ``None`` fora do relatório."""
+    alvo = _os_chave(os_)
+    if not alvo:
+        return None
+    linhas = [chamado for chamado in chamados if isinstance(chamado, dict)]
+    registros = [r for chamado in linhas if isinstance(chamado.get("oracle"), list) for r in chamado["oracle"]]
+    conclusoes = [
+        bool(str(registro.get("data_conclusao") or "").strip())
+        for registro in registros if isinstance(registro, dict) and _os_chave(registro.get("ordem_servico")) == alvo
+    ]
+    if conclusoes:
+        return all(conclusoes)
+    presente = False
+    for chamado in linhas:
+        simpress = chamado.get("simpress")
+        ordens = simpress.get("ordens_servico") if isinstance(simpress, dict) else None
+        if not isinstance(simpress, dict) or not isinstance(ordens, list) or not any(_os_chave(o) == alvo for o in ordens):
+            continue  # ``ordens_servico`` que não é lista vale como vazia
+        presente = True
+        etapa = simpress.get("etapa_atual")
+        if isinstance(etapa, dict) and etapa.get("chave") == "entregue" and _DATA_COMPLETA.match(str(etapa.get("data") or "").strip()):
+            return True
+    return False if presente else None
+
+
+def _juntas_abertas(chamados: Sequence[Any], juntas: Sequence[str], fora: Collection[str] = ()) -> List[str]:
+    """OS juntas (``_os_chave``, sem repetir, na ordem do registro) que não finalizaram e não estão em ``fora``."""
+    abertas: List[str] = []
+    for junta in juntas:
+        chave = _os_chave(junta)
+        if chave and chave not in fora and chave not in abertas and not os_finalizada(chamados, chave):
+            abertas.append(chave)
+    return abertas
+
+
+def _e_efetiva(chamados: Sequence[Any], juntas_do_chamado: Sequence[str], ligada: Any, gravada: Any) -> str:
+    """``_os_chave`` da E efetiva: o vínculo manual, senão a E gravada; mas, se a E gravada é junta do chamado e difere do
+    vínculo, ele só vale com a OS no relatório e não finalizada; finalizada ou fora do relatório (inclusive sem relatório), vale
+    a E gravada (a E nunca volta para OS finalizada nem alterna entre importações; revisão de 04/12/2026)."""
+    ligada_, gravada_ = _os_chave(ligada), _os_chave(gravada)
+    juntas_ = {_os_chave(o) for o in juntas_do_chamado}
+    if ligada_ and gravada_ and ligada_ != gravada_ and gravada_ in juntas_ and _situacao_os(chamados, ligada_) is not False:
+        return gravada_
+    return ligada_ or gravada_
+
+
+def juntas_ativas(
+    abertos: Sequence[Mapping[str, Any]], relatorio: Mapping[str, Any] | None, vinculos: Sequence[Mapping[str, Any]],
+    juntas: Mapping[str, Sequence[str]] | None,
+) -> Dict[str, List[str]]:
+    """``{numero: [OS]}`` das OS juntas ATIVAS de cada chamado de ``abertos`` (cartão, ``os_juntas``): não finalizadas e
+    diferentes da E efetiva (``_e_efetiva``) e da E gravada na linha. Chamado sem nenhuma fica de fora. Sem relatório, nada
+    finaliza."""
+    chamados = (relatorio or {}).get("chamados")
+    lista = chamados if isinstance(chamados, list) else []
+    resultado: Dict[str, List[str]] = {}
+    for item in abertos:
+        numero = str(item.get("numero") or "").strip()
+        do_chamado = (juntas or {}).get(numero) if numero else None
+        if not do_chamado:
+            continue
+        gravada = (item.get("automaticos") or {}).get("E")
+        efetiva = _e_efetiva(lista, do_chamado, os_do_chamado(vinculos, numero), gravada)
+        ativas = _juntas_abertas(lista, do_chamado, {efetiva, _os_chave(gravada)})
+        if ativas:
+            resultado[numero] = ativas
+    return resultado
 
 
 def _palavras_longas(texto: Any) -> set:
@@ -170,6 +265,7 @@ def os_novas(
     abertos_efetivos: Sequence[Mapping[str, Any]], relatorio: Mapping[str, Any] | None, vinculos: Sequence[Mapping[str, Any]],
     recusadas: Mapping[str, Sequence[str]] | None, registros: Sequence[Mapping[str, Any]],
     indice_endpoint: Mapping[str, Any] | None = None, mantidas: Mapping[str, Sequence[str]] | None = None,
+    juntas: Mapping[str, Sequence[str]] | None = None,
 ) -> Dict[str, Dict[str, Any]]:
     """``{numero do chamado: sugestão}`` para os antigos em aberto que têm OS nova a trocar ou sugerir.
 
@@ -178,13 +274,20 @@ def os_novas(
     ``{numero: [OS]}`` de ``sebrae_os_recusadas.ler``; ``mantidas``: o mesmo formato, de ``sebrae_os_recusadas.mantidas``. Formato
     de cada sugestão: ``tipo`` (``troca``, ``sugestao``, ``sem_os`` ou ``sem_relacao``), ``atual`` (OS que está em E, ou ``None``),
     ``nova``, ``sinais`` e ``aceitar`` (corpo pronto do vínculo manual); ``sem_relacao`` leva só ``tipo``, ``atual`` e ``sinais``
-    (``assunto``, ``numero_chamado`` e ``data_anterior``). ``abertura`` do item (data de abertura do chamado) alimenta a regra de relação."""
+    (``assunto``, ``numero_chamado`` e ``data_anterior``). ``abertura`` do item (data de abertura do chamado) alimenta a regra de relação.
+    ``juntas``: o mesmo formato, de ``sebrae_os_recusadas.juntas`` ("Manter as duas", 04/12/2026): a junta do chamado nunca volta
+    como candidata; a não finalizada conta como do chamado para os outros; qualquer junta registrada (finalizada ou não,
+    inclusive a que já virou a E) cala o ``sem_relacao`` dele."""
     chamados = (relatorio or {}).get("chamados")
     if not isinstance(chamados, list):
         return {}
     resultado: Dict[str, Dict[str, Any]] = {}
     geral: Optional[Dict[str, Dict[str, Any]]] = None  # só o caso sem OS precisa dele
-    da_e = donos_da_e(abertos_efetivos, vinculos)
+    numeros = {str(item.get("numero") or "").strip() for item in abertos_efetivos}  # a mesma chave que ``donos_da_e`` procura
+    abertas = {  # posse: toda junta não finalizada, só dos chamados em aberto (o registro guarda também os já finalizados)
+        numero: _juntas_abertas(chamados, lista) for numero, lista in (juntas or {}).items() if numero in numeros
+    }
+    da_e = donos_da_e(abertos_efetivos, vinculos, abertas)
     for item in abertos_efetivos:
         achado = NUMERO_UTIC.fullmatch(str(item.get("numero") or "").strip())  # ``linha:<n>`` nunca casa
         if not achado or not 2000 <= int(achado.group(1)) <= 9999 or len(achado.group(2)) > 24:
@@ -193,11 +296,15 @@ def os_novas(
         numero = f"UTIC-{ano}-{digitos}"
         automaticos = item.get("automaticos") or {}
         serie = str(automaticos.get("K") or "").strip()
-        escrita = os_do_chamado(vinculos, numero) or str(automaticos.get("E") or "").strip()
+        ligada, gravada = os_do_chamado(vinculos, numero), str(automaticos.get("E") or "").strip()
+        # a E efetiva: o vínculo manual, salvo a junta já na E com o vínculo para OS finalizada ou fora do relatório (``_e_efetiva``)
+        usa_gravada = bool(ligada) and _e_efetiva(chamados, (juntas or {}).get(numero) or (), ligada, gravada) != _os_chave(ligada)
+        escrita = gravada if usa_gravada else (ligada or gravada)
         atual = _os_chave(escrita)
         ordens = ordens_da_serie_com_macbook(chamados, serie, indice_endpoint) if serie else {}
         proprias = {_os_chave(o) for o in (recusadas or {}).get(numero) or ()}
-        banidas = proprias | {chave for chave, quem in da_e.items() if quem - {str(item.get("numero")).strip()}}  # + E de outro chamado
+        juntas_do_chamado = {_os_chave(o) for o in (juntas or {}).get(numero) or ()} - {""}  # finalizada ou não, a junta não volta
+        banidas = proprias | juntas_do_chamado | {chave for chave, quem in da_e.items() if quem - {str(item.get("numero")).strip()}}  # + E de outro chamado
         texto_chamado = f"{item.get('titulo') or ''} {item.get('descricao') or ''}"
 
         if atual:
@@ -205,7 +312,7 @@ def os_novas(
             if not candidatas:
                 mantidas_do_chamado = {_os_chave(o) for o in (mantidas or {}).get(numero) or ()}
                 if (
-                    not os_do_chamado(vinculos, numero) and atual not in proprias | mantidas_do_chamado
+                    not os_do_chamado(vinculos, numero) and atual not in proprias | mantidas_do_chamado and not juntas_do_chamado
                     and not os_relacionada(chamados, atual, ano, digitos, item.get("abertura"), texto_chamado)
                 ):
                     resultado[str(item.get("numero")).strip()] = {
@@ -242,6 +349,7 @@ def os_novas(
 
 def trocas_e(
     sugestoes: Mapping[str, Mapping[str, Any]], abertos: Sequence[Mapping[str, Any]], vinculos: Sequence[Mapping[str, Any]],
+    relatorio: Mapping[str, Any] | None = None, juntas: Mapping[str, Sequence[str]] | None = None, *, registro_ilegivel: bool = False,
 ) -> Dict[str, str]:
     """``{numero: OS}`` que a gravação do Dashboard escreve na coluna E mesmo com E já preenchida.
 
@@ -250,14 +358,41 @@ def trocas_e(
     quando a OS difere da E gravada. E vazia sem ``troca`` segue o preenchimento normal (``sebrae_novos.preenchimentos``);
     E vazia COM ``troca`` (vínculo manual M e OS N mais nova com chave forte) também entra aqui: a gravação aplica a troca
     depois dos automáticos, então N vai para a E no lugar de M. Uma OS recusada para o chamado nunca chega aqui, porque
-    ``os_novas`` já a descarta."""
+    ``os_novas`` já a descarta.
+
+    Troca por junta ("Manter as duas", 04/12/2026; só com ``relatorio`` e ``juntas``): a E efetiva (vínculo manual, senão a E
+    gravada) finalizou (``os_finalizada``) e há junta ativa: a E vai para a junta (com várias, a de maior número). Prioridade:
+    ``troca`` por chave forte > junta > vínculo manual diferente da E. O vínculo manual para OS finalizada perde para a junta
+    aberta; o para OS não finalizada continua valendo (a E efetiva não finalizou, então não há troca por junta). Com a junta já
+    na E gravada, o vínculo manual só a troca se a OS dele está no relatório e não finalizou (``_e_efetiva``); finalizada ou
+    fora do relatório (inclusive sem relatório), a E fica. Não é promovida a junta que é a E efetiva de outro chamado aberto
+    (``donos_da_e``). A junta também recusada para o chamado não é filtrada aqui: "Manter as duas" só existe sobre OS
+    sugerida, e a recusada nunca é sugerida.
+
+    ``registro_ilegivel`` (registro de recusas ocupado ou ilegível; ``juntas`` é desconhecido, não vazio; revisão de
+    04/12/2026): sem promoção de junta nem troca por chave forte; a E gravada vale como possível junta, então só troca o
+    vínculo manual cuja OS está no relatório e não finalizou (sem relatório, nenhuma troca). ``juntas=None`` sem a marca
+    continua sendo "sem juntas"."""
     gravadas = {str(item.get("numero") or "").strip(): str((item.get("automaticos") or {}).get("E") or "").strip() for item in abertos}
+    chamados = (relatorio or {}).get("chamados")
+    lista: List[Any] = chamados if isinstance(chamados, list) else []
     trocas: Dict[str, str] = {}
     for numero, gravada in gravadas.items():
         ligada = os_do_chamado(vinculos, numero)
-        if gravada and ligada:
+        do_chamado = (gravada,) if registro_ilegivel else (juntas or {}).get(numero) or ()
+        if gravada and ligada and _e_efetiva(lista, do_chamado, ligada, gravada) == _os_chave(ligada):
             trocas[numero] = ligada
-    for numero, sugestao in sugestoes.items():
+    if lista and juntas and not registro_ilegivel:
+        donos = donos_da_e(abertos, vinculos)
+        for numero, gravada in gravadas.items():
+            do_chamado = (juntas or {}).get(numero) or ()
+            efetiva = _e_efetiva(lista, do_chamado, os_do_chamado(vinculos, numero), gravada)
+            if not efetiva or not do_chamado or not os_finalizada(lista, efetiva):
+                continue
+            abertas = [c for c in _juntas_abertas(lista, do_chamado, {efetiva, _os_chave(gravada)}) if not donos.get(c, set()) - {numero}]
+            if abertas:
+                trocas[numero] = max(abertas, key=lambda chave: (_numero_da_os(chave), chave))
+    for numero, sugestao in ({} if registro_ilegivel else sugestoes).items():  # registro ilegível: nem chave forte às cegas
         if sugestao.get("tipo") == "troca" and numero in gravadas:
             trocas[numero] = str(sugestao["nova"]["os"])
     return {numero: os_ for numero, os_ in trocas.items() if _os_chave(os_) != _os_chave(gravadas[numero])}
