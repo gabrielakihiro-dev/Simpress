@@ -15,7 +15,7 @@ Use esta skill quando o usuário solicitar o acompanhamento de sessões ativas d
 
 ## Codex
 
-No Codex, acompanhe os checks do PR até terminar, informe o resultado e corrija falhas do próprio PR dentro do limite do projeto. O Antigravity faz merge, acompanha a CI da `main` e faz `git pull`. Os passos abaixo são exclusivos do Antigravity; encerre este fluxo no Codex após os checks do PR.
+No Codex, acompanhe os checks do PR até terminar, informe o resultado e corrija falhas do próprio PR dentro do limite do projeto. Verdes os checks obrigatórios (`verify` e `ui-browser`) e corrigida a revisão, faça o merge e o `git pull` conforme a seção Git de `docs/desenvolvimento/regras-agentes.md`. Os passos de monitoramento contínuo abaixo continuam sendo do Antigravity.
 
 ## Protocolo de Execução (Antigravity)
 
@@ -39,8 +39,7 @@ Consulte também [MONITORAMENTO_PR_CI.md](MONITORAMENTO_PR_CI.md).
 - **Ordem Numérica Rigorosa de #PR (NUNCA fure a ordem):** Siga sempre e rigorosamente a ordem crescente de numeração das #PRs (ex.: #166 antes de #167, #168, etc.). **NUNCA faça o merge de uma #PR de número maior sem antes ter feito o merge de todas as #PRs anteriores de numeração menor**, mesmo que o PR de número maior termine os checks primeiro ou não tenha checks de código. A fila de merge deve aguardar rigorosamente a resolução e merge das PRs anteriores.
 - **Merge estritamente sequencial:** Se houver múltiplos PRs prontos e verdes, mescle **um PR por vez**, sempre respeitando a ordem numérica. NUNCA efetue merges simultâneos ou em sequência sem aguardar o ciclo da `main`.
 - Apenas efetuar o merge (`gh pr merge <numero> --merge`) quando for a vez da PR pela ordem numérica E **100% dos checks de CI estiverem verdes**:
-  - `verify (3.12)` (aprovado)
-  - `verify (3.14)` (aprovado)
+  - `verify` (aprovado; agrega as partes `verify (3.12, parte N/4)` e `verify (3.14, parte N/4)`)
   - `ui-browser` (aprovado)
 - Se houver conflito de merge (`DIRTY` ou `CONFLICTING`), não mexa: a sessão do Claude resolverá o merge com a `main`.
 
