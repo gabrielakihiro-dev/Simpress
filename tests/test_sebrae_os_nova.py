@@ -705,6 +705,8 @@ class ManterAsDuasTest(unittest.TestCase):
         self.assertEqual(trocas_e({}, [aberto(E="100")], [], promocao, {self.CHAMADO: ["200"]}, registro_ilegivel=True), {})
         for sem_relatorio in (None, {"chamados": []}, {"chamados": "x"}):
             self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("200")], sem_relatorio, None, registro_ilegivel=True), {}, sem_relatorio)
+        finalizada = {"chamados": [linha("SER1", oracle_=[self.concluida("160"), oracle("200")])]}  # E gravada que não é junta; vínculo 160 finalizado no relatório
+        self.assertEqual(trocas_e({}, [aberto(E="100")], [self.vinculo("160")], finalizada, None, registro_ilegivel=True), {})
 
     def test_sem_relatorio_a_junta_na_e_nao_volta_para_o_vinculo(self):
         juntas, vinculos = {self.CHAMADO: ["200"]}, [self.vinculo("160")]

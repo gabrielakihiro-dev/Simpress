@@ -404,7 +404,7 @@ def limpar_e(
 ) -> Dict[str, str]:
     """``{numero: OS}`` das E que a gravação do Dashboard esvazia: o usuário clicou Remover (``removidas``) e a E da linha ainda é essa OS.
 
-    Fica de fora o chamado com vínculo manual (o vínculo vale sempre) ou com troca na mesma gravação."""
+    Fica de fora o chamado com vínculo manual (o vínculo vale sempre para limpar; a troca da E segue `_e_efetiva`) ou com troca na mesma gravação."""
     resultado: Dict[str, str] = {}
     for item in abertos:
         numero, atual = str(item.get("numero") or "").strip(), str((item.get("automaticos") or {}).get("E") or "").strip()
