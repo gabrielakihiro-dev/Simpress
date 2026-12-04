@@ -139,6 +139,19 @@ class ResponsavelTest(unittest.TestCase):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "CLIENTE")
 
+    def test_lentidao_de_computador_e_cliente_defeito_fisico_e_simpress_resto_sem_sugestao(self):
+        for titulo in ("Computador travando", "Notebook lento", "Computador congelando", "Computador travou", "Travamento no sistema"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "CLIENTE")
+        for titulo in ("Computador não liga", "Notebook com tela quebrada"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "SIMPRESS")
+        self.assertIsNone(self.sugerir("Computador travando", solicitante="API SEBRAE"))
+        for titulo in ("Bateria não carrega", "Dobradiça solta", "Tela piscando", "Lentes", "Trava de segurança do notebook",
+                       "Notebook esquentando", "Troca de notebook", "Internet lenta", "Assunto geral"):
+            with self.subTest(titulo=titulo):
+                self.assertIsNone(self.sugerir(titulo))
+
     def test_cabo_hdmi_e_cabo_de_forca_do_monitor_sao_cliente_e_incidente(self):
         for titulo in ("Solicitação de cabo HDMI", "Problema no cabo HDMI do monitor", "Cabo de força do monitor",
                        "Solicitação de cabo de energia para o monitor"):
@@ -156,7 +169,6 @@ class ResponsavelTest(unittest.TestCase):
 
     def test_sem_indicio_ou_solicitante_do_sistema_nao_sugere(self):
         self.assertIsNone(self.sugerir("Assunto qualquer"))
-        self.assertIsNone(self.sugerir("Notebook lento"))  # lentidão sem defeito físico não é hardware
         self.assertIsNone(self.sugerir("Monitoramento da rede"))  # "monitor" só como palavra inteira
         self.assertIsNone(self.sugerir("Mouse sem fio parou", solicitante="API SEBRAE"))
 

@@ -18,7 +18,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     CAMPOS_AUTOMATICOS, CAMPOS_PREENCHIDOS, STATUS_CHAMADO, STATUS_FINALIZADO, TIPOS_CHAMADO, DESCRICAO_API_SEBRAE, AVISO_CRUZAMENTO, ROTULOS_FALTA,
     MAX_TITULO, MAX_DESCRICAO, NUMERO_UTIC, INTERVALO_FECHAR_MS, STATUS_DESFEITOS, STATUS_OUTRO_TECNICO, CHAVE_RASCUNHO, NUMERO_RASCUNHO, PREFIXO_CAMPO,
     ehApiSebrae, padroesManuais, avisoOutraPessoa, avisoNomeDaDescricao, formatarEncerramento, encerramentoParaCampo, encerramentoAgora, payloadEdicoes, descricaoJaNoDashboard,
-    tituloAntigo, dadosAntigo, AJUDA_ENCERRAMENTO, encerramentoInformado, ajudaEncerramentoSemHora, encerramentoObrigatorio, pendenciasEncerramento, avisoEncerramento,
+    tituloAntigo, dadosAntigo, formatarAbertura, AJUDA_ENCERRAMENTO, encerramentoInformado, ajudaEncerramentoSemHora, encerramentoObrigatorio, pendenciasEncerramento, avisoEncerramento,
     resumoLeituraAntigos, totalPreenchimentos, payloadAtualizacao, formatarTamanho, textoResultado, textoPulado,
     camposFaltando, blocoOutroTecnico, candidatosFinalizar, excluidosFinalizar, avisoExcluidosFinalizar, resultadoEnvioAtualizacao, resumoResultado, resumoInicio,
     lerRascunho, gravarCampoRascunho, apagarRascunho, aplicarRascunho,
@@ -278,7 +278,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (antigo) {
       const dados = dadosAntigo(antigo);
       [titulo, solicitante] = [tituloEfetivo(numero), dados.solicitante];
-      fatos = [["Solicitante", dados.solicitante], ["Abertura", dados.abertura],
+      fatos = [["Solicitante", dados.solicitante], ["Abertura", dados.abertura ? formatarAbertura(dados.abertura) : ""],
         ...CAMPOS_PREENCHIDOS.map(([letra, rotulo]) => [rotulo, antigo.automaticos?.[letra] || antigo.automaticos_sugeridos?.[letra]])];
       detalhes = [["Descrição", dados.descricao], ["Atendimento realizado", dados.atendimento]];
     } else if (novo) {
@@ -380,13 +380,14 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   ponteFinalizados.aoAlternar = alternouLinha;
 
   /** Cartão vazio: `article.sebrae-chamado--novo|antigo|finalizado` com o cabeçalho; as zonas são acrescentadas por quem chama. */
-  function cartaoChamado(numero: string, tipo: string, titulo: ElementoSebrae, seloTexto: string, seloStatus: string) {
+  function cartaoChamado(numero: string, tipo: string, titulo: ElementoSebrae, seloTexto: string, seloStatus: string, abertura?: unknown) {
     const artigo = document.createElement("article");
     artigo.className = `sebrae-chamado sebrae-chamado--${tipo}${estado.destaques[numero] ? " sebrae-chamado--destaque" : ""}`;
     artigo.dataset.numero = numero;
     const cab = cabecalhoChamado(titulo, seloTexto, seloStatus);
     cab.appendChild(seloDestaque(numero));
     artigo.appendChild(cab);
+    if (tipo === "novo" || tipo === "antigo") artigo.appendChild(aberturaDoChamado(abertura));
     if (tipo === "novo" || tipo === "antigo") artigo.appendChild(etapasChamado(numero, tipo === "novo" ? 1 : 2));
     return artigo;
   }
@@ -865,8 +866,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const tituloAtual = tituloEfetivo(item.numero);
     const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", tituloAntigo(item));
     titulo.append(" · ", dom.createTextElement("span", "sebrae-chamado__assunto", tituloAtual || "Sem título"));
-    const artigo = cartaoChamado(item.numero, "antigo", titulo, "Em aberto", "");
-    const pares = [["I", "Solicitante", dados.solicitante], ["", "Abertura", dados.abertura],
+    const artigo = cartaoChamado(item.numero, "antigo", titulo, "Em aberto", "", dados.abertura);
+    const pares = [["I", "Solicitante", dados.solicitante],
       ...CAMPOS_PREENCHIDOS.flatMap(([letra, rotulo]) => {
         const par = [letra, rotulo, item.automaticos?.[letra]];
         return letra === "K" ? [par, ["", "Apelido", item.apelido]] : [par]; // Apelido: só exibição, vem da base
@@ -917,13 +918,32 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (NUMERO_UTIC.test(item.numero)) artigo.appendChild(secaoFinalizar(item));
     const decidir = osDecidir(item); // depois de hostSugestaoOs: o montar já apagou a decisão que não vale mais (outra OS ou só o aviso)
     const linha = linhaRecolhida("sebrae-antigo", item.numero, tituloAntigo(item), tituloAtual, dados.solicitante,
-      [seloDestaque(item.numero), seloObservacao(item.numero, item.observacao), seloOs(item.automaticos?.E || item.automaticos_sugeridos?.E), seloOsDecidir(item, decidir), seloLeitura(item, dados), ...selosAutomaticos()], artigo);
+      [seloDestaque(item.numero), seloObservacao(item.numero, item.observacao), seloOs(item.automaticos?.E || item.automaticos_sugeridos?.E), seloOsDecidir(item, decidir), seloLeitura(item, dados), ...selosAutomaticos()], artigo, dados.abertura);
     if (decidir) linha.dataset.osDecidir = decidir;
     return linha;
   }
 
+  /** "Aberto em dd/mm/aaaa hh:mm" (ícone de calendário, discreto) da linha recolhida; "Aberto em —" sem data lida. Só leitura. */
+  function aberturaDoChamado(bruto: unknown) {
+    const linha = document.createElement("span");
+    linha.className = "sebrae-antigo__abertura";
+    const icone = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icone.setAttribute("viewBox", "0 0 16 16");
+    icone.setAttribute("aria-hidden", "true");
+    icone.setAttribute("class", "sebrae-antigo__abertura-icone");
+    const desenho = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    desenho.setAttribute("d", "M4 1.5v2M12 1.5v2M2.5 5.5h11M3.5 3h9a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z");
+    desenho.setAttribute("fill", "none");
+    desenho.setAttribute("stroke", "currentColor");
+    desenho.setAttribute("stroke-width", "1.3");
+    desenho.setAttribute("stroke-linecap", "round");
+    icone.appendChild(desenho);
+    linha.append(icone, `Aberto em ${formatarAbertura(bruto)}`);
+    return linha;
+  }
+
   /** Linha recolhida dos novos e antigos: `details` cujo resumo mostra número, assunto, pessoa e selos; o cartão fica dentro. */
-  function linhaRecolhida(classe: string, numero: string, numeroTexto: string, assunto: string, solicitante: string | undefined, selos: (ElementoSebrae | null)[], artigo: ElementoSebrae) {
+  function linhaRecolhida(classe: string, numero: string, numeroTexto: string, assunto: string, solicitante: string | undefined, selos: (ElementoSebrae | null)[], artigo: ElementoSebrae, abertura?: unknown) {
     const detalhe = document.createElement("details");
     detalhe.className = classe;
     detalhe.dataset.numero = numero;
@@ -931,6 +951,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     texto.className = "sebrae-antigo__texto";
     texto.append(dom.createTextElement("span", "sebrae-antigo__num", numeroTexto), dom.createTextElement("span", "sebrae-antigo__assunto", assunto || "Sem título"));
     if (solicitante) texto.appendChild(dom.createTextElement("span", "sebrae-antigo__quem", solicitante));
+    texto.appendChild(aberturaDoChamado(abertura));
     const caixaSelos = document.createElement("span");
     caixaSelos.className = "sebrae-antigo__selos";
     caixaSelos.append(...(selos.filter(Boolean) as ElementoSebrae[]));
@@ -947,7 +968,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const novo = dom.createTextElement("span", "ck-badge sebrae-selo", "Novo");
     novo.dataset.status = "info";
     return linhaRecolhida("sebrae-novo", item.numero, item.numero, tituloEfetivo(item.numero), item.linha.I,
-      [novo, seloDestaque(item.numero), seloObservacao(item.numero, item.observacao), seloOs(item.linha.E), ...selosAutomaticos()], blocoChamado(item));
+      [novo, seloDestaque(item.numero), seloObservacao(item.numero, item.observacao), seloOs(item.linha.E), ...selosAutomaticos()], blocoChamado(item), item.habilitada_em || item.linha.P);
   }
 
   /**
@@ -1030,10 +1051,10 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   function blocoChamado(item: ItemNovoChamado) {
     const titulo = dom.createTextElement("h3", "sebrae-chamado__titulo", item.numero);
     titulo.append(" · ", dom.createTextElement("span", "sebrae-chamado__assunto", tituloEfetivo(item.numero) || "Sem título"));
-    const artigo = cartaoChamado(item.numero, "novo", titulo, "Novo", "info");
+    const artigo = cartaoChamado(item.numero, "novo", titulo, "Novo", "info", item.habilitada_em || item.linha.P);
     const selo = seloOs(item.linha.E);
     if (selo) artigo.querySelector<ElementoSebrae>(".sebrae-chamado__cab")!.appendChild(selo);
-    const fatos = listaFatos(CAMPOS_AUTOMATICOS.flatMap(([letra, rotulo]) => {
+    const fatos = listaFatos(CAMPOS_AUTOMATICOS.filter(([letra]) => letra !== "P").flatMap(([letra, rotulo]) => { // a abertura já aparece na linha "Aberto em" do cartão
       const par = [rotulo, item.linha[letra] || "—"];
       return letra === "K" ? [par, ["Apelido", item.apelido || "—"]] : [par]; // Apelido: só exibição, vem da base
     }), item.linha.K, item.numero);

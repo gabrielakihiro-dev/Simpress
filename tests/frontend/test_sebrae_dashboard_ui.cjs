@@ -70,7 +70,7 @@ const novosFinalizados = () => {
 };
 const cartoesFinalizados = () => finalizadosAtual.loja.ler().cartoes;
 
-const { formatarEncerramento, encerramentoParaCampo, payloadAtualizacao, payloadEdicoes, avisoOutraPessoa, avisoNomeDaDescricao, tituloAntigo, dadosAntigo, resumoLeituraAntigos, totalPreenchimentos,
+const { formatarEncerramento, encerramentoParaCampo, payloadAtualizacao, payloadEdicoes, avisoOutraPessoa, avisoNomeDaDescricao, tituloAntigo, dadosAntigo, formatarAbertura, resumoLeituraAntigos, totalPreenchimentos,
   formatarTamanho, textoResultado, textoPulado, podeFinalizar, candidatosFinalizar, excluidosFinalizar, avisoExcluidosFinalizar, resultadoEnvioAtualizacao, resumoResultado, resumoInicio,
   lerRascunho, gravarRascunho, apagarRascunho, aplicarRascunho, camposFaltando } = sebraeDashboardModel;
 
@@ -179,6 +179,25 @@ test("rascunho: G aceita até 300 caracteres e os campos manuais continuam limit
     edicoes: {} }),
   });
   assert.deepEqual(lerRascunho(disco, "x").valores, { "UTIC-2026-7": { G: "t".repeat(300), B: "x".repeat(80) }, "UTIC-2026-8": { A: "CLIENTE" } });
+});
+
+test("formatarAbertura: Habilitada em vira dd/mm/aaaa hh:mm sem segundos; sem data lida, traço", () => {
+  assert.equal(formatarAbertura("26/10/2026, 12:42:09"), "26/10/2026 12:42");
+  assert.equal(formatarAbertura("2026-10-05 09:12"), "05/10/2026 09:12");
+  assert.equal(formatarAbertura("2026-10-05T09:12:30"), "05/10/2026 09:12");
+  assert.equal(formatarAbertura("01/10/2026 08:00"), "01/10/2026 08:00");
+  assert.equal(formatarAbertura("1/10/2026 8:05"), "01/10/2026 08:05");
+  assert.equal(formatarAbertura("26/10/2026"), "26/10/2026");
+  assert.equal(formatarAbertura("ontem às 10:30:15"), "ontem às 10:30");
+  assert.equal(formatarAbertura(""), "—");
+  assert.equal(formatarAbertura(undefined), "—");
+  assert.equal(formatarAbertura("   "), "—");
+  assert.equal(dadosAntigo({ leitura_softexpert: { habilitada_em: "26/10/2026, 12:42:09" } }).abertura, "26/10/2026, 12:42:09");
+  // sem leitura, cai na coluna P (item.abertura); a leitura tem prioridade
+  assert.equal(dadosAntigo({ abertura: "20/10/2026 09:15" }).abertura, "20/10/2026 09:15");
+  assert.equal(dadosAntigo({ abertura: "20/10/2026 09:15", leitura_softexpert: { habilitada_em: "26/10/2026, 12:42:09" } }).abertura, "26/10/2026, 12:42:09");
+  assert.equal(dadosAntigo({ abertura: "20/10/2026 09:15", leitura_softexpert: { habilitada_em: "" } }).abertura, "20/10/2026 09:15");
+  assert.equal(dadosAntigo({}).abertura, "");
 });
 
 test("dadosAntigo: a descrição editada no lápis (H) vence a do Dashboard e a da leitura", () => {
