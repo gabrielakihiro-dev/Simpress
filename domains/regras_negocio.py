@@ -82,13 +82,24 @@ def hostname_so_de_servidor(valor: Any) -> bool:
     return bool(partes) and all(hostname_de_servidor(parte) for parte in partes)
 
 
+_CAMPOS_APELIDO = (
+    "apelido", "apelido_novo", "apelido_anterior", "apelido_invall", "apelido_equipamentos_detalhes",
+)
+
+
+def _linha_de_servidor(item: Any) -> bool:
+    """Hostname (`computador`/`hostname`) decide sozinho; sem ele, cai se algum apelido for só de servidor."""
+    if not isinstance(item, dict):
+        return False
+    for chave in ("computador", "hostname"):
+        if str(item.get(chave) or "").strip():
+            return hostname_so_de_servidor(item.get(chave))
+    return any(hostname_so_de_servidor(item.get(chave)) for chave in _CAMPOS_APELIDO)
+
+
 def sem_servidor(items: Any) -> List[Any]:
     """Tira da visão as linhas de hostname `PRNOTETREIN*`; o evento salvo não é regravado."""
-    chaves = ("computador", "hostname", "apelido")
-    return [
-        item for item in (items if isinstance(items, list) else [])
-        if not (isinstance(item, dict) and any(hostname_so_de_servidor(item.get(chave)) for chave in chaves))
-    ]
+    return [item for item in (items if isinstance(items, list) else []) if not _linha_de_servidor(item)]
 
 
 def hostname_backup_com_cidade(hostname: Any, siglas: Iterable[str]) -> bool:

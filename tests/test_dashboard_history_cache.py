@@ -48,6 +48,27 @@ class DashboardHistoryCacheTests(unittest.TestCase):
         main._dashboard_comparison_events()[0]["comparacao"]["ausentes_no_endpoint"].append({"serial": "X"})
         self.assertEqual(main._dashboard_comparison_events()[0]["comparacao"]["ausentes_no_endpoint"], [{"serial": "A1"}])
 
+    def test_server_rows_of_an_old_event_are_not_shown_or_counted(self):
+        def latest_totals(rows):
+            event = {"id": "evento-1", "horario": "17/10/2026 10:00", "comparacao": {
+                "ausentes_no_endpoint": [{"serie": "N1", "computador": "PRNOTEABC"}, *rows],
+                "divergencias_local": rows + [{"computador": "PRNOTEXYZ"}],
+                "sem_acesso_7_dias": rows + [{"computador": "PRNOTEXYZ"}],
+            }}
+            self.history.write_text(json.dumps([event]), encoding="utf-8")
+            with patch.object(main, "_DASHBOARD_DETAILS_CACHE", None):
+                services = dashboard.DashboardServices(
+                    get_equipment=lambda: [{"serial": "N1", "tipo": "Notebook"}], get_stats=lambda: {},
+                    get_comparison_events=main._dashboard_comparison_events, categories=[],
+                    categorize=lambda *_args: "notebook",
+                )
+                atencao = dashboard.build_dashboard(services)["ultima_comparacao"]["atencao"]
+            return {item["campo"]: item["total"] for item in atencao}
+
+        server = [{"serie": "N1", "computador": "PRNOTETREIN1"}]
+        self.assertEqual(latest_totals(server), latest_totals([]))
+        self.assertEqual(latest_totals(server), {"divergencias_local": 1, "sem_acesso_7_dias": 1, "ausentes_no_endpoint": 1})
+
     def test_changed_history_is_read_again(self):
         main._dashboard_comparison_events()
         write_history(self.history, [{"serial": "A1"}, {"serial": "B2"}])

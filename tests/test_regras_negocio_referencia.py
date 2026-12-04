@@ -18,6 +18,7 @@ from domains.regras_negocio import (
     hostname_backup_com_cidade,
     hostname_de_curitiba,
     hostname_de_servidor,
+    sem_servidor,
     hostname_e_macbook,
 )
 from domains.sebrae_cruzamento import registros_de_equipamentos
@@ -96,6 +97,15 @@ class RegrasNegocioTests(unittest.TestCase):
         for hostname in ("PRNOTETI01", "PRNOTESJP1", "PRNOTETRE1", "", None):
             with self.subTest(hostname=hostname):
                 self.assertFalse(hostname_de_servidor(hostname))
+
+    def test_sem_servidor_hostname_decide_sozinho_e_apelido_so_sem_hostname(self):
+        notebook_com_apelido_de_servidor = {"computador": "PRNOTEABC", "apelido": "PRNOTETREIN1"}
+        servidor = {"computador": "PRNOTETREIN2", "apelido": "PRNOTEABC"}
+        self.assertEqual(sem_servidor([notebook_com_apelido_de_servidor, servidor]), [notebook_com_apelido_de_servidor])
+        manual = {"serie": "S1", "apelido_novo": "PRNOTETREIN1"}
+        atualizado = {"serie": "S2", "apelido_anterior": "PRNOTETREIN3", "apelido_novo": "PRNOTEABC"}
+        normal = {"serie": "S3", "apelido": "PRNOTEABC"}
+        self.assertEqual(sem_servidor([manual, atualizado, normal]), [normal])
 
     def test_hostname_backup_com_cidade(self):
         siglas = ("CWB", "PAB", "AB-X")

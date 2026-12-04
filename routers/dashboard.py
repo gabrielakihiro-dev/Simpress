@@ -158,9 +158,7 @@ def build_dashboard(services: DashboardServices) -> Dict[str, Any]:
         absences_value: Any = details.get("ausentes_no_endpoint")
         totals = {field: _count(summary.get(field)) for field, _ in ATTENTION_FIELDS}
         # A lista (já filtrada pela regra Backup/Administrador) vale mais que o resumo gravado na importação.
-        for field in (
-            "divergencias_local", "sem_acesso_7_dias", "ausentes_em_detalhes", "series_sem_mapeamento",
-        ):
+        for field in ("divergencias_local", "sem_acesso_7_dias"):
             if isinstance(details.get(field), list):
                 totals[field] = len(details[field])
         # Without the detailed list the notebook/MacBook scope cannot be applied, so the row is omitted.

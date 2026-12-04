@@ -994,7 +994,7 @@ def _comparison_records_by_source(
     details_table: Dict[str, Any],
     removed_endpoint_hostnames: FrozenSet[Tuple[str, str]],
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], int]:
-    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total."""
+    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*) leave the total too."""
     source_tables = {
         "endpoint": endpoint_table,
         "detalhes": details_table,
