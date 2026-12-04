@@ -301,8 +301,24 @@ export function dadosAntigo(item: ItemDadosAntigo): DadosAntigo {
     titulo: texto(item.titulo) || texto(leitura?.titulo),
     solicitante: texto(item.usuario) || texto(leitura?.solicitante),
     // a descrição editada no lápis vem primeiro: o Dashboard (H) só muda quando "Atualizar Dashboard" a grava
-    descricao: texto(item.softexpert?.descricao_editada) || texto(item.descricao) || texto(leitura?.descricao), atendimento: texto(leitura?.atendimento), abertura: texto(leitura?.habilitada_em),
+    descricao: texto(item.softexpert?.descricao_editada) || texto(item.descricao) || texto(leitura?.descricao), atendimento: texto(leitura?.atendimento), abertura: texto(leitura?.habilitada_em) || texto(item.abertura), // sem leitura, cai na coluna P do Dashboard (como complementar_antigos)
   };
+}
+
+/**
+ * "Aberto em dd/mm/aaaa hh:mm" a partir do "Habilitada em" do SoftExpert ("26/10/2026, 12:42:09", "2026-10-05 09:12", "01/10/2026 08:00"):
+ * a mesma lista de formatos do servidor (`interpretar_data`), sem os segundos. Texto fora desses formatos aparece como veio (sem ":ss");
+ * vazio, "—".
+ */
+export function formatarAbertura(valor: unknown): string {
+  const texto = String(valor ?? "").split(/\s+/).filter(Boolean).join(" ");
+  if (!texto) return "—";
+  const zero = (n: string) => n.padStart(2, "0");
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,? (?:às )?(\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(texto);
+  if (br) return `${zero(br[1])}/${zero(br[2])}/${br[3]}${br[4] ? ` ${zero(br[4])}:${br[5]}` : ""}`;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?$/.exec(texto);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}${iso[4] ? ` ${zero(iso[4])}:${iso[5]}` : ""}`;
+  return texto.replace(/(\d{1,2}:\d{2}):\d{2}/, "$1");
 }
 
 export const AJUDA_ENCERRAMENTO = "Obrigatório ao finalizar o chamado";
@@ -812,7 +828,7 @@ if (typeof window !== "undefined") {
   window.SimpressSebraeDashboardModel = Object.freeze({
     CAMPOS_AUTOMATICOS, CAMPOS_PREENCHIDOS, STATUS_CHAMADO, STATUS_FINALIZADO, TIPOS_CHAMADO, PADROES_MANUAIS, PADROES_API_SEBRAE, DESCRICAO_API_SEBRAE, SOLICITANTE_API_SEBRAE,
     ehApiSebrae, padroesManuais, AVISO_CRUZAMENTO, avisoOutraPessoa, avisoNomeDaDescricao, formatarEncerramento, encerramentoParaCampo, encerramentoAgora, payloadEdicoes, descricaoJaNoDashboard,
-    tituloAntigo, dadosAntigo, AJUDA_ENCERRAMENTO, encerramentoInformado, ajudaEncerramentoSemHora, encerramentoObrigatorio, pendenciasEncerramento, avisoEncerramento,
+    tituloAntigo, dadosAntigo, formatarAbertura, AJUDA_ENCERRAMENTO, encerramentoInformado, ajudaEncerramentoSemHora, encerramentoObrigatorio, pendenciasEncerramento, avisoEncerramento,
     resumoLeituraAntigos, totalPreenchimentos, linhaChamado, payloadAtualizacao,
     MAX_TITULO, MAX_DESCRICAO, NUMERO_UTIC, INTERVALO_FECHAR_MS, STATUS_DESFEITOS, STATUS_OUTRO_TECNICO, ROTULOS_RESULTADO, MOTIVOS_PULADO, formatarTamanho, textoResultado, textoPulado, podeFinalizar,
     ROTULOS_FALTA, camposFaltando, blocoOutroTecnico, marcadosFinalizado, candidatosFinalizar, excluidosFinalizar, avisoExcluidosFinalizar, MOTIVO_SEM_FINALIZACAO,
