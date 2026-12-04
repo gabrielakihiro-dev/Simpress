@@ -2,7 +2,7 @@
 
 ## Carregamento
 
-Todo o código da interface fica em `frontend/src/` (TypeScript) e é empacotado pelo Vite em `static/dist/react-entry.js`, o único módulo que `static/index.html` carrega (a migração terminou na react-final-3). Fora do bundle só ficam `static/js/shared/theme-preference.js`, que aplica o tema antes da pintura, e os ícones Lucide em `static/vendor/`.
+Todo o código da interface fica em `frontend/src/` (TypeScript) e é empacotado pelo Vite em `static/dist/react-entry.js`, o único módulo que `static/index.html` carrega (a migração terminou na react-final-3; o plano de acabamento, `docs/planos/acabamento-migracao-react.md`, teve as Etapas 1 a 3 mescladas na `main` nos PRs a partir do #468 (até o #496); a Etapa 4 foi decidida como "não fazer" em 04/12/2026, PR #498). Fora do bundle só ficam `static/js/shared/theme-preference.js`, que aplica o tema antes da pintura, e os ícones Lucide em `static/vendor/`.
 
 O bundle sai dividido em `static/dist/` (`vite.config.mts`, desde 18/11/2026); nenhum arquivo dali se edita à mão, e em conflito de merge se gera de novo com `npm run build:react`:
 
