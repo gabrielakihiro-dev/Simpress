@@ -503,6 +503,60 @@ test("layout stays within common responsive viewport widths", async ({ page }) =
   }
 });
 
+test("top bar keeps tab icons at 15px and the search field usable between 1200 and 1400px", async ({ page }) => {
+  test.setTimeout(45_000);
+  // Sem movimento: o padding das abas (220 ms) e o logo não ficam em estado intermediário na medida.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [1200, 1280, 1365, 1366, 1399]) {
+    await page.setViewportSize({ width, height: 900 });
+    // Campo vazio: com texto o botão de limpar tira largura do campo.
+    await page.locator("#input-serial").fill("");
+    await expect(page.locator(".ck-ac")).toHaveClass(/hidden/);
+    // Espera a largura do logo (.ck-marca) repetir entre duas leituras seguidas.
+    let anterior = -1;
+    await expect.poll(async () => {
+      const atual = await page.locator(".ck-marca").evaluate(el => el.getBoundingClientRect().width);
+      const estavel = atual === anterior;
+      anterior = atual;
+      return estavel;
+    }, { intervals: [100, 100, 200, 300], timeout: 5_000 }).toBe(true);
+    const medidas = await page.evaluate(() => {
+      const raiz = document.documentElement;
+      return {
+        icones: [...document.querySelectorAll(".ck-aba .ck-ico")].map(icone => {
+          const c = icone.getBoundingClientRect();
+          return [c.width, c.height];
+        }),
+        campo: document.querySelector("#input-serial").getBoundingClientRect().width,
+        rolagem: raiz.scrollWidth - raiz.clientWidth,
+        kbd: getComputedStyle(document.querySelector(".nl-busca__kbd")).display,
+      };
+    });
+    const rotulo = `${width}px: ${JSON.stringify(medidas)}`;
+    expect(medidas.icones, rotulo).toHaveLength(6);
+    for (const [largura, altura] of medidas.icones) {
+      expect(largura, rotulo).toBeCloseTo(15, 0);
+      expect(altura, rotulo).toBeCloseTo(15, 0);
+    }
+    expect(medidas.campo, rotulo).toBeGreaterThanOrEqual(120);
+    expect(medidas.rolagem, rotulo).toBeLessThanOrEqual(0);
+    if (width <= 1365) expect(medidas.kbd, rotulo).toBe("none");
+    else if (width === 1366) expect(medidas.kbd, rotulo).not.toBe("none");
+    // Lista de sugestões aberta (termo fictício): inteira dentro da janela e sem rolagem horizontal.
+    await page.locator("#input-serial").fill("BRJ");
+    await expect(page.locator(".ck-ac")).not.toHaveClass(/hidden/);
+    const lista = await page.evaluate(() => {
+      const raiz = document.documentElement;
+      const caixa = document.querySelector(".ck-ac").getBoundingClientRect();
+      return { esquerda: caixa.left, direita: caixa.right, largura: raiz.clientWidth, rolagem: raiz.scrollWidth - raiz.clientWidth };
+    });
+    const rotuloLista = `${width}px lista: ${JSON.stringify(lista)}`;
+    expect(lista.esquerda, rotuloLista).toBeGreaterThanOrEqual(0);
+    expect(lista.direita, rotuloLista).toBeLessThanOrEqual(lista.largura);
+    expect(lista.rolagem, rotuloLista).toBeLessThanOrEqual(0);
+  }
+});
+
 test("keyboard focus stays visible over component and theme styles", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   const controls = [

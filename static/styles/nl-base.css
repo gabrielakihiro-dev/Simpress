@@ -97,6 +97,16 @@
   #ck-topbar { gap: 12px; padding: 0 24px; }
   #ck-topbar .ck-busca { max-width: 420px; }
 }
+/* Entre 1200 e 1365px a barra não comporta o selo Ctrl K, o padding largo das abas e a folga de 24px sem sufocar o campo de busca. */
+@media (min-width: 1200px) and (max-width: 1365.98px) {
+  #ck-topbar { gap: 8px; padding: 0 16px; }
+  #ck-topbar .ck-aba { padding: 0 7px; column-gap: 6px; }
+  #ck-topbar .nl-busca__kbd { display: none; }
+}
+/* Até 1399px o campo começa à direita demais para a lista de sugestões (560px) caber na tela (a 1366px, left:0 passa 0,75px): ela abre alinhada à borda direita do campo. */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .ck-ac { left: auto; right: 0; }
+}
 /* Abaixo de 1200px (NL-Abas-C-cel): as 6 abas ficam visíveis, só com ícone; a aba ativa mostra o rótulo; sem atalhos F.
    Chamados e OS deixam de repetir no menu Ferramentas, porque já estão na barra. */
 @media (max-width: 1199.98px) {

@@ -72,6 +72,8 @@
 .ck-status[data-status="alerta"] { color: var(--cor-alerta-texto); }
 .ck-status[data-status="erro"] { color: var(--cor-erro-texto); }
 .ck-status[data-status="info"] { color: var(--cor-destaque); }
+/* Selo da Busca completa depois de falha na 1ª página; o seletor de id vence as classes de utilidade do selo. */
+#pesquisa-completa-contagem[data-status="erro"] { display: inline-flex; align-items: center; gap: 4px; color: var(--cor-erro-texto); background: var(--cor-erro-fundo); border-color: color-mix(in srgb, var(--cor-erro-texto) 30%, transparent); }
 
 .ck-pilulas { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .ck-pilula { display: inline-flex; align-items: center; gap: 5px; height: var(--altura-pilula); padding: 0 9px; border: 0; border-radius: var(--raio-sm); background: transparent; color: var(--cor-texto-mudo); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; transition: background-color var(--duracao) var(--curva), color var(--duracao) var(--curva); }
@@ -202,7 +204,7 @@ button.ck-kpi[aria-pressed="true"] { background: var(--cor-superficie); border-b
   .ck-menu__item.ck-menu__item--so-compacto { display: flex; }
 }
 .ck-aba { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--altura-aba); padding: 0 8px; border: 0; border-radius: var(--raio-sm); background: transparent; color: var(--cor-texto-suave); font: var(--peso-medio) var(--fs-base)/1 var(--fonte-corpo); white-space: nowrap; cursor: pointer; transition: background-color var(--duracao) var(--curva), color var(--duracao) var(--curva); }
-.ck-aba .ck-ico { width: 15px; height: 15px; }
+.ck-aba .ck-ico { width: 15px; height: 15px; max-width: none; }
 /* Atalho F1-F6 embaixo do nome, centralizado; ícone e nome ficam na 1ª linha e a altura da aba não muda. */
 .ck-aba { display: inline-grid; grid-template-columns: auto auto; align-content: center; justify-content: center; align-items: center; column-gap: 6px; row-gap: 0; }
 .ck-aba .ck-ico { grid-row: 1; grid-column: 1; }
