@@ -457,18 +457,20 @@ class MotorTest(Base):
                 with self.subTest(parte=parte):
                     expat.ParserCreate().Parse(conteudo, True)
 
-    def test_escape_caracteres_ilegais_e_apostrofo(self) -> None:
+    def test_escape_e_apostrofo_so_nas_celulas_so_de_valor(self) -> None:
         _, dados = self.gerar(
-            nf="=1+1", observacao="@soma(A1)", telefone="+55 11 90000-0000", contato1_tel="+55 11 3000-0000",
-            nome="Ana & <Bia>\x07", cliente="-x",
+            nf="=1+1", contato1_depto="=x", observacao="@soma(A1)", telefone="+55 11 90000-0000",
+            contato1_tel="+55 41 3000-0000", nome="Ana & <Bia>\x07", cliente="-x",
         )
         aba = openpyxl.load_workbook(io.BytesIO(dados))["APOIO_013"]
         self.assertEqual(aba["D20"].value, "'=1+1")
-        self.assertEqual(aba["A23"].value, "  Observação: '@soma(A1)")
-        self.assertEqual(aba["E17"].value, "Tel: '+55 11 3000-0000")
-        self.assertEqual(aba["A11"].value, "  Cliente: '-x")
+        self.assertEqual(aba["D17"].value, "'=x")
+        # Célula com rótulo começa pelo rótulo e não vira fórmula: sem apóstrofo.
+        self.assertEqual(aba["E17"].value, "Tel: +55 41 3000-0000")
+        self.assertEqual(aba["A23"].value, "  Observação: @soma(A1)")
+        self.assertEqual(aba["A11"].value, "  Cliente: -x")
         caixas = texto_das_caixas(partes_de(dados)["xl/drawings/drawing1.xml"].decode("utf-8"))
-        self.assertEqual(caixas[(3, 8)], "'+55 11 90000-0000")
+        self.assertEqual(caixas[(3, 8)], "+55 11 90000-0000")
         self.assertEqual(caixas[(0, 6)], "Ana &amp; &lt;Bia&gt;")
 
     def test_nome_do_arquivo_so_com_letras_numeros_e_hifen(self) -> None:

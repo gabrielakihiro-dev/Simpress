@@ -148,7 +148,7 @@ def limpar(valor: str, *, linhas: bool = False) -> str:
 
 
 def _seguro(valor: str) -> str:
-    """Apóstrofo inicial em texto que começa com =, +, - ou @ (regra do projeto)."""
+    """Apóstrofo inicial em texto que começa com =, +, - ou @; só nas células que recebem apenas o valor (D17, D18, D20)."""
     return "'" + valor if valor.lstrip().startswith(("=", "+", "-", "@")) else valor
 
 
@@ -443,10 +443,6 @@ def gerar_planilha(caminho_modelo: Path, payload: ColetaPayload) -> Tuple[str, b
     return f"Solicitacao_Coleta_NF{nf}_{data_arquivo}.xlsx", dados
 
 
-def _texto_xml(valor: str) -> str:
-    return escape(_seguro(valor))
-
-
 def _celula_texto(attrs: Dict[str, str], texto: str) -> str:
     estilo = f' s="{attrs["s"]}"' if "s" in attrs else ""
     if not texto:
@@ -466,7 +462,8 @@ def _montar_aba(modelo: _Modelo, valores: Dict[str, str]) -> Tuple[str, Optional
         ref = attrs.get("r", "")
         if ref in CELULAS:
             valor = valores[CELULAS[ref][0]]
-            valor = _seguro(valor) if valor else ""
+            if CELULAS[ref][1] is None:  # célula com rótulo começa pelo rótulo e não vira fórmula
+                valor = _seguro(valor)
             prefixo = modelo.prefixos.get(ref)
             if prefixo is not None:
                 valor = prefixo + (" " if valor and not prefixo.endswith(" ") else "") + valor
@@ -510,7 +507,7 @@ def _montar_desenho(modelo: _Modelo, valores: Dict[str, str]) -> str:
         rpr = re.search(r"<a:rPr\b[^>]*?/>|<a:rPr\b.*?</a:rPr>", interno, re.S)
         fim = re.search(r"<a:endParaRPr\b[^>]*?/>|<a:endParaRPr\b.*?</a:endParaRPr>", bloco, re.S)
         valor = valores[CAIXAS[posicao]]
-        execucao = f"<a:r>{rpr.group(0) if rpr else ''}<a:t>{_texto_xml(valor)}</a:t></a:r>" if valor else ""
+        execucao = f"<a:r>{rpr.group(0) if rpr else ''}<a:t>{escape(valor)}</a:t></a:r>" if valor else ""
         novo_p = f"<a:p>{ppr.group(0) if ppr else ''}{execucao}{fim.group(0) if fim else ''}</a:p>"
         novo = trecho[: corpo.start()] + corpo.group(1) + antes + novo_p + corpo.group(3) + trecho[corpo.end():]
         trocas.append((ancora.start(), ancora.end(), novo))
