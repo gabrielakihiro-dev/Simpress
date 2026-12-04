@@ -796,7 +796,7 @@ def comparison_history_for_display(
     for field in ("apelidos_atualizados", "divergencias_apelidos_manuais"):
         items = comparison.get(field)
         if isinstance(items, list):
-            comparison_view[field] = sem_servidor([display_history_item(item) for item in items])
+            comparison_view[field] = [display_history_item(item) for item in items]
     comparison_files = comparison.get("arquivos_enviados")
     if isinstance(comparison_files, dict):
         comparison_view["arquivos_enviados"] = display_history_files({

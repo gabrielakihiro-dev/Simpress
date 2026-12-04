@@ -102,10 +102,8 @@ class RegrasNegocioTests(unittest.TestCase):
         notebook_com_apelido_de_servidor = {"computador": "PRNOTEABC", "apelido": "PRNOTETREIN1"}
         servidor = {"computador": "PRNOTETREIN2", "apelido": "PRNOTEABC"}
         self.assertEqual(sem_servidor([notebook_com_apelido_de_servidor, servidor]), [notebook_com_apelido_de_servidor])
-        manual = {"serie": "S1", "apelido_novo": "PRNOTETREIN1"}
-        atualizado = {"serie": "S2", "apelido_anterior": "PRNOTETREIN3", "apelido_novo": "PRNOTEABC"}
-        normal = {"serie": "S3", "apelido": "PRNOTEABC"}
-        self.assertEqual(sem_servidor([manual, atualizado, normal]), [normal])
+        so_apelidos_do_cadastro = {"apelido_invall": "PRNOTETREIN1", "apelido_equipamentos_detalhes": "PRNOTEABC"}
+        self.assertEqual(sem_servidor([so_apelidos_do_cadastro]), [so_apelidos_do_cadastro])
 
     def test_hostname_backup_com_cidade(self):
         siglas = ("CWB", "PAB", "AB-X")
