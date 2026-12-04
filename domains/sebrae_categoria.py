@@ -335,6 +335,8 @@ def e_cabo_do_cliente(texto: str) -> bool:
 # Notebook ou computador só é SIMPRESS com defeito físico explícito; lentidão e erro de programa ficam com o CLIENTE.
 _A_EQUIPAMENTO = re.compile(r"\b(notebooks?|computador\w*|desktops?|bateria\w*|telas?|carcaca|dobradic\w*)\b")
 _A_DEFEITO = re.compile(r"\b(quebrad\w*|danificad\w*|defeito\w*|queimad\w*|trincad\w*|avaria\w*|nao liga|tela azul|estufad\w*)\b")
+_A_LENTIDAO = re.compile(r"\b(lent[oa]s?|lentid\w*|lerd\w*|trav(ad\w*|and\w*|ou|ament\w*)|congel\w*)\b")
+_A_COMPUTADOR = re.compile(r"\b(notebooks?|computador\w*|desktops?|pc|maquina|sistema)\b")
 _A_SOFTWARE = re.compile(
     r"\b(instal\w*|reinstal\w*|aplicativ\w*|apps?|softwares?|programas?|edge|chrome|navegador\w*|whats ?app|power ?bi|"
     r"teams|outlook|office|excel|word|e ?mails?|phishing|spam|suspeit\w*|malware|virus|endpoint|pdfs?|acrobat|adobe|"
@@ -346,7 +348,8 @@ def sugerir_responsavel(titulo: Any, descricao: Any, atendimento: Any, solicitan
     """``CLIENTE`` ou ``SIMPRESS`` para A, na grafia de ``opcoes`` quando ela traz o rótulo; ``None`` sem indício.
 
     Ordem: entrada, saída ou liberação de usuário, cabo HDMI e cabo de força do monitor são do CLIENTE mesmo com periférico no texto;
-    depois defeito de hardware (periférico, ou notebook com defeito físico) é da SIMPRESS; por fim software, e-mail, arquivo, acesso e impressora são do CLIENTE.
+    depois defeito de hardware (periférico, ou notebook com defeito físico explícito) é da SIMPRESS; por fim software, e-mail, arquivo, acesso e impressora,
+    e lentidão ou travamento de computador, notebook ou sistema, são do CLIENTE. Outros sintomas sem indício ficam sem sugestão (None).
     """
     if e_solicitante_sistema(solicitante):
         return None
@@ -355,7 +358,7 @@ def sugerir_responsavel(titulo: Any, descricao: Any, atendimento: Any, solicitan
         rotulo = CLIENTE
     elif _A_HARDWARE.search(texto) or (_A_EQUIPAMENTO.search(texto) and _A_DEFEITO.search(texto)):
         rotulo = SIMPRESS
-    elif _A_SOFTWARE.search(texto):
+    elif _A_SOFTWARE.search(texto) or (_A_LENTIDAO.search(texto) and _A_COMPUTADOR.search(texto)):
         rotulo = CLIENTE
     else:
         return None

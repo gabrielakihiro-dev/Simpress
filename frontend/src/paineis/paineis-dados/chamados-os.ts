@@ -103,7 +103,7 @@ function chamadosComOs(sebrae: SebraeEntrada | null | undefined): ChamadoComOs[]
     return {
       chave, numero: String(chave ?? "").startsWith("linha:") ? texto(item?.chamado) : texto(chave),
       titulo: texto(item?.titulo) || texto(leitura?.titulo), situacao: "antigo",
-      abertura: texto(leitura?.habilitada_em), // antigo não traz P: o F5 mostra "Habilitada em" da leitura (dadosAntigo)
+      abertura: texto(leitura?.habilitada_em), // só a leitura; o F5 (dadosAntigo) usa a leitura e, sem ela, a coluna P (item.abertura) do Dashboard
       serie: texto(item?.automaticos?.K || item?.automaticos_sugeridos?.K),
       os: texto(item?.automaticos?.E || item?.automaticos_sugeridos?.E),
     };

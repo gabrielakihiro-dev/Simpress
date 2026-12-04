@@ -75,6 +75,27 @@ test("Chamados novos mostra o Dashboard importado, os formulários e os avisos d
   await expect(painel.locator("#sebrae-atualizar-status")).toHaveAttribute("data-estado", "alerta"); // o CSS pinta o aviso
 });
 
+test("Chamado novo e antigo mostram \"Aberto em dd/mm/aaaa hh:mm\" na linha e no cartão; sem data lida, traço", async ({ page, request }) => {
+  const { painel } = await abrirPainel(page, request, "", "leitura");
+  const resumoNovo = painel.locator('details.sebrae-novo:has(.sebrae-chamado[data-numero="UTIC-2026-1378"]) > summary.sebrae-antigo__resumo');
+  await expect(resumoNovo.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 26/10/2026 12:42"); // habilitada_em "26/10/2026, 12:42:09"
+  const novo = painel.locator('#sebrae-novos-lista .sebrae-chamado[data-numero="UTIC-2026-1378"]');
+  await abrirItemNovo(novo);
+  await expect(novo.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 26/10/2026 12:42");
+  await expect(novo.locator(".sebrae-chamado__auto dt", { hasText: "Abertura" })).toHaveCount(0); // a data não se repete nos fatos
+  await painel.locator("#sebrae-aba-antigos").click();
+  const lista = painel.locator("#sebrae-antigos-lista");
+  const antigo = lista.locator('.sebrae-chamado[data-numero="UTIC-2026-1210"]');
+  await abrirItemAntigo(antigo);
+  await expect(antigo.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 26/10/2026 12:42");
+  const soComP = lista.locator('.sebrae-chamado[data-numero="UTIC-2026-1200"]'); // sem leitura, mas com abertura (coluna P) vinda do Dashboard
+  await abrirItemAntigo(soComP);
+  await expect(soComP.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 20/10/2026 09:15");
+  const semLeitura = lista.locator('.sebrae-chamado[data-numero="UTIC-2026-1211"]');
+  await abrirItemAntigo(semLeitura);
+  await expect(semLeitura.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em —");
+});
+
 test("Chamados novos: campos manuais com padrão, sem botão de exportar", async ({ page, request }) => {
   const { painel: cartao } = await abrirPainel(page, request);
   const primeiro = cartao.locator("#sebrae-novos-lista .sebrae-chamado").first();
@@ -889,7 +910,8 @@ test("antigo lido mostra título, solicitante, abertura, descrição e atendimen
   await abrirItemAntigo(lido);
   await expect(lido.locator(".sebrae-chamado__assunto")).toHaveText("Monitor sem imagem"); // o Dashboard não trouxe título
   await expect(lido.locator(".sebrae-chamado__auto")).toContainText("Bruna Alves Teixeira");
-  await expect(lido.locator(".sebrae-chamado__auto")).toContainText("20/10/2026 09:15");
+  await expect(lido.locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 26/10/2026 12:42"); // "Habilitada em" da leitura, sem segundos
+  await expect(resumoDe("UTIC-2026-1210").locator(".sebrae-antigo__abertura")).toHaveText("Aberto em 26/10/2026 12:42");
   await expect(lido.locator(".sebrae-chamado__auto")).toContainText("Londrina (será preenchido)");
   const descricao = lido.locator("details.sebrae-chamado__texto").filter({ hasText: "Descrição" }).first();
   await descricao.locator("summary").click();

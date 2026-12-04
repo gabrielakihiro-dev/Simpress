@@ -486,7 +486,7 @@ SEBRAE_NOVOS_FIXTURE = {
     "importado": {
         "arquivo": "Dashboard Operacional_SEBRAE.xlsx", "importado_em": "2026-10-28T10:00:00-03:00", "total": 331,
         "atualizavel": True, "listas": {"A": ["CLIENTE", "SIMPRESS"], "B": ["LENTIDÃO", "REDE"]},
-        "abertos": [{"numero": "UTIC-2026-1200", "titulo": "Teclado sem resposta", "chamado": "UTIC-2026-1200", "usuario": "Camila Vitoria Lopes de Oliveira", "automaticos": {"E": ""}, "automaticos_sugeridos": {"K": "DEMO0001", "L": "Dell Latitude", "N": "Curitiba", "E": "7303022"}, "valores": {
+        "abertos": [{"numero": "UTIC-2026-1200", "titulo": "Teclado sem resposta", "chamado": "UTIC-2026-1200", "usuario": "Camila Vitoria Lopes de Oliveira", "abertura": "20/10/2026 09:15", "automaticos": {"E": ""}, "automaticos_sugeridos": {"K": "DEMO0001", "L": "Dell Latitude", "N": "Curitiba", "E": "7303022"}, "valores": {
             "A": "SIMPRESS", "B": "", "D": "EM ABERTO", "J": "INCIDENTE", "R": "", "S": "DISPONIBILIDADE"}}],
         "finalizados": [{"numero": "UTIC-2026-1100", "encerrado_em": "27/10/2026 14:05", "em": "2026-10-27T14:06:00-03:00", "descricao": "Teclado trocado."}],
     },
@@ -496,10 +496,10 @@ SEBRAE_NOVOS_FIXTURE = {
         "erros": {"UTIC-2026-1457": "o formulário do Registro de Chamados não abriu em 60 s."},
         "ausentes_dashboard": [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}],
         "formulario": [
-            {"numero": "UTIC-2026-1378", "cruzamento": {"status": "unico", "candidatos": 1}, "linha": {
+            {"numero": "UTIC-2026-1378", "habilitada_em": "26/10/2026, 12:42:09", "cruzamento": {"status": "unico", "candidatos": 1}, "linha": {
                 "C": "UTIC-2026-1378", "E": "7303022", "F": "Chamado sendo direcionado.", "G": "Verificar por que o computador está travando",
                 "H": "Meu computador esta travando demais.", "I": "Camila Vitoria Lopes de Oliveira", "K": "DEMO0001",
-                "L": "Dell Latitude 5440", "M": "Sebrae", "N": "Curitiba", "O": "PR", "P": "26/10/2026 17:25"}},
+                "L": "Dell Latitude 5440", "M": "Sebrae", "N": "Curitiba", "O": "PR", "P": "26/10/2026 12:42"}},
             {"numero": "UTIC-2026-1336", "cruzamento": {"status": "ambiguo", "candidatos": 2}, "linha": {
                 "C": "UTIC-2026-1336", "E": "", "F": "Chamado encaminhado.", "G": "Instalar programa",
                 "H": "Instalação para acessar o site do Banco do Brasil", "I": "Nicole Marin", "K": "", "L": "",
@@ -561,7 +561,7 @@ ANTIGOS_CENARIOS = ("", "leitura", "conflito")
 ANTIGOS_VALORES = {"A": "", "B": "", "D": "EM ABERTO", "J": "", "R": "", "S": ""}
 ANTIGOS_LEITURA_1210 = {
     "titulo": "Monitor sem imagem", "descricao": "O monitor da sala 3 ficou sem imagem.", "solicitante": "Bruna Alves Teixeira",
-    "habilitada_em": "20/10/2026 09:15", "atendimento": "Cabo HDMI trocado <b>hoje</b>.", "lido_em": "2026-10-28T10:30:00-03:00",
+    "habilitada_em": "26/10/2026, 12:42:09", "atendimento": "Cabo HDMI trocado <b>hoje</b>.", "lido_em": "2026-10-28T10:30:00-03:00",
 }
 ANTIGOS_LEITURA_1211 = {
     "titulo": "Notebook não liga", "descricao": "O notebook não liga mesmo na tomada.", "solicitante": "Diego Martins Costa",
@@ -615,6 +615,7 @@ def sebrae_novos_payload():
             dados["importado"]["abertos"][2]["leitura_softexpert"] = ANTIGOS_LEITURA_1211
     for item in dados["importado"]["abertos"]:
         item.setdefault("leitura_softexpert", None)
+        item.setdefault("abertura", "")  # a API real manda a coluna P (pode vir vazia) em todo aberto
         item["softexpert"] = {"descricao_finalizacao": finalizar_state["descricao"], "pdf": finalizar_state["pdf"],
                               "finalizacao": finalizar_state["finalizacao"]}
     if (finalizar_state["finalizacao"] or {}).get("status") == "ok":  # o servidor real lista todo `ok` em finalizados, mesmo antes da próxima importação

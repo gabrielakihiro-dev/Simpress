@@ -486,6 +486,7 @@ def formulario(
         itens.append({
             "numero": chamado.numero,
             "linha": montar_linha(chamado, cruzamento, os_),
+            "habilitada_em": chamado.habilitada_em,  # "Habilitada em" bruto do SoftExpert; o cartão mostra "Aberto em"
             "cruzamento": {"status": cruzamento.status, "candidatos": cruzamento.candidatos},
             **sebrae_cruzamento.avisos_de_nome(chamado.descricao, chamado.solicitante, registros),
         })
