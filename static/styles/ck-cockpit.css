@@ -1523,6 +1523,10 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
 .sebrae-antigo__texto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 10px; min-width: 0; }
 .sebrae-antigo__num { font-family: var(--fonte-mono); font-weight: var(--peso-medio); white-space: nowrap; }
 .sebrae-antigo__quem { font-size: var(--fs-sm); color: var(--cor-texto-mudo); }
+.sebrae-antigo__abertura { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--cor-texto-mudo); white-space: nowrap; }
+.sebrae-antigo__abertura-icone { width: 12px; height: 12px; flex: none; }
+.sebrae-chamado > .sebrae-antigo__abertura { margin: 2px 0 6px; }
+:is(.sebrae-novo, .sebrae-antigo):has(.sebrae-chamado--destaque) > summary .sebrae-antigo__abertura { color: var(--cor-texto-suave); }
 .sebrae-antigo__selos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 /* Segunda linha com o trecho achado pelo filtro: dentro de .sebrae-antigo__texto (flex) ou direto na grade do summary. */
 .sebrae-achado { flex: 1 1 100%; grid-column: 2 / -1; min-width: 0; font-size: var(--fs-ui); color: var(--cor-texto-mudo); }

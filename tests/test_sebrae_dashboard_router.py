@@ -294,6 +294,11 @@ class RotasSebraeTest(RotasBase):
         self.assertEqual(item["numero"], "UTIC-2026-1378")
         self.assertEqual([item["linha"][c] for c in "EKLN"], ["7303022", "ABC123", "Dell", "Curitiba"])
 
+    def test_lista_novos_leva_habilitada_em_bruto_para_o_aberto_em_do_cartao(self):
+        self.preparar_novos()
+        item = self.cliente.get("/api/sebrae/novos").json()["novos"]["formulario"][0]
+        self.assertEqual(item["habilitada_em"], "26/10/2026, 17:25:23")  # CHAMADO.habilitada_em; o front formata para dd/mm/aaaa hh:mm
+
     def test_aviso_aberto_no_softexpert_ausente_no_dashboard_so_traz_numero_titulo_e_data(self):
         self.importar(montar())  # UTIC-2026-0001 is an open old row of this Dashboard
         ausente = {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}

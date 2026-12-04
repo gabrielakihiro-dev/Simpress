@@ -47,6 +47,7 @@ export type ModeloSebrae = Pick<
   | "NUMERO_RASCUNHO"
   | "PREFIXO_CAMPO"
   | "AJUDA_ENCERRAMENTO"
+  | "formatarAbertura"
   | "ehApiSebrae"
   | "padroesManuais"
   | "avisoOutraPessoa"
@@ -136,6 +137,8 @@ export interface LinhaNovoChamado {
 export interface ItemNovoChamado {
   numero: string;
   linha: LinhaNovoChamado;
+  /** "Habilitada em" bruto do SoftExpert (o cartão mostra "Aberto em dd/mm/aaaa hh:mm"). */
+  habilitada_em?: string;
   apelido?: string;
   observacao?: string;
   destaque?: boolean;
