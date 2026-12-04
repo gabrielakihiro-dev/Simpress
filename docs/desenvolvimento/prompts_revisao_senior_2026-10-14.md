@@ -1,5 +1,7 @@
 # Prompts da revisão sênior — 14/10/2026
 
+> Documento histórico de 14/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Seis prompts independentes, para executar em ordem, um por sessão. Cada um assume que o anterior foi mergeado.
 
 ## Regras gerais

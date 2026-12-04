@@ -1,5 +1,7 @@
 # Plano: envio do Dashboard Sebrae com merge por célula
 
+> Documento histórico de 11/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 11/11/2026. Branch `claude/dashboard-merge-celula-1a44e3`. Plano aprovado antecipadamente pelo usuário.
 
 ## Problema

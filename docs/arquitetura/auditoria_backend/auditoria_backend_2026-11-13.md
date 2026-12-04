@@ -1,3 +1,5 @@
+> Documento histórico de 13 a 27/11/2026; caminhos citados podem não existir mais.
+
 # Auditoria do backend: 13/11/2026
 
 Terceira rodada sobre o backend, depois de [auditoria_backend_2026-10-15.md](auditoria_backend_2026-10-15.md) e da [auditoria técnica de 17/10/2026](../auditoria_tecnica_2026-10-17.md). Esta rodada é só de leitura: nenhum arquivo de código, dependência ou dado foi alterado.

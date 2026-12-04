@@ -1,5 +1,7 @@
 # Revisão e progresso de correções — Simpress
 
+> Documento histórico de 03/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Atualizado em 2026-10-03. Este documento registra a linha de base e o andamento das correções autorizadas.
 
 ## Escopo e entendimento inicial

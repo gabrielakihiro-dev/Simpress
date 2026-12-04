@@ -11,7 +11,7 @@ description: >-
 
 Use esta skill quando o usuário solicitar o acompanhamento de sessões ativas do Claude Code, monitoramento de PRs abertos e pipelines de integração contínua (CI) no repositório `Simpress`.
 
-Consulte o documento completo em [`Simpress/MONITORAMENTO_PR_CI.md`](file:///c:/Users/Gabriel/Desktop/Empresa/Simpress/MONITORAMENTO_PR_CI.md).
+Consulte o documento completo em [`MONITORAMENTO_PR_CI.md`](MONITORAMENTO_PR_CI.md).
 
 ## Protocolo de Execução
 

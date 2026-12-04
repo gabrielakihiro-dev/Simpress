@@ -1,5 +1,7 @@
 # Resultado da Execução 03 — Confirmação correta do autosave
 
+> Documento histórico de 11/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 11/10/2026. Escopo: somente a etapa 03 do roteiro de correções.
 
 ## Defeito confirmado

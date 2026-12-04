@@ -2,11 +2,11 @@
 
 Migração React BF4 (17/11/2026): as ferramentas do Cockpit (Chamados, Comparação, Histórico de apelidos, Relatório mensal, Planilhas, Unidades, Cobertura, Lembretes e Chamados Sebrae) abrem pelo painel React `ferramentas-cockpit`, em `frontend/src/paineis/ferramentas-cockpit/` (`estado.ts`, `montar.tsx` e `tipos.ts`). `frontend/src/aplicacao/cockpit-tool-panels.ts` virou ponte (antes `static/js/features/cockpit-tool-panels.js`) e mantém os nomes (`abrirPainelCockpit`, `fecharPainelCockpit` e os demais). Ids, textos, eventos e atalhos não mudaram; onde este doc cita `cockpit-tool-panels.js`, a regra agora está em `ferramentas-cockpit/estado.ts`. Sem o bundle React, a ponte abre a casca das nove ferramentas (título, atalho, subtítulo, foco no título, menu Ferramentas fechado, botão da barra e skip-link) e o Voltar devolve o foco a quem abriu; Chamados, Comparação, Histórico, Relatório e Planilhas mostram também o texto de erro que já existia (na Comparação, o resultado ganha `data-estado="erro"`, que o cartão do Resumo espera), e as outras ferramentas abrem a casca sem texto de erro e só registram o erro no console. O Escape também fecha a ferramenta aberta pela casca, com a mesma regra do painel React (sem `defaultPrevented` e sem modal aberto). Teste da ponte: `tests/frontend/test_bf4_ferramentas_bridge.cjs`.
 
-Especificação escrita antes da implementação (AGENTS.md › Interface). Plano de origem: `C:\Users\Gabriel\.claude\plans\pasted-content-id-f0e4-aten-o-mandato-serialized-neumann.md`.
+Especificação escrita antes da implementação (AGENTS.md › Interface). Plano de origem: `%USERPROFILE%\.claude\plans\pasted-content-id-f0e4-aten-o-mandato-serialized-neumann.md`.
 
 ## Contexto
 
-O pacote `C:\Users\Gabriel\Downloads\Copy of Design form project\` (`simpress-cockpit\` + `Simpress Entrega.md`) é a **fonte visual**: tokens, classes `ck-`, estrutura e medidas. O front real mantém IDs, `data-on-*`/`data-args`, ARIA, regras de negócio, temas claro/escuro e os textos aprovados (`docs/desenvolvimento/regras-agentes.md`, "Textos aprovados da interface"). Nenhum dado fictício do pacote entra no HTML.
+O pacote `%USERPROFILE%\Downloads\Copy of Design form project\` (`simpress-cockpit\` + `Simpress Entrega.md`) é a **fonte visual**: tokens, classes `ck-`, estrutura e medidas. O front real mantém IDs, `data-on-*`/`data-args`, ARIA, regras de negócio, temas claro/escuro e os textos aprovados (`docs/desenvolvimento/regras-agentes.md`, "Textos aprovados da interface"). Nenhum dado fictício do pacote entra no HTML.
 
 Não dá para colar o pacote direto:
 
@@ -94,7 +94,7 @@ Não dá para colar o pacote direto:
 
 ## v2 (pacote re-cockpit-demo-v2, aplicado em 6 fases)
 
-Pacote: `C:\Users\Gabriel\Downloads\Copy of Design form project (3)\re-cockpit-demo-v2`. Nenhum arquivo é substituído por inteiro: entra só o que a v2 traz de novo (CSS 2.15–2.17, edição cadastral em linha, "Nova transferência" no Transporte e 4 telas). `4-comportamento.js` não entra (conflita com `theme-preference.js`, F1–F8, submit global e `app.showToast`). `.ck-parque` continua fora e o bloco `/* Integração Simpress */` continua por último.
+Pacote: `%USERPROFILE%\Downloads\Copy of Design form project (3)\re-cockpit-demo-v2`. Nenhum arquivo é substituído por inteiro: entra só o que a v2 traz de novo (CSS 2.15–2.17, edição cadastral em linha, "Nova transferência" no Transporte e 4 telas). `4-comportamento.js` não entra (conflita com `theme-preference.js`, F1–F8, submit global e `app.showToast`). `.ck-parque` continua fora e o bloco `/* Integração Simpress */` continua por último.
 
 ### Decisões do usuário
 

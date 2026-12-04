@@ -45,7 +45,7 @@ Os 5 KPIs:
 4. **Divergência de localidade** — contagem. Badge "±N na semana". Cor err (vermelho).
 5. **Sem correspondência (Simpress × Endpoint)** — contagem. Cor err (vermelho).
 
-Os números vêm dos dados reais de `#resumo-cards` e da comparação de planilhas. Os valores nas imagens são exemplo.
+Os números vêm dos dados reais da comparação de planilhas (`frontend/src/paineis/resultado-comparacao/`) e do painel local. Os valores nas imagens são exemplo.
 
 #### Comportamento
 
@@ -72,8 +72,8 @@ Os números vêm dos dados reais de `#resumo-cards` e da comparação de planilh
 
 #### IDs preservados
 
-- `#resumo-cards` (pode ser reestruturado internamente)
-- Os dados vêm do `dashboard.js` (ponte; desde o BF3, 16/11/2026, a lógica está em `frontend/src/paineis/indicadores-home/`) e da comparação de planilhas
+- O id `#resumo-cards` não existe mais; os cartões ficam em `frontend/partials/cockpit-tool-panels.html` (`.nf3-topo`) e os números são escritos por `frontend/src/paineis/resultado-comparacao/` (`bento-resumo.ts`, `estado.ts`) (pode ser reestruturado internamente)
+- Os dados vêm da comparação de planilhas
 
 ---
 

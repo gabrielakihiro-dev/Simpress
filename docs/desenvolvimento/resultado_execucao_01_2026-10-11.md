@@ -1,5 +1,7 @@
 # Resultado da Execução 01 — Revisões de anotações
 
+> Documento histórico de 11/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 11/10/2026. Implementação local, limitada à Execução 01 do roteiro de correções.
 
 ## Comportamento implementado

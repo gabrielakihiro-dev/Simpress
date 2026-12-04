@@ -1,5 +1,7 @@
 # Correção do CI `ui-browser` e situação da hospedagem
 
+> Documento histórico de 10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 ## Falha analisada
 
 - Execução que falhou: [GitHub Actions 37989267874](https://github.com/gabrielakihiro-dev/Simpress/actions/runs/37989267874), no commit `d1b96815c260621a1992caaccaf7f04a46c71606`.

@@ -138,7 +138,7 @@ Barra do Chrome numa linha e as quatro rotinas em blocos pequenos numa só grade
 
 ## Aba em React (Migração React, Dia 3, G7, 15/11/2026)
 
-O conteúdo de `#tab-panel-automacao` é desenhado pelo React em `frontend/src/paineis/chrome-automation/`; `static/js/features/chrome-automation.js` é só uma ponte com os mesmos 17 nomes. Todos os ids, classes, ARIA, `data-*` e textos das etapas acima valem como antes; as regras de atalho, rotina e polling não mudaram (clique duplo não inicia duas rotinas; rotina só por clique; polling de 1,5 s e 5 s só com a aba visível).
+O conteúdo de `#tab-panel-automacao` é desenhado pelo React em `frontend/src/paineis/chrome-automation/`; `static/js/features/chrome-automation.js` é só uma ponte com os mesmos 17 nomes. Todos os ids, classes, ARIA, `data-*` e textos das etapas acima valem como antes; as regras de atalho, rotina e polling não mudaram (clique duplo não inicia duas rotinas; rotina só por clique; polling de 1,5 s e 5 s só com a aba visível) (arquivo removido em 17/11/2026; hoje a ponte é a entrada `chromeAutomation` de `frontend/src/aplicacao/pontes.ts`).
 
 - A aba tem seis raízes React (uma por `<section data-automacao-regiao>`: `aviso`, `chrome`, `rotinas`, `historico`, `console`, `dialogo`), porque o cartão `Chamados novos do SoftExpert` é HTML estático entre elas e o console precisa ficar como filho direto de `#automacao-cards`. Chip de estado, botões `[data-automacao-rotina]` do cartão Sebrae e diálogo de captura ficam imperativos (`fora.ts`).
 - Uma ação nova ou um texto novo vai em `frontend/src/paineis/chrome-automation/` (regras puras em `regras-puro.ts`, testáveis pelo Node); não volte a escrever DOM em `frontend/src/paineis/chrome-automation/`.

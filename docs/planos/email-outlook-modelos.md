@@ -1,5 +1,7 @@
 # Plano: e-mails por modelo na Home (F1) via Outlook (classic), começando pelo "Modelo 1 - Cabo"
 
+> Plano implementado; os textos aprovados abaixo continuam valendo. Caminhos antigos do front-end podem não existir mais.
+
 ## Context
 
 Hoje o pedido de instalação do cabo de segurança é escrito à mão no Outlook. O plano do Antigravity propôs um botão na Home que monta esse e-mail. Este plano refaz o desenho no padrão do Simpress e o amplia com o que o usuário pediu em 09/11/2026:

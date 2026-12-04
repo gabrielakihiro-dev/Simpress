@@ -1,5 +1,7 @@
 # Revisão de código — 12/10/2026
 
+> Documento histórico de 12/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 ## Resultado
 
 A revisão confirmou três falhas funcionais no acompanhamento de chamados e na consulta de disponibilidade. As correções e regressões foram publicadas em `origin/main` no commit [`3fb21ed`](https://github.com/gabrielakihiro-dev/Simpress/commit/3fb21edb78a8115ef475c4e36eafff63f06f9e40). O CI desse commit terminou com sucesso.
