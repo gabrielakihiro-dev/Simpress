@@ -7,6 +7,9 @@ through their modules: the tests patch them there.
 Since 26/11/2026 the dry run takes no lock (a busy temporary may show as a candidate; the apply re-checks
 under the lock), and a FileTransactionError while quarantining preserves the temporary and goes on
 (it used to stop --apply); an interrupted quarantine may leave .temp-quarantine/snapshot-*/relatorio.json.
+
+``limpar_pastas_anexos_outlook`` (04/12/2026) is separate: called at server start, it deletes leftover attachment
+folders of the Outlook e-mail, outside the project (see ``core.config.OUTLOOK_ANEXOS_TMP_DIR``).
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -252,3 +256,41 @@ def cleanup_local_temps(
             result["bloqueados_preservados"] += 1
 
     return result
+
+
+# ---------------------------------------------------------------- anexos do e-mail pelo Outlook (Home F1)
+
+# Nome da pasta de um envio (``domains/outlook_anexos.py``, ``criar_pasta_envio``): só estas são apagadas.
+PASTA_ENVIO_OUTLOOK = re.compile(r"^envio-[0-9a-f]{16}$")
+# Mais que o maior prazo de um envio (180 s): outro servidor (outra porta) pode estar preparando um e-mail agora.
+IDADE_MINIMA_SOBRA_OUTLOOK_S = 60 * 60
+
+
+def limpar_pastas_anexos_outlook(
+    base: Path, *, idade_minima_s: float = IDADE_MINIMA_SOBRA_OUTLOOK_S, agora: Optional[float] = None,
+) -> int:
+    """Apaga as sobras de anexos do Outlook (queda do servidor no meio de um envio); devolve quantas pastas apagou.
+
+    Só olha os filhos diretos de ``base`` com o nome de ``PASTA_ENVIO_OUTLOOK``, que não sejam link nem junção e
+    estejam paradas há mais de ``idade_minima_s``. Base ausente, link ou junção: nada é apagado. Uma pasta presa
+    (antivírus, Outlook) fica para a próxima vez; nada é registrado além do total, pelo chamador.
+    """
+    raiz = Path(base)
+    if not raiz.is_dir() or is_link_or_junction(raiz):
+        return 0
+    limite = (time.time() if agora is None else agora) - idade_minima_s
+    apagadas = 0
+    for pasta in raiz.iterdir():
+        try:
+            if (
+                not PASTA_ENVIO_OUTLOOK.fullmatch(pasta.name)
+                or is_link_or_junction(pasta)
+                or not pasta.is_dir()
+                or pasta.stat().st_mtime > limite
+            ):
+                continue
+            shutil.rmtree(pasta)
+            apagadas += 1
+        except OSError:
+            continue
+    return apagadas

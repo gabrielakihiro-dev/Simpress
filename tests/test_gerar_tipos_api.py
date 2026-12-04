@@ -78,6 +78,17 @@ class GerarTiposApiTests(unittest.TestCase):
         self.assertNotIn("valor-local-que-nao-pode-vazar", self.texto)
         self.assertTrue(self.texto.startswith(gerador.CABECALHO))
 
+    def test_corpo_com_json_ou_multipart_vira_uniao(self):
+        operacao = {"requestBody": {"required": True, "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/Item"}},
+            "multipart/form-data": {"schema": {"type": "object", "properties": {
+                "arquivos": {"type": "array", "items": {"type": "string", "format": "binary"}},
+            }}},
+        }}}
+        self.assertEqual(gerador.corpo_ts(operacao), 'Item | {\n  "arquivos"?: Blob[];\n}')
+        operacao["requestBody"]["required"] = False
+        self.assertTrue(gerador.corpo_ts(operacao).endswith("} | undefined"))
+
 
 if __name__ == "__main__":
     unittest.main()

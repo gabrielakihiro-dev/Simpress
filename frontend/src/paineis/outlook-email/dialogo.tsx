@@ -1,10 +1,10 @@
-import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  abrirEmailNoOutlook, assinar, copiarTextoEmail, duplicarModeloEmail, editarCampo, editarEnvio, enviarEmailPeloOutlook, enterSalva,
+  abrirEmailNoOutlook, adicionarAnexos, assinar, removerAnexo, copiarTextoEmail, duplicarModeloEmail, editarCampo, editarEnvio, enviarEmailPeloOutlook, enterSalva,
   escolherModelo, escolherOpcao, excluirModeloEmail, fecharEmailOutlook, inserir, ler, novoModeloEmail, restaurarModeloEmail,
   sairDoCombo, salvarAgora, teclaCombo, type CampoCombo,
 } from "./estado";
-import { TEXTO, rotuloConta, rotuloContato } from "./regras-puro";
+import { ACEITA_ANEXO, TEXTO, TEXTO_ANEXOS, extensaoAnexo, resumoAnexos, rotuloConta, rotuloContato, tamanhoLegivel } from "./regras-puro";
 
 function DicaInfo({ rotulo, idDica, children }: { rotulo: string; idDica: string; children: ReactNode }) {
   return (
@@ -55,6 +55,53 @@ function CampoContato({ campo, rotulo }: { campo: CampoCombo; rotulo: string }) 
         ))}
       </div>
     </div>
+  );
+}
+
+// Seção Anexos: seletor, arrastar e soltar, lista com selo de tipo e erro. Os arquivos não persistem entre aberturas.
+function Anexos() {
+  const s = useSyncExternalStore(assinar, ler);
+  const [sobre, setSobre] = useState(false);
+  const travado = !s.pronto || s.ocupado;
+  return (
+    <section id="email-anexos" data-testid="email-anexos" className="email-outlook__anexos" aria-labelledby="email-anexos-titulo"
+      data-erro={s.anexosErro ? "true" : undefined} data-arrastando={sobre ? "true" : undefined}
+      onDragOver={evento => {
+        evento.preventDefault(); // sempre: sem isso o navegador abre o arquivo solto e sai do app
+        if (travado) { evento.dataTransfer.dropEffect = "none"; return; }
+        setSobre(true);
+      }}
+      onDragLeave={evento => { if (!evento.currentTarget.contains(evento.relatedTarget as Node | null)) setSobre(false); }}
+      onDrop={evento => { evento.preventDefault(); setSobre(false); if (!travado) adicionarAnexos(evento.dataTransfer.files); }}>
+      <div className="email-outlook__anexos-topo">
+        <h2 id="email-anexos-titulo" className="email-outlook__anexos-titulo">
+          {TEXTO_ANEXOS.titulo} <span className="email-outlook__anexos-resumo">{resumoAnexos(s.anexos)}</span>
+        </h2>
+        <button type="button" className="ck-btn ck-btn--secundario ck-btn--sm" id="email-anexos-adicionar" data-testid="email-anexos-adicionar"
+          disabled={travado} onClick={() => document.getElementById("email-anexos-input")?.click()}>{TEXTO_ANEXOS.adicionar}</button>
+        <input type="file" id="email-anexos-input" data-testid="email-anexos-input" hidden multiple accept={ACEITA_ANEXO} tabIndex={-1}
+          aria-label="Escolher arquivos para anexar" disabled={travado}
+          onChange={evento => { adicionarAnexos(evento.target.files); evento.target.value = ""; }} />
+      </div>
+      <p className="email-outlook__anexos-apoio">{TEXTO_ANEXOS.apoio}</p>
+      {s.anexos.length ? (
+        <ul id="email-anexos-lista" data-testid="email-anexos-lista" className="email-outlook__anexos-lista">
+          {s.anexos.map(anexo => {
+            const tipo = extensaoAnexo(anexo.nome);
+            return (
+              <li key={anexo.id} className="email-outlook__anexo">
+                <span className="email-outlook__selo" data-tipo={tipo}>{tipo.toUpperCase()}</span>
+                <span className="email-outlook__anexo-nome" title={anexo.nome}>{anexo.nome}</span>
+                <span className="email-outlook__anexo-tamanho">{tamanhoLegivel(anexo.tamanho)}</span>
+                <button type="button" className="email-outlook__anexo-remover" data-testid="email-anexo-remover" disabled={s.ocupado}
+                  aria-label={`Remover anexo ${anexo.nome}`} onClick={() => removerAnexo(anexo.id)}>×</button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="email-outlook__anexos-vazio">{TEXTO_ANEXOS.vazio}</p>}
+      <p id="email-anexos-erro" data-testid="email-anexos-erro" className="email-outlook__anexos-erro" role="alert" hidden={!s.anexosErro}>{s.anexosErro}</p>
+    </section>
   );
 }
 
@@ -116,6 +163,7 @@ export function DialogoEmailOutlook() {
         <textarea id="email-corpo" className="ck-entrada email-outlook__corpo" rows={6} maxLength={4000} aria-describedby="email-ajuda-marcadores"
           disabled={livre} value={s.corpo} onChange={evento => editarCampo("corpo", evento.target.value)} onBlur={salvarAgora} />
       </div>
+      <Anexos />
       <div className="email-outlook__envio">
         <div className="ck-campo">
           <label className="ck-campo__rotulo" htmlFor="email-nome-pessoa">Nome da pessoa</label>
@@ -128,6 +176,7 @@ export function DialogoEmailOutlook() {
             value={s.setor} onChange={evento => editarEnvio("setor", evento.target.value)} />
         </div>
       </div>
+      <p id="email-anexos-nota" className="email-outlook__nota">{TEXTO_ANEXOS.nota}</p>
       <p id="email-autosave-status" className="email-outlook__autosave" role="status" aria-live="polite" data-estado={s.autosaveErro ? "erro" : ""}>{s.autosave}</p>
       <p id="email-status" className="email-outlook__status" role="status" aria-live="polite" hidden={!s.status} data-tipo={s.statusTipo}>{s.status}</p>
       <div className="pt-4 border-t border-line-quiet flex flex-wrap justify-end gap-2">

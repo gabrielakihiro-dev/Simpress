@@ -254,6 +254,7 @@ Pedido e autorização do usuário em 09/11/2026: montar na Home os e-mails repe
 - Autocompletar em `Para` e `Cc`: combobox ARIA sobre o trecho depois do último `;`, com sugestões da base do Microsoft Entra importada (até 8); escolher insere `Nome <email>; `. No `blur` e antes de cada ação, nomes sem `@` são resolvidos: um só resultado vira `Nome <email>`; mais de um pede a escolha e bloqueia o `Enviar pelo Outlook`; nenhum fica como está para o Outlook resolver.
 - Ações: `Abrir no Outlook` (o usuário revisa e envia por lá), `Enviar pelo Outlook` (com confirmação), `Copiar Texto`, `Cancelar`.
 - `Copiar Texto` (formato aprovado em 10/11/2026): o Assunto, uma linha em branco e a Mensagem, com `{nome}` e `{setor}` já substituídos; toast `Texto copiado.`.
+- Anexos (PR 1, 04/12/2026, autorizado pelo usuário): área `Anexos` no diálogo; PDF, xlsx, xls, docx, doc, PNG e JPG; até 10 arquivos e 20 MB no total. A validação confere extensão e conteúdo, recusa macro e sanitiza o nome. Sem anexos o front envia JSON; com anexos, `multipart/form-data`. Os anexos entram no Outlook antes de abrir ou enviar; falha de anexo não abre nem envia. Ao fechar o diálogo, os anexos não ficam guardados. Pasta temporária, códigos e timeout: `docs/arquitetura/CONTRATOS_API_BACKEND.md`. O Assistente (F9) não anexa nem envia.
 
 ### Textos aprovados (exatos)
 
@@ -269,6 +270,7 @@ Pedido e autorização do usuário em 09/11/2026: montar na Home os e-mails repe
 - Salvamento: `Alteração ainda não salva…`, `Salvando…`, `Salva.`, `Não foi possível salvar: …`
 - Avisos e erros: `Mantenha ao menos um modelo.`; `Já existe um modelo com esse nome.`; `Nenhum contato encontrado no Entra.`; `Escolha o destinatário certo para "<texto>":`; `Há destinatários com mais de uma opção. Escolha a pessoa certa antes de enviar.`; `A base do Microsoft Entra não foi importada; digite o e-mail completo.`; `A conta <conta> não está configurada no Outlook. Escolha outra conta ou adicione-a no Outlook.`; `Alguns destinatários não foram reconhecidos no Outlook. Confira os nomes antes de enviar.`; `Outlook (classic) indisponível. Abra o Outlook clássico e tente de novo.`; `O Outlook (classic) não está aberto. Abra o Outlook e tente enviar de novo.`; `O Outlook não respondeu e nada foi enviado. Tente de novo.`; `Não foi possível confirmar o envio. Confira os Itens Enviados no Outlook antes de tentar de novo.`; `O Outlook demorou a responder. A janela do e-mail pode aparecer em instantes; confira antes de tentar de novo.`; `Preencha o nome da pessoa e o setor antes de enviar.`; `Já há um e-mail sendo preparado. Aguarde.`; `O envio real está desativado neste computador.`
 - Erro genérico (aprovado em 10/11/2026): `Não foi possível concluir a operação do e-mail. Tente de novo.`
+- Anexos (04/12/2026): na confirmação do envio com anexos, `Enviar agora, sem abrir no Outlook?` (sem anexos, vale o texto da confirmação acima); arquivo recusado: `Arquivo não aceito: <nome>. Use PDF, Excel, Word, PNG ou JPG.`
 
 ### Verificação
 
