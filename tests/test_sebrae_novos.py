@@ -69,6 +69,21 @@ class EstadoTest(unittest.TestCase):
         escondido = novos.ler_novos(self.caminhos.novos, ja_lancados={"UTIC-2026-1378", "UTIC-2026-1387"})
         self.assertEqual((escondido["chamados"], escondido["pendentes"]), ([], []))
 
+    def test_ausentes_dashboard_gravam_so_tres_campos_e_saem_quando_o_dashboard_os_tem_abertos(self):
+        ausentes = [{"numero": "UTIC-2026-1099", "titulo": "Impressora 123.456.789-09", "habilitada_em": "26/10/2026, 09:15:00", "texto": "Ana Souza"}]
+        novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, ausentes_dashboard=ausentes)
+        bruto = self.caminhos.novos.read_text(encoding="utf-8")
+        self.assertNotIn("Ana Souza", bruto)
+        self.assertNotIn("123.456.789-09", bruto)
+        lido = novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
+        self.assertEqual([(a["numero"], a["habilitada_em"]) for a in lido], [("UTIC-2026-1099", "26/10/2026, 09:15:00")])
+        self.assertEqual(set(lido[0]), {"numero", "titulo", "habilitada_em"})
+        self.assertEqual(novos.ler_novos(self.caminhos.novos, abertos={"UTIC-2026-1099"})["ausentes_dashboard"], [])
+
+    def test_arquivo_sem_ausentes_dashboard_le_lista_vazia(self):
+        novos.salvar_novos(self.caminhos.novos, [], [], 0, {})
+        self.assertEqual(novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"], [])
+
     def test_arquivo_ausente_ou_corrompido_devolve_none(self):
         self.assertIsNone(novos.ler_novos(self.caminhos.novos))
         self.caminhos.novos.write_text("{", encoding="utf-8")

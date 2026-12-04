@@ -426,5 +426,32 @@ class LeituraTest(unittest.TestCase):
         self.assertTrue(self.aba.fechada)
 
 
+    def test_ausentes_no_dashboard_guarda_so_numero_titulo_e_data_sem_o_texto_da_linha(self):
+        # 0001 aberto no Dashboard (antigo), 0002 na coluna C com status encerrado (ausente), 0003 novo
+        sebrae_novos.salvar_existentes(
+            self.caminhos.existentes, ["UTIC-2026-0001", "UTIC-2026-0002"], "d.xlsx",
+            abertos=[{"numero": "UTIC-2026-0001", "chamado": "UTIC-2026-0001"}],
+        )
+        itens = [
+            types.SimpleNamespace(numero="UTIC-2026-0001", texto="UTIC-2026-0001 - Aberto antigo"),
+            types.SimpleNamespace(numero="UTIC-2026-0002", texto="UTIC-2026-0002 - Impressora sem conexão\nSolicitante Ana Souza\nHabilitada em\n26/10/2026, 09:15:00"),
+            types.SimpleNamespace(numero="UTIC-2026-0003", texto="UTIC-2026-0003 Teclado"),
+        ]
+        leituras = {"UTIC-2026-0003": ChamadoSoftExpert("UTIC-2026-0003", titulo="Teclado")}
+        self.rodar(itens, leituras)
+        bruto = self.caminhos.novos.read_text(encoding="utf-8")
+        self.assertNotIn("Ana Souza", bruto)
+        self.assertNotIn('"texto"', bruto)
+        ausentes = sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
+        self.assertEqual(ausentes, [{"numero": "UTIC-2026-0002", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}])
+
+    def test_ausente_sem_titulo_seguro_fica_com_titulo_vazio(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0002"], "d.xlsx")
+        itens = [types.SimpleNamespace(numero="UTIC-2026-0002", texto="UTIC-2026-0002\nAna Souza\nImpressora")]
+        self.rodar(itens, {})
+        ausentes = sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
+        self.assertEqual([(a["numero"], a["titulo"]) for a in ausentes], [("UTIC-2026-0002", "")])
+
+
 if __name__ == "__main__":
     unittest.main()

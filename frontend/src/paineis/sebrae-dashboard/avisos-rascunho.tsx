@@ -4,11 +4,28 @@ import type { LojaAvisos, LojaRascunho } from "./lojas";
 
 // Avisos dos novos (#sebrae-novos-avisos, vazio no partial): o React é dono do conteúdo inteiro, com o mesmo DOM de antes.
 export function AvisosNovos({ alvo, loja }: { alvo: HTMLElement; loja: LojaAvisos }) {
-  const { itens } = useSyncExternalStore(loja.assinar, loja.ler);
-  return createPortal(itens.length ? (
+  const { itens, ausentes } = useSyncExternalStore(loja.assinar, loja.ler);
+  return createPortal(itens.length || ausentes.length ? (
     <>
-      <p className="ck-campo__ajuda">Sem formulário (veja os motivos):</p>
-      <ul className="sebrae-avisos">{itens.map((texto, i) => <li key={i} className="ck-cartao__meta">{texto}</li>)}</ul>
+      {itens.length ? (
+        <>
+          <p className="ck-campo__ajuda">Sem formulário (veja os motivos):</p>
+          <ul className="sebrae-avisos">{itens.map((texto, i) => <li key={i} className="ck-cartao__meta">{texto}</li>)}</ul>
+        </>
+      ) : null}
+      {ausentes.length ? (
+        <div id="sebrae-ausentes-dashboard" role="status" data-estado="alerta">
+          <p><b>Aberto no SoftExpert, ausente no Dashboard</b></p>
+          <ul className="sebrae-avisos">
+            {ausentes.map((a) => (
+              <li key={a.numero} className="ck-cartao__meta">
+                {[a.numero, a.titulo, a.habilitada_em ? `aberto em ${a.habilitada_em}` : ""].filter(Boolean).join(" · ")}
+              </li>
+            ))}
+          </ul>
+          <p className="ck-campo__ajuda">Confira no SoftExpert.</p>
+        </div>
+      ) : null}
     </>
   ) : null, alvo);
 }

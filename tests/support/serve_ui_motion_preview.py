@@ -494,6 +494,7 @@ SEBRAE_NOVOS_FIXTURE = {
         "lidos_em": "2026-10-28T10:05:00-03:00", "ignorados": 36,
         "pendentes": [{"numero": "UTIC-2026-1387", "motivo": "Alerta automático do Endpoint; fica pendente até o usuário classificar."}],
         "erros": {"UTIC-2026-1457": "o formulário do Registro de Chamados não abriu em 60 s."},
+        "ausentes_dashboard": [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}],
         "formulario": [
             {"numero": "UTIC-2026-1378", "cruzamento": {"status": "unico", "candidatos": 1}, "linha": {
                 "C": "UTIC-2026-1378", "E": "7303022", "F": "Chamado sendo direcionado.", "G": "Verificar por que o computador está travando",

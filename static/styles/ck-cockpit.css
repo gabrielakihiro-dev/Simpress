@@ -1250,6 +1250,8 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
 /* Status vazio sai do fluxo, mas fica na árvore de acessibilidade para o aria-live anunciar o primeiro texto. */
 #sebrae-novos-painel .sebrae-agenda > p:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #sebrae-novos-painel :is(#sebrae-historico-resumo, #sebrae-novos-avisos):empty { display: none; }
+#sebrae-ausentes-dashboard { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--cor-alerta-texto); border-radius: 8px; color: var(--cor-alerta-texto); }
+#sebrae-ausentes-dashboard p { margin: 0 0 4px; }
 @media (max-width: 767.98px) {
   #sebrae-novos-painel .ck-cartao__cab { flex-wrap: nowrap; }
   #sebrae-novos-painel .ck-cartao__titulo { flex: 1 1 0; }

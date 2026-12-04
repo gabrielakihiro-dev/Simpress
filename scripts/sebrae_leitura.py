@@ -15,9 +15,10 @@ para não existir uma segunda cópia dele quando roda como ``__main__``.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, cast
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence, cast
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -123,6 +124,30 @@ def _antigos_a_ler(existentes: Any, cache: Any) -> "tuple[List[str], int, int]":
     return chaves, sem_utic, ja_lidos
 
 
+def _titulo_da_linha(texto: str, numero: str) -> str:
+    """Title only when the row's own line is ``<UTIC> - <title>``; otherwise empty (the raw row may carry a requester name)."""
+    for linha in (texto or "").splitlines():
+        achado = re.fullmatch(rf"\s*{re.escape(numero)}\s*[-–:]\s*(.+?)\s*", linha)
+        if achado and "Habilitada" not in achado.group(1):
+            return achado.group(1)
+    return ""
+
+
+def _ausentes_dashboard(itens: Sequence[Any], ignorados: Iterable[str], existentes: Any) -> List[Dict[str, str]]:
+    """Open in the SoftExpert queue and listed in column C, but not an open row of the Dashboard. Never keeps the raw row text."""
+    em_aberto: set = set()
+    for aberto in existentes["abertos"]:
+        try:
+            em_aberto.add(chave_do_numero(str(aberto.get("numero") or "")))
+        except ValueError:
+            continue
+    na_coluna_c = set(ignorados) - em_aberto
+    return [
+        {"numero": item.numero, "titulo": _titulo_da_linha(item.texto, item.numero), "habilitada_em": sebrae_softexpert.habilitada_da_lista(item.texto)}
+        for item in itens if item.numero in na_coluna_c
+    ]
+
+
 def executar(
     context: "BrowserContext",
     rotinas: Any,
@@ -138,6 +163,7 @@ def executar(
     log = lambda texto: rotinas.log("Sebrae", texto)  # noqa: E731
     pagina: Optional["Page"] = None
     triagem = None
+    ausentes: List[Dict[str, str]] = []
     lidos: List[ChamadoSoftExpert] = []
     erros: Dict[str, str] = {}
     try:
@@ -151,6 +177,9 @@ def executar(
             f"Lista: {len(itens)} chamado(s); {len(triagem.ignorados)} já no Dashboard, "
             f"{len(triagem.pendentes)} pendente(s), {len(triagem.novos)} novo(s)."
         )
+        ausentes = _ausentes_dashboard(itens, triagem.ignorados, existentes)
+        if ausentes:
+            log(f"{len(ausentes)} chamado(s) aberto(s) no SoftExpert sem linha aberta no Dashboard.")
         anteriores = (sebrae_novos.ler_novos(caminhos.novos, existentes["numeros"]) or {"chamados": []})["chamados"]
         a_ler = set(triagem.novos)
 
@@ -158,7 +187,7 @@ def executar(
             # Quem ainda não foi relido continua da execução anterior (se segue na listagem); só o fim com sucesso substitui de vez.
             relidos = {c.numero for c in lidos} | set(erros)
             restantes = [c for c in anteriores if c.numero in a_ler and c.numero not in relidos]
-            sebrae_novos.salvar_novos(caminhos.novos, [*lidos, *restantes], triagem.pendentes, len(triagem.ignorados), erros)
+            sebrae_novos.salvar_novos(caminhos.novos, [*lidos, *restantes], triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes)
 
         for numero in triagem.novos:
             rotinas.verificar_cancelamento(f"Cancelado antes de ler {numero}.")
@@ -172,7 +201,7 @@ def executar(
                 log(f"{numero}: lido.")
             # Saved after each ticket: a cancel or a crash keeps what was already read and what the previous run left.
             salvar_parcial()
-        sebrae_novos.salvar_novos(caminhos.novos, lidos, triagem.pendentes, len(triagem.ignorados), erros)
+        sebrae_novos.salvar_novos(caminhos.novos, lidos, triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes)
     except _LoginNaoConcluido:
         raise rotinas.RotinaErro(LOGIN_NAO_CONCLUIDO) from None
     finally:

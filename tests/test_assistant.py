@@ -3227,6 +3227,14 @@ class SugestaoCategoriaSebraeTest(unittest.TestCase):
         self.assertEqual((por_numero["UTIC-2026-0002"]["sugestao_categoria"], por_numero["UTIC-2026-0002"]["sugestao_tipo"]), ("", ""))
         self.assertEqual((por_numero["UTIC-2026-0001"]["sugestao_responsavel"], por_numero["UTIC-2026-0002"]["sugestao_responsavel"]), ("SIMPRESS", ""))
 
+    def test_ausentes_dashboard_chegam_so_com_numero_titulo_e_abertura(self) -> None:
+        corpo = {"importado": {"abertos": []}, "novos": {"formulario": [], "ausentes_dashboard": [
+            {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "texto": "Ana"}]}}
+        dados = SimpressApi(lambda metodo, caminho, params, dados: (200, corpo)).chamados_novos_sebrae()
+        self.assertEqual(dados["ausentes_dashboard_total"], 1)
+        self.assertEqual(dados["ausentes_dashboard"], [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}])
+        self.assertIn("ausentes_dashboard", TOOLS["chamados_novos_sebrae"].description)
+
     def test_descricao_e_prompt_dizem_que_e_so_sugestao(self) -> None:
         descricao = TOOLS["chamados_novos_sebrae"].description
         for trecho in ("sugestao_responsavel", "sugestao_categoria", "sugestao_tipo", "confirma na tela"):

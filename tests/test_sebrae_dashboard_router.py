@@ -294,6 +294,14 @@ class RotasSebraeTest(RotasBase):
         self.assertEqual(item["numero"], "UTIC-2026-1378")
         self.assertEqual([item["linha"][c] for c in "EKLN"], ["7303022", "ABC123", "Dell", "Curitiba"])
 
+    def test_aviso_aberto_no_softexpert_ausente_no_dashboard_so_traz_numero_titulo_e_data(self):
+        self.importar(montar())  # UTIC-2026-0001 is an open old row of this Dashboard
+        ausente = {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}
+        ja_aberto = {"numero": "UTIC-2026-0001", "titulo": "x", "habilitada_em": ""}
+        sebrae_novos.salvar_novos(self.caminhos.novos, [CHAMADO], [], 0, {}, ausentes_dashboard=[{**ausente, "texto": "Ana Souza"}, ja_aberto])
+        novos = self.cliente.get("/api/sebrae/novos").json()["novos"]
+        self.assertEqual(novos["ausentes_dashboard"], [ausente])
+
     def test_chamado_lancado_no_dashboard_some_da_lista_depois_de_nova_importacao(self):
         self.preparar_novos()
         self.importar(planilha(coluna_c=("UTIC-2026-1378",)))

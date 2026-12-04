@@ -215,6 +215,8 @@ export interface NovosSebrae {
   ignorados?: number;
   pendentes?: Array<{ numero: string; motivo: string }>;
   erros?: Record<string, string>;
+  /** Aberto no SoftExpert, na coluna C do Dashboard, mas sem linha aberta nele (só número, título e abertura). */
+  ausentes_dashboard?: Array<{ numero: string; titulo: string; habilitada_em: string }>;
   formulario?: ItemNovoChamado[];
 }
 

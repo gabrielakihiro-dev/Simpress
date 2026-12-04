@@ -2531,7 +2531,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     avisos.atualizar({ itens: [
       ...(novos?.pendentes || []).map((p) => `${p.numero}: pendente. ${p.motivo}`),
       ...Object.entries(novos?.erros || {}).map(([numero, motivo]) => `${numero}: não foi lido. ${motivo}`),
-    ] });
+    ], ausentes: novos?.ausentes_dashboard || [] });
   }
 
   function renderizar(dados: RespostaCargaSebrae, versaoDestaque = estado.destaqueVersao) {
