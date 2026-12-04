@@ -100,6 +100,9 @@ def _validar_xlsx(conteudo: bytes) -> None:
     ler_coluna_c(conteudo)
 
 
+MSG_INTERROMPIDA_SEM_ENVIO = "Rotina interrompida: D e R dos chamados já finalizados foram gravados só na cópia local; nada foi enviado ao SharePoint."
+
+
 def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tuple[Optional[Path], Dict[str, str], str]":
     """Coluna R na cópia de saída (ou, se ainda não há, na cópia importada). Devolve (arquivo, estado por chamado, erro)."""
     caminhos = sebrae_novos.caminhos_padrao(state_dir)
@@ -127,6 +130,34 @@ def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tu
                 except (OSError, FileBusyError, FileTransactionError):
                     pass  # só desliga o merge deste envio: ele aborta como antes se o SharePoint mudou
         return (saida if saida.is_file() else None), estados, ""
+
+
+def _gravar_r_no_resultado(
+    state_dir: Path, encerramentos: Dict[str, str], resultado: Dict[str, Any], log: Callable[[str], None],
+) -> Optional[Path]:
+    """D/R dos chamados ``ok``/outro técnico na cópia de saída; anota o estado por chamado no resultado."""
+    saida, estados, erro_r = _gravar_encerramentos(state_dir, encerramentos)
+    for item in resultado["resultados"]:
+        if item["numero"] in estados:
+            item["planilha"] = estados[item["numero"]]
+    resultado["planilha"] = erro_r
+    if erro_r:
+        log(erro_r)
+    return saida
+
+
+def _gravar_ao_interromper(
+    state_dir: Path, encerramentos: Dict[str, str], resultado: Dict[str, Any], log: Callable[[str], None],
+) -> None:
+    """Cancelada ou com erro no meio do lote: os já confirmados no SoftExpert ganham D/R na cópia local (sem enviar ao
+    SharePoint). Uma falha aqui só vai ao log; a interrupção original segue."""
+    if not encerramentos:
+        return
+    try:
+        if _gravar_r_no_resultado(state_dir, encerramentos, resultado, log) is not None:
+            log(MSG_INTERROMPIDA_SEM_ENVIO)  # fora de ``sharepoint``: a tela não pode ler isso como envio feito
+    except Exception as erro:  # noqa: BLE001 - não esconder a interrupção
+        log(f"Não consegui gravar D e R dos chamados já finalizados ({type(erro).__name__}).")
 
 
 def _descartar_pendentes(state_dir: Path, log: Callable[[str], None], envio_id: Optional[str] = None) -> bool:
@@ -363,19 +394,15 @@ def executar(
         try:
             _processar(context, rotinas, modulo, state_dir, job["numeros"], confirmar, resultado, encerramentos, salvar, agora, abas,
                        job.get("encerramentos_manuais") or {}, job.get("encerramentos") or {}, set(pendentes))
-        except rotinas.RotinaCancelada:
-            resultado["cancelado"] = True
+        except BaseException as interrupcao:
+            if isinstance(interrupcao, rotinas.RotinaCancelada):
+                resultado["cancelado"] = True
+            _gravar_ao_interromper(state_dir, encerramentos, resultado, log)
             raise
         if encerramentos:
-            saida, estados, erro_r = _gravar_encerramentos(state_dir, encerramentos)
-            for item in resultado["resultados"]:
-                if item["numero"] in estados:
-                    item["planilha"] = estados[item["numero"]]
-            resultado["planilha"] = erro_r
-            if erro_r:
-                log(erro_r)
+            saida = _gravar_r_no_resultado(state_dir, encerramentos, resultado, log)
             if saida is None:
-                resultado["sharepoint"] = fin.aviso_sharepoint(False, erro_r or "Nada novo para enviar ao SharePoint.")
+                resultado["sharepoint"] = fin.aviso_sharepoint(False, resultado["planilha"] or "Nada novo para enviar ao SharePoint.")
             else:
                 salvar()
                 resultado["sharepoint"] = _enviar_ao_sharepoint(context, rotinas, state_dir, saida, list(encerramentos), log, agora)

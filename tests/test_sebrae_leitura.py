@@ -177,11 +177,20 @@ class LeituraTest(unittest.TestCase):
         self.rodar(itens, {"UTIC-2026-0002": ChamadoSoftExpert("UTIC-2026-0002")})
         self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001", "UTIC-2026-0002"})))
 
-    def test_lista_vazia_mantem_a_fila_aberta_anterior(self):
+    def test_lista_completa_vazia_zera_a_fila_aberta_anterior(self):
+        # listar_chamados levanta em erro de paginação (nunca devolve parcial): lista vazia = central vazia, a fila anterior sai
         sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
         self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
         self.rotinas.agora_iso = lambda: "depois"
         self.rodar([], {})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("depois", frozenset()))
+        self.assertTrue(any("nenhum chamado fica marcado como aberto" in t for t in self.rotinas.logs))
+
+    def test_lista_sem_nenhum_utic_valido_mantem_a_fila_aberta_anterior(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        self.rodar([item("sem número", "lixo")], {})
         self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001"})))
         self.assertTrue(any("fila aberta da leitura anterior foi mantida" in t for t in self.rotinas.logs))
 

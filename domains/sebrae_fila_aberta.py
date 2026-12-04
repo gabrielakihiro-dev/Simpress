@@ -27,7 +27,7 @@ CODIGO = "chamado_aberto_softexpert"
 
 @dataclass(frozen=True)
 class Liberacao:
-    """``forcados``: UTICs que só passaram por ``forcar`` (o chamador grava a auditoria antes de escrever a cópia)."""
+    """``forcados``: UTICs que só passaram por ``forcar`` (o chamador grava a auditoria depois de gravar a cópia)."""
 
     fila_lida_em: str = ""
     forcados: Tuple[str, ...] = ()
@@ -77,7 +77,7 @@ def ainda_abertos(state_dir: Path, numeros: Iterable[str]) -> Tuple[str, List[st
 
 def exigir_fora_da_fila(state_dir: Path, numeros: Iterable[str], forcar: bool) -> Liberacao:
     """409 (``codigo`` = ``chamado_aberto_softexpert``) se algum de ``numeros`` ainda estava aberto na última leitura e
-    ``forcar`` não é True. Com ``forcar``, devolve os forçados; chame ``registrar_forcados`` antes de gravar a cópia."""
+    ``forcar`` não é True. Com ``forcar``, devolve os forçados; chame ``registrar_forcados`` depois de gravar a cópia."""
     lida_em, bloqueados = ainda_abertos(state_dir, numeros)
     if not bloqueados:
         return Liberacao(lida_em)
@@ -90,7 +90,7 @@ def exigir_fora_da_fila(state_dir: Path, numeros: Iterable[str], forcar: bool) -
 
 
 def registrar_forcados(state_dir: Path, liberacao: Liberacao) -> None:
-    """Auditoria "finalização forçada no Dashboard" (só número, data/hora e hora da leitura). Falha levanta: nada é gravado depois."""
+    """Auditoria "finalização forçada no Dashboard" (só número, data/hora e hora da leitura). Falha levanta: nenhuma rotina é disparada depois."""
     for numero in liberacao.forcados:
         fin.registrar_finalizacao_forcada(state_dir, numero, liberacao.fila_lida_em)
         logger.info("%s: finalização forçada no Dashboard (aberto na leitura da fila de %s).", numero, liberacao.fila_lida_em)

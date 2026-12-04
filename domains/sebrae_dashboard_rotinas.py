@@ -113,7 +113,8 @@ def finalizar_marcados(
         manuais = encerramentos_manuais(services, {n: r for n, r in com_r.items() if n in confirmados})
         disparar(services, numeros, pulados, encerramentos_manuais=manuais, encerramentos=com_r)
     except DomainError as erro:
-        return fechar_inativo(str(erro.detail), pulados)
+        # ``adiados``: foram à cópia sem D e R (só a fechar os grava) e a fechar não começou; a tela avisa que o Dashboard ficou sem FINALIZADO.
+        return {**fechar_inativo(str(erro.detail), pulados), "adiados": numeros}
     return {"iniciado": True, "motivo": "", "numeros": numeros, "pulados": pulados}
 
 

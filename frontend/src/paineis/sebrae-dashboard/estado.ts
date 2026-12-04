@@ -1186,7 +1186,7 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     ref.tentarRemover.hidden = !soft.pdfRemocaoPendente;
     const quando = formatarDataHora(soft.finalizacao?.em);
     ref.resultado.textContent = soft.processando ? "Finalizando no SoftExpert…"
-      : soft.cancelado && !soft.finalizacao ? "Finalização cancelada."
+      : soft.cancelado && !soft.finalizacao ? resumoResultado({ resultados: [], cancelado: true }) // "Finalização cancelada." + o Dashboard ficou sem FINALIZADO
       : soft.finalizacao ? `${textoResultado(soft.finalizacao)}${quando ? ` · ${quando}` : ""}` : "";
     ref.resultado.dataset.estado = soft.processando ? "andamento" : soft.finalizacao?.status || (soft.cancelado ? "cancelado" : "");
     ref.orientacao.hidden = soft.novo || soft.processando || soft.finalizacao?.status !== "nao_encontrado";
@@ -2930,7 +2930,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         + `Baseado no Dashboard importado${quando ? ` em ${quando}` : ""}. Para não perder edições de outras pessoas, importe a versão atual antes.`
         + (finalizar.length && !finalizarSoftExpert ? " Dashboard atualizado; nenhum chamado foi finalizado no SoftExpert." : "")
         + (avisoExcluidos ? ` ${avisoExcluidos}` : "")
-        + (envio.tipo === "warning" ? ` ${envio.texto}` : ""),
+        // com a fechar iniciada, o status também diz que D e R dos que vão à rotina entram só depois da confirmação do SoftExpert
+        + (envio.tipo === "warning" || dados.fechar?.iniciado ? ` ${envio.texto}` : ""),
         avisoExcluidos || envio.tipo === "warning" ? "alerta" : "ok");
       definirEnvioDisponivel(true);
       app.showToast(envio.texto, envio.tipo);

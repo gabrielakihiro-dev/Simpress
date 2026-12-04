@@ -148,15 +148,17 @@ def _ausentes_dashboard(itens: Sequence[Any], ignorados: Iterable[str], existent
     ]
 
 
-def _fila_aberta(itens: Iterable[Any]) -> Optional[List[str]]:
-    """UTIC (formato canônico) de cada item da listagem; ``None`` quando nenhum é válido, para não apagar a fila anterior."""
+def _fila_aberta(itens: Sequence[Any]) -> Optional[List[str]]:
+    """UTIC (formato canônico) de cada item da listagem completa. Lista vazia devolve ``[]`` e zera a fila anterior (a central
+    está vazia: ``listar_chamados`` levanta em erro de paginação e nunca devolve lista parcial). ``None`` (mantém a anterior) só
+    quando há itens e nenhum tem UTIC válido: a leitura dos números falhou, não a fila."""
     numeros: set[str] = set()
     for item in itens:
         try:
             numeros.add(chave_do_numero(str(getattr(item, "numero", "") or "")))
         except ValueError:
             continue
-    return sorted(numeros) or None
+    return sorted(numeros) if numeros or not itens else None
 
 
 def executar(
@@ -184,10 +186,13 @@ def executar(
         except modulo.SessaoExpirada:
             raise rotinas.RotinaErro(LOGIN_NAO_CONCLUIDO) from None
         # Fila completa (só os UTIC) e a hora da listagem: a última leitura diz se um chamado ainda está aberto no SoftExpert
-        # antes de o Dashboard receber D=FINALIZADO à mão (decisão do usuário, 03/12/2026). Lista vazia não substitui a anterior.
+        # antes de o Dashboard receber D=FINALIZADO à mão (decisão do usuário, 03/12/2026). A listagem completa substitui a anterior,
+        # mesmo vazia; falha ou exceção (inclusive SessaoExpirada) não chega aqui e a anterior fica.
         fila, fila_lida_em = _fila_aberta(itens), rotinas.agora_iso()
         if fila is None:
-            log("A lista veio vazia; a fila aberta da leitura anterior foi mantida.")
+            log("Nenhum número UTIC válido na lista; a fila aberta da leitura anterior foi mantida.")
+        elif not fila:
+            log("A lista da central veio vazia; nenhum chamado fica marcado como aberto no SoftExpert.")
         triagem = triar_novos({item.numero: item.texto for item in itens}, existentes["numeros"])
         log(
             f"Lista: {len(itens)} chamado(s); {len(triagem.ignorados)} já no Dashboard, "

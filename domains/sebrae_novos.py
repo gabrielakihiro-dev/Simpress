@@ -262,8 +262,9 @@ def salvar_novos(
     fila_aberta: Optional[Sequence[str]] = None,
     fila_lida_em: str = "",
 ) -> None:
-    """``fila_aberta``: UTIC of the whole SoftExpert queue (only numbers) listed at ``fila_lida_em``; ``None`` keeps the previous list
-    and date (an empty or failed listing never erases the last good one; decision of the user, 03/12/2026)."""
+    """``fila_aberta``: UTIC of the whole SoftExpert queue (only numbers) listed at ``fila_lida_em``; ``[]`` (a complete, empty
+    listing) clears it; ``None`` keeps the previous list and date (a failed listing never erases the last good one; decision of
+    the user, 03/12/2026)."""
     if fila_aberta is None:
         anterior = ler_fila_aberta(caminho)
         fila_lida_em, fila_aberta = (anterior[0], sorted(anterior[1])) if anterior else ("", [])

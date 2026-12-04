@@ -31,7 +31,7 @@ from domains import (
 from domains import sebrae_categoria  # noqa: F401 - reexportado: os testes fazem patch.object(rota_sebrae.sebrae_categoria, ...)
 from domains.sebrae_chamados import chave_do_numero, mascarar_cpfs
 from domains import sebrae_dashboard_atualizacao as atualizacao, sebrae_dashboard_importacao as importacao, sebrae_dashboard_tela as tela
-from domains import sebrae_dashboard_rotinas as rotinas, sebrae_fila_aberta
+from domains import sebrae_dashboard_rotinas as rotinas
 from domains.sebrae_dashboard import DashboardInvalido, ler_coluna_c
 from domains.sebrae_dashboard_tela import NOME_ATUALIZADO as NOME_ATUALIZADO, SebraeDashboardServices as SebraeDashboardServices  # reexportados (main.py e testes)
 
@@ -279,12 +279,19 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
             rotinas.exigir_sem_finalizacao(services, "Aguarde a finalização ou o envio em andamento antes de atualizar o Dashboard. Nada foi gravado.")
             confirmados = dict.fromkeys(payload.confirmar_outro_tecnico, "") if payload.finalizar_softexpert else None
             # Os que vão à fechar entram na cópia sem D/R (a fechar grava depois do ok); o FINALIZADO que fica passa pela fila (409).
-            adiar = (lambda marcados: rotinas.triar_marcados(services, marcados)[0]) if payload.finalizar_softexpert else None
+            adiados: List[str] = []
+
+            def adiar(marcados: Mapping[str, Any]) -> List[str]:
+                adiados[:] = rotinas.triar_marcados(services, marcados)[0]
+                return adiados
+
             importado, resultado, conteudo, gravada, edicoes = _gravar_atualizacao(
-                payload.chamados, payload.edicoes, exigir_encerramento=True, confirmados=confirmados, adiar=adiar, forcar=payload.forcar_finalizacao,
+                payload.chamados, payload.edicoes, exigir_encerramento=True, confirmados=confirmados,
+                adiar=adiar if payload.finalizar_softexpert else None, forcar=payload.forcar_finalizacao,
             )
             fechar = (
-                rotinas.fechar_inativo("A cópia de saída não foi gravada; nada foi finalizado.") if not gravada
+                # o download já saiu sem D e R dos adiados: ``adiados`` faz a tela avisar que o Dashboard ficou sem FINALIZADO
+                {**rotinas.fechar_inativo("A cópia de saída não foi gravada; nada foi finalizado."), "adiados": list(adiados)} if not gravada
                 else rotinas.finalizar_marcados(services, {**{c.numero: {"D": c.D, "R": c.R} for c in payload.chamados}, **edicoes}, payload.confirmar_outro_tecnico)
                 if payload.finalizar_softexpert
                 else rotinas.fechar_inativo("finalização no SoftExpert não confirmada")
@@ -466,8 +473,6 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
                 importado = sebrae_novos.ler_existentes(services.caminhos().existentes) or {}
                 guardado = next((a.get("valores") or {} for a in importado.get("abertos", []) if str(a.get("numero")) == numero), {})
                 atualizacao.exigir_outro_tecnico(numero, {**guardado, "R": quando})
-            if confirmados:  # "outro técnico" com o chamado aberto na última leitura: 409 sem forcar (sem cópia gravada, a checagem é esta)
-                sebrae_fila_aberta.registrar_forcados(pasta, sebrae_fila_aberta.exigir_fora_da_fila(pasta, confirmados, payload.forcar_finalizacao))
             rotinas.disparar(services, [numero], encerramentos_manuais=rotinas.encerramentos_manuais(services, confirmados), encerramentos={numero: quando})
             return JSONResponse({"iniciado": True, "numeros": [numero]}, status_code=202, headers={"Cache-Control": "no-store"})
 

@@ -406,6 +406,29 @@ class FinalizarTest(FecharBase):
         self.assertEqual(self.rotinas.enviadas, [])
         # A is finalized in SoftExpert: the date stays in the state so the next "Atualizar Dashboard" re-applies it
         self.assertEqual(fin.encerramentos_registrados(self.dir), {A: "30/10/2026 14:05"})
+        # Revisão de 03/12/2026: o 1º (ok) já ganha D e R na cópia local mesmo com o cancelamento no 2º; nada vai ao SharePoint
+        saida = self.saida.read_bytes()
+        self.assertRegex(linha_xml(saida, 2), R_1405)
+        self.assertIn("FINALIZADO", linha_xml(saida, 2))
+        self.assertNotIn("FINALIZADO", linha_xml(saida, 3))
+        self.assertEqual(self.por_numero()[A]["planilha"], "gravado")
+        self.assertIn(sebrae_fechar.MSG_INTERROMPIDA_SEM_ENVIO, self.rotinas.logs)
+
+    def test_interrupcao_que_nao_e_cancelamento_tambem_grava_d_e_r_do_ok_e_relanca(self):
+        self.descrever(A, B)
+        with self.assertRaises(KeyboardInterrupt):  # erro comum por chamado vira "erro"; só o que interrompe o lote sobe
+            self.rodar({A: ok(), B: KeyboardInterrupt()}, [A, B])
+        self.assertRegex(linha_xml(self.saida.read_bytes(), 2), R_1405)
+        self.assertNotIn("FINALIZADO", linha_xml(self.saida.read_bytes(), 3))
+        self.assertEqual(self.rotinas.enviadas, [])
+
+    def test_falha_ao_gravar_d_e_r_no_cancelamento_nao_esconde_o_cancelamento(self):
+        self.descrever(A, B)
+        self.rotinas.cancelar_no = 2
+        with patch.object(sebrae_fechar, "_gravar_encerramentos", side_effect=OSError("disco")), self.assertRaises(RotinaCancelada):
+            self.rodar({A: ok(), B: ok()}, [A, B])
+        self.assertTrue(any("Não consegui gravar D e R" in t for t in self.rotinas.logs))
+        self.assertTrue(self.resultado()["cancelado"])
 
     def test_sem_dashboard_importado_grava_aviso_e_nao_envia(self):
         sebrae_novos.caminho_planilha(self.caminhos).unlink()

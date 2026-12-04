@@ -602,6 +602,8 @@ test("Atualizar Dashboard confirma, finaliza em massa e mostra o resultado por c
   expect(corpoEnvio.enviar_sharepoint).toBe(true);
   expect(download.suggestedFilename()).toBe("Dashboard Operacional_SEBRAE.xlsx");
   await expect(painel.locator('#sebrae-fechar[aria-busy="true"] #sebrae-fechar-status')).toContainText("Finalizando no SoftExpert");
+  // o arquivo baixado sai sem D e R do chamado que vai à fechar: o status do download diz isso
+  await expect(painel.locator("#sebrae-atualizar-status")).toContainText("D e R de UTIC-2026-1200 entram no Dashboard só depois da confirmação do SoftExpert.");
   const cartao = painel.locator('#sebrae-finalizados-lista details.sebrae-finalizado[data-numero="UTIC-2026-1200"]');
   await expect(cartao.locator("> summary")).toContainText("UTIC-2026-1200 · Teclado sem resposta · Camila Vitoria Lopes de Oliveira", { timeout: 10000 });
   await expect(painel.getByText("Finalização no SoftExpert terminada")).toHaveCount(0); // o cartão finalizado substitui o texto e a linha de resultado
