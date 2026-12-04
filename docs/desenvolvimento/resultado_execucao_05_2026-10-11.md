@@ -1,5 +1,7 @@
 # Execução 05 — Validar o cliente real no modo local
 
+> Documento histórico de 11/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Data: 11/10/2026. Escopo: achado 5, criticidade alta.
 Modelo recomendado no roteiro: GPT-6.1 Sol, raciocínio high.
 

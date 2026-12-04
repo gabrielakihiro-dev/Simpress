@@ -18,14 +18,14 @@ Validar e corrigir a experiência do Cockpit nos tamanhos previstos pelo prompt 
 
 ## Verificações
 
-Confira Home, Transporte, Resumo e Automação, além dos painéis Chamados, Comparação, Histórico de apelidos e Relatório mensal, em 390×844, 768×1024, 1024×768, 1200×800 e 1440×900, em tema claro e escuro. Em nenhuma resolução deve haver rolagem horizontal da página nem elemento além da borda direita.
+Confira Home, Transporte, Resumo e Automação, Chamados (F5) e OS (F6), além da Comparação (seção do Resumo, F3) e dos painéis Histórico de apelidos e Relatório mensal, de 320px a 2560px (por exemplo 320×640, 390×844, 768×1024, 1024×768, 1200×800, 1440×900 e 2560×1440), em tema claro e escuro. Em nenhuma resolução deve haver rolagem horizontal da página nem elemento além da borda direita.
 
 Verifique:
 
 - Abaixo de 1200px, a disposição muda (empilhar, recolher, virar card) sem esconder campos, botões, filtros ou painéis e sem rolagem horizontal da página.
 - Pílulas de filtro quebram linha; textos longos usam ellipsis sem perder o valor completo acessível.
 - Lista e detalhe da Home, formulário de Transporte e console da Automação reorganizam sem ocultar ações.
-- A tabela e o detalhe de cada ferramenta mantêm a largura e continuam alcançáveis pela rolagem horizontal em telas estreitas.
+- A tabela e o detalhe de cada ferramenta cabem na largura de 320px a 2560px, sem rolagem horizontal da página (tabelas viram cartões, quebram linha ou truncam com valor completo acessível).
 - Histórico de apelidos continua com filtros, tabela, detalhe e timeline acessíveis; o modal antigo continua funcionando.
 - Relatório mensal mantém cartões, gráficos, tabela, prévia, `Copiar texto`, `Exportar planilha` e seletor de mês acessíveis.
 - A sincronização Sebrae continua acessível, ainda que recolhida.
@@ -35,7 +35,7 @@ Verifique:
 Rode `npm run verify` e `npm run test:ui:e2e`; corrija falhas atribuíveis a esta etapa. Revise `git diff --check` e os arquivos preparados. Faça commit local somente se autorizado; não faça push sem autorização.
 
 
-A largura mínima pertence ao shell da aplicação. O documento mantém a largura da janela e o `body` permite rolagem horizontal; assim o navegador não amplia automaticamente sua área de layout em dispositivos de toque, e abas e ferramentas continuam clicáveis.
+Não há largura mínima no shell: de 320px a 2560px a página não tem rolagem horizontal e não usa `min-width:1200px` (regra em `14-responsividade-todas-resolucoes.md`); abas e ferramentas continuam clicáveis.
 
 ## Acessibilidade transversal (26/11/2026)
 

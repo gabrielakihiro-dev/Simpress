@@ -1,3 +1,5 @@
+> Documento histórico de 17/10/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 # Auditoria técnica full-stack — 17/10/2026
 
 **Escopo:** back-end, front-end, persistência, CI e conformidade com o `AGENTS.md`, sem alterar código. O conteúdo de planilhas e JSONs operacionais não foi aberto: só foram lidos nomes, tamanhos e datas dos arquivos em `data/state/`.

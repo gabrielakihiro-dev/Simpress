@@ -49,7 +49,7 @@ Fora da numeração: [Ver a saúde local e limpar temporários](#ver-a-saúde-lo
 | Inventário Simpress (`EquipamentosDetalhes`) | enviado pela tela (seção 4) | Busca, transferência, exportação |
 | Inventário do Endpoint (`InvAllComputersSummary`) | enviado pela tela (seção 4) | Hostname e comparação |
 | `(MODELO) - TRANSFERENCIA SIMPRESS.xlsx` | enviado pela tela, no importador de modelo (a cópia local fica em `data/planilhas_entrada/_modelos`) | Gerar transferência |
-| `EquipamentosDetalhes-exportacao.xlsx` | pasta `modelos` | Botão **Exportar Excel** (barra do topo do **Resumo**, F3) |
+| `EquipamentosDetalhes-exportacao.xlsx` (arquivo local, fora do Git) | pasta `modelos` | Botão **Exportar Excel** (barra do topo do **Resumo**, F3) |
 
 Sem algum desses arquivos o sistema abre normalmente; só as funções que dependem dele ficam indisponíveis.
 

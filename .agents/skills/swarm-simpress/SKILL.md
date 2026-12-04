@@ -19,8 +19,8 @@ description: Orquestra trabalhos paralelos grandes no Simpress com `/swarm`, dis
 
 | Modelo e esforço | Papel no `simpress-maestro` | `workspace` | Uso no `/swarm` |
 |---|---|---|---|
-| **Hydrogen (Low)** | `batedor`, `documentador` (leitura/glossário) | `"inherit"` (ou `"share"` se editar `.md`) | Busca em volume, resumo de logs/erros (`arquivo:linha`) e conferência com `GLOSSARY.md` |
-| **Hydrogen (Medium)** | `executor`, `testador`, `testador-e2e`, `front-react`, `documentador` | `"share"` (autores em paralelo); `"inherit"` (leitura) | Execuções diretas e refatorações, testes Python/TDD, Playwright + WCAG 2.2 AA, React e `.md` |
+| **Hydrogen (Low)** | `batedor`, `documentador` (Low–Medium; `.md` e glossário) | `"inherit"` (ou `"share"` se editar `.md`) | Busca em volume, resumo de logs/erros (`arquivo:linha`) e conferência com `GLOSSARY.md` |
+| **Hydrogen (Medium)** | `executor`, `testador`, `testador-e2e`, `front-react` | `"share"` (autores em paralelo); `"inherit"` (leitura) | Execuções diretas e refatorações, testes Python/TDD, Playwright + WCAG 2.2 AA e React |
 | **Hydrogen (High)** | `depurador`, `executor` (multiarquivo complexo) | `"share"` | Depuração de causa raiz (teto 3 ciclos) e execuções diretas complexas |
 | **Neon (Medium / High)** | `revisor` (Medium/High), `implementador` (High), `arquiteto` (High, 1ª tentativa) | `"inherit"` (`revisor`, `arquiteto`); `"share"` (`implementador`) | Ponytail `/review`, auditoria de segurança/LGPD, segunda opinião, automações críticas e arquitetura |
 | **Carbon (High / xHigh)** | `arquiteto` (ou impasse de `implementador`/`depurador`) | `"inherit"` (`"share"` se editar) | **Somente escalonamento** quando o Neon (High) não conseguir resolver |

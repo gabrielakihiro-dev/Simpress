@@ -1,3 +1,5 @@
+> Documento histórico de outubro de 2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 # Mapa de CSS duplicado e `!important`
 
 Relatório de leitura (item 7 da auditoria do front-end). **Nenhum CSS foi alterado.** Serve de guia para limpezas futuras, uma por vez, com prints antes/depois (skill `ajuste-visual-ui`).

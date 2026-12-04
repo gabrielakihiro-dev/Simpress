@@ -58,7 +58,7 @@ Para não desperdiçar tokens com polling desnecessário, utilize **SEMPRE** a f
 ## 3. Mapeamento de Sessões do Claude Code e Repositórios
 
 - **Diretório das sessões do Claude Code:**
-  `C:\Users\Gabriel\.claude\projects\C--Users-Gabriel-Desktop-Empresa\*.jsonl`
+  `%USERPROFILE%\.claude\projects\<pasta do repositório>\*.jsonl`
   - Ordene por data de modificação (`LastWriteTime`) para identificar as sessões ativas.
   - Subagentes ficam em: `<session_id>\subagents\*.jsonl`.
 - **Worktrees do Git:**

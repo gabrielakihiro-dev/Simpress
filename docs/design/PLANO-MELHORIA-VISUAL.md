@@ -1,8 +1,10 @@
 # Plano: melhoria visual do Simpress (tokens, blocos, textos, animações)
 
+> Documento histórico de 04/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 ## Context
 
-Pedido: usar o melhor de 5 repositórios (ui-ux-pro-max-skill, taste-skill, awesome-claude-design, design-md-chrome, design-motion-principles) para analisar todo o visual do Simpress e melhorar blocos, organização, textos e animações, e entregar um prompt melhorado + plano. **Tudo que for criado fica dentro de `C:\Users\Gabriel\Desktop\Empresa\Simpress`.**
+Pedido: usar o melhor de 5 repositórios (ui-ux-pro-max-skill, taste-skill, awesome-claude-design, design-md-chrome, design-motion-principles) para analisar todo o visual do Simpress e melhorar blocos, organização, textos e animações, e entregar um prompt melhorado + plano. **Tudo que for criado fica dentro de `%USERPROFILE%\Desktop\Empresa\Simpress`.**
 
 O Simpress já tem um design Cockpit aprovado (`AGENTS.md`: layout idêntico ao artefato de referência, ajustes pontuais, IDs/ARIA/`data-*` e rótulos aprovados intocáveis). Por isso o plano é **cirúrgico e incremental**, não um redesign. Auditoria feita só por leitura de código (3 agentes); **nenhuma tela foi renderizada ainda**, então o primeiro passo é medir no navegador.
 

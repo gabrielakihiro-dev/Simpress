@@ -222,6 +222,10 @@ Todas são opcionais. Defina-as no PowerShell antes de iniciar o servidor ou as 
 | `SIMPRESS_ANNOTATIONS_DIR` | Pasta das anotações do histórico, no lugar da escolhida automaticamente (relativa à pasta do projeto ou absoluta). |
 | `SIMPRESS_UX_SEM_ENVIO=1` | Recusa qualquer envio real ao UX; a simulação continua. |
 | `SIMPRESS_OUTLOOK_SEM_ENVIO=1` | Recusa o envio real pelo Outlook; **Abrir no Outlook** continua. |
+| `SIMPRESS_ENDPOINT_SEM_REMOCAO=1` | Recusa a remoção real no Endpoint Central (botão **Remover mais antigo**): o diálogo é cancelado sem remover. |
+| `SIMPRESS_ACESSO_REDE=1`, `SIMPRESS_ACESSO_TAILSCALE=1` e `SIMPRESS_IP_TAILSCALE` | Modo celular, desligado por padrão: aceita também aparelhos da rede local ou da rede Tailscale (`100.64.0.0/10`); `SIMPRESS_IP_TAILSCALE` informa o IP do PC na Tailscale, no lugar do lido por `tailscale ip -4`. Cada `iniciar_servidor_celular*.bat` define a variável do seu modo; veja `docs/guias/acesso-celular.md`. |
+| `SIMPRESS_AVISOS=0` | Desliga os avisos do Windows (notificação) das rotinas de automação. |
+| `SIMPRESS_INSTALADOR_SEM_PERGUNTA=1` | O `instalar_primeira_vez.bat` não pergunta, no fim, se deve iniciar o servidor. |
 | `SIMPRESS_TRANSFER_ORIGIN_*` | Contato padrão da retirada (veja acima). |
 
 ## Iniciar e abrir a aplicação
@@ -403,7 +407,7 @@ Depois do download, o mesmo clique envia a planilha ao UX Simpress (rotina `ux_a
 
 O **Catálogo de Unidades** permite consultar unidades e manter unidades personalizadas. O painel mostra o selo **SEDE** na lista e no detalhe (que traz cidade, UF, endereço, CEP e CNPJ da unidade selecionada); os botões **Copiar CNPJ** e **Copiar CEP** copiam os valores e a interface informa sucesso ou falha. **Nova unidade** abre o formulário dentro do próprio painel, e o lápis ao lado do CNPJ (na lista e no detalhe) abre a unidade para editar, com o foco no campo CNPJ. Desde 31/10/2026 não existe mais o modal "Gerenciar unidades" nem o botão "Fluxo completo".
 
-A barra superior tem **Home** (F1), **Transporte** (F2), **Resumo** (F3, abre o painel de ferramenta com os ativos por regional, filtráveis por categoria, e a Comparação), **Automação** (F4), **Chamados** (F5, o antigo painel Chamados Sebrae) e **OS** (F6, o antigo painel Chamados com a tabela de ordens de serviço). Abaixo de 1200 px, **Chamados** e **OS** saem da barra e aparecem no menu **Ferramentas**. O menu **Ferramentas** agrupa os painéis (**Histórico de apelidos** F7, **Relatório mensal** F8, além de **Chamados** e **OS** em telas menores) e o catálogo (**Catálogo de unidades**). Cada aba da barra mostra, bem pequeno e centralizado embaixo do nome, o atalho F1 a F6 (sem aumentar a altura da barra; escondido abaixo de 768 px e entre 1200 e 1289 px, onde não cabe). Com um painel de ferramenta aberto, o cabeçalho (título, atalho e **Voltar**) fica fixo e só o conteúdo abaixo rola. O assistente abre com F9. Desde 31/10/2026 o menu não tem mais **Atualizar planilhas** nem **Exportar Excel** (este agora fica na seção **Comparação** do **Resumo**). O painel **Histórico de apelidos** (F7) concentra o histórico de alterações, com filtros e as ações de restaurar e excluir; a janela **Histórico de alterações** foi removida. O F7 não exibe eventos de séries iniciadas por `VMWARE` ou `GOOGLECLOUD` (máquinas virtuais do próprio Sebrae); o filtro vale só para a exibição e nada é apagado do histórico.
+A barra superior tem **Home** (F1), **Transporte** (F2), **Resumo** (F3, abre o painel de ferramenta com os ativos por regional, filtráveis por categoria, e a Comparação), **Automação** (F4), **Chamados** (F5, o antigo painel Chamados Sebrae) e **OS** (F6, o antigo painel Chamados com a tabela de ordens de serviço). Abaixo de 1200 px, **Chamados** e **OS** saem da barra e aparecem no menu **Ferramentas**. O menu **Ferramentas** agrupa os painéis (**Histórico de apelidos** F7, **Relatório mensal** F8, **Cobertura** F10 e **Lembretes**, além de **Chamados** e **OS** em telas menores) e o catálogo (**Catálogo de unidades**). Cada aba da barra mostra, bem pequeno e centralizado embaixo do nome, o atalho F1 a F6 (sem aumentar a altura da barra; escondido abaixo de 768 px e entre 1200 e 1289 px, onde não cabe). Com um painel de ferramenta aberto, o cabeçalho (título, atalho e **Voltar**) fica fixo e só o conteúdo abaixo rola. O assistente abre com F9. Desde 31/10/2026 o menu não tem mais **Atualizar planilhas** nem **Exportar Excel** (este agora fica na seção **Comparação** do **Resumo**). O painel **Histórico de apelidos** (F7) concentra o histórico de alterações, com filtros e as ações de restaurar e excluir; a janela **Histórico de alterações** foi removida. O F7 não exibe eventos de séries iniciadas por `VMWARE` ou `GOOGLECLOUD` (máquinas virtuais do próprio Sebrae); o filtro vale só para a exibição e nada é apagado do histórico.
 
 A aba **Home** concentra a busca por série, apelido/hostname, modelo, cidade ou usuário. A lista de equipamentos tem os filtros **Todos**, **Sem usuário**, **7+ dias** e **Divergentes**; o selo **Sem usuário** de um notebook ou MacBook leva à seção **Sem usuário** do **Resumo**, que lista os notebooks sem usuário do Endpoint nem manual mesmo sem comparação salva. Após selecionar um equipamento, a tela permanece nela; abra **Transporte** manualmente para preencher a transferência e acessar a barra de ações, fixa na base da tela.
 
@@ -595,6 +599,9 @@ domains/history_annotations.py      Anotações do histórico de planilhas
 domains/assistant_*.py              Assistente: OpenRouter, ferramentas, máscara LGPD e conversa
 domains/sebrae_*.py                 Chamados novos do Sebrae: Dashboard, SoftExpert, cruzamento e cópia atualizada
 domains/chrome_automation.py        Disparo e acompanhamento das rotinas do Chrome de automação
+domains/chrome_ocioso.py            Fecha o Chrome de automação após um tempo sem rotina (opcional, desligado por padrão)
+domains/configuracao_local.py       Configuração local pelo site: contas das automações, links internos e chaves de IA
+domains/endpoint_remocao.py         Remoção do computador antigo no Endpoint Central (Comparação > Apelidos), só com confirmação
 domains/monthly_report.py           Relatório mensal de operações
 domains/endpoint_lookup.py          Consulta ao vivo no Endpoint e controle remoto pelo Chrome de automação
 domains/endpoint_removals.py        Hostnames duplicados do Endpoint descartados e restaurados
@@ -635,6 +642,7 @@ frontend/partials/                   Partes do static/index.html, montadas pelo 
 static/                              Interface web, scripts e arquivos locais de estilo/fonte/ícone
 frontend/src/                        React + TypeScript (fonte de static/dist/, gerado pelo Vite)
 frontend/src/aplicacao/              Funcionalidades da interface (app.ts monta o contexto e publica as ações)
+frontend/src/api.ts                  Único auxiliar de requisição JSON da interface (apiFetch)
 scripts/build/copy_ui_assets.cjs           Cópia dos recursos locais para a interface
 scripts/build/lucide-subset.cjs            Recorte dos ícones Lucide usados pela interface
 scripts/bootstrap_environment.py     Criação do ambiente virtual e instalação das dependências fixadas
@@ -652,6 +660,7 @@ scripts/avisos_windows.py            Avisos do Windows (notificação) da automa
 scripts/verificar_usuarios_endpoint.py  Conferência das pendências de usuário logado no Endpoint
 scripts/prepare_*_downloads.py       Publicação de downloads recentes nas pastas de entrada
 scripts/check_update.py              Oferta de atualização para a tag publicada mais nova
+scripts/gerar_tipos_api.py           Gera os tipos TypeScript da API a partir do OpenAPI (frontend/src/api-tipos.gerado.d.ts)
 scripts/check_secrets.py             Busca de credenciais em arquivos versionados
 scripts/verify.cjs                   Verificação completa (npm run verify)
 data/planilhas_entrada/               Modelo de transferência e planilhas locais
@@ -665,6 +674,7 @@ tests/                                Testes Python e JavaScript
 requirements.txt                     Dependências Python fixadas
 package.json / package-lock.json     Dependências de desenvolvimento da interface
 iniciar_servidor.bat                  Inicializador local para Windows
+iniciar_servidor_celular*.bat        Inicializador com acesso pelo celular (Wi-Fi ou Tailscale), opcional
 instalar_primeira_vez.bat             Instalação completa em uma máquina nova
 executar_automacao.bat                Menu das rotinas do Chrome de automação
 .env.example                          Modelo do .env do assistente (OpenRouter ou DeepSeek)

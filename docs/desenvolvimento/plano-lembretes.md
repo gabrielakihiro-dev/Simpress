@@ -1,5 +1,7 @@
 # Plano: ferramenta Lembretes substitui Termos
 
+> Documento histórico de 11/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Especificação: `docs/cockpit-prompts/18-lembretes.md` (textos aprovados em 11/11/2026).
 
 ## Como executar

@@ -1,6 +1,6 @@
 ---
 name: refatorador
-description: "Sonnet 5.5. Refatoração sem mudar comportamento (quebrar static/app.js, consolidar tema claro, limpar main.py). Usar no lugar do executor quando o pedido é reorganizar código, não mudar o que ele faz."
+description: "Sonnet 5.5. Refatoração sem mudar comportamento (quebrar arquivos grandes de frontend/src/, consolidar tema claro, limpar main.py). Usar no lugar do executor quando o pedido é reorganizar código, não mudar o que ele faz."
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: claude-sonnet-5-5
 ---

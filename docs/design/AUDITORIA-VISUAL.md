@@ -1,5 +1,7 @@
 # Auditoria visual do Simpress (B0, somente leitura)
 
+> Documento histórico de 04/11/2026; caminhos citados podem não existir mais (a interface está em `frontend/src/` desde 17/11/2026).
+
 Origem: seção "Achados confirmados" do plano (`docs/design/PLANO-MELHORIA-VISUAL.md`), reconferida em 03/11/2026 contra o código atual. Cada achado tem arquivo:linha, gravidade (alta, média, baixa) e certeza (alta = lido no código e/ou calculado; média = lido mas depende de renderização; baixa = herdado do plano, não reconferido).
 
 Método e limites que valem para tudo abaixo:
