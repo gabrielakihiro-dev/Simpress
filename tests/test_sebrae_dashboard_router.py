@@ -208,6 +208,77 @@ class OsNovaSugeridaRotasTest(unittest.TestCase):
         saida = G.valores_dos_chamados(base64.b64decode(resposta.json()["conteudo_base64"]))
         self.assertEqual(saida[2][G.COLUNAS_DE_DADO.index("E")], "150")
 
+    def os_juntas(self):
+        return self.cliente.get("/api/sebrae/novos").json()["importado"]["abertos"][0]["os_juntas"]
+
+    def test_manter_as_duas_grava_so_localmente_e_o_cartao_traz_a_junta_sem_mudar_a_e(self):
+        oracle = [self.oracle("100"), self.oracle("200")]
+        estado = self.montar_cliente(oracle)
+        self.assertEqual(estado["abertos"][0]["os_juntas"], [])  # padrão: lista vazia
+        resposta = self.cliente.put("/api/sebrae/chamados/UTIC-2026-0001/os-juntas", json={"os": "200"})
+        self.assertEqual((resposta.status_code, resposta.json()), (200, {"ok": True}))
+        self.assertEqual(resposta.headers["cache-control"], "no-store")
+        gravado = json.loads((fin.pasta_estado(self.caminhos.existentes) / "sebrae_os_recusadas.json").read_text(encoding="utf-8"))
+        self.assertEqual(gravado, {"version": 1, "recusadas": {}, "juntas": {"UTIC-2026-0001": ["200"]}})
+        self.assertIsNone(self.os_nova())  # a sugestão some
+        self.assertEqual(self.os_juntas(), ["200"])
+        self.assertEqual(self.atualizar(estado).status_code, 422)  # as duas abertas: a E não muda
+        oracle[1] = {**self.oracle("200"), "data_conclusao": "2026-12-03T10:00:00"}
+        self.assertEqual(self.os_juntas(), [])  # a junta finalizada só some do cartão
+        self.assertIsNone(self.os_nova())
+
+    def test_manter_as_duas_com_a_os_da_e_finalizada_troca_a_e_pela_junta_na_gravacao(self):
+        oracle = [self.oracle("100"), self.oracle("200")]
+        estado = self.montar_cliente(oracle)
+        self.assertEqual(self.cliente.put("/api/sebrae/chamados/UTIC-2026-0001/os-juntas", json={"os": "200"}).status_code, 200)
+        oracle[0] = {**self.oracle("100"), "data_conclusao": "2026-12-03T10:00:00"}
+        self.assertEqual(self.os_juntas(), ["200"])  # até a gravação a E ainda é a 100
+        resposta = self.atualizar(estado)
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        self.assertEqual([(g["numero"], g["celulas"]) for g in resposta.json()["linhas"]], [("UTIC-2026-0001", ["E"])])
+        saida = G.valores_dos_chamados(base64.b64decode(resposta.json()["conteudo_base64"]))
+        self.assertEqual(saida[2][G.COLUNAS_DE_DADO.index("E")], "200")
+
+    def test_manter_as_duas_com_registro_ilegivel_nao_troca_e_o_cartao_nao_quebra(self):
+        oracle = [{**self.oracle("100"), "data_conclusao": "2026-12-03T10:00:00"}, self.oracle("200")]
+        estado = self.montar_cliente(oracle)
+        arquivo = fin.pasta_estado(self.caminhos.existentes) / "sebrae_os_recusadas.json"
+        arquivo.write_text(json.dumps({"version": 1, "recusadas": {}, "juntas": {"UTIC-2026-0001": "200"}}), encoding="utf-8")
+        self.assertEqual(self.os_juntas(), [])
+        self.assertEqual(self.atualizar(estado).status_code, 422)  # nenhuma troca às cegas
+        self.assertEqual(self.cliente.put("/api/sebrae/chamados/UTIC-2026-0001/os-juntas", json={"os": "200"}).status_code, 503)
+
+    def test_registro_ilegivel_a_e_nao_volta_para_o_vinculo_manual_finalizado(self):
+        # E = 100 (a junta já promovida); registro ilegível; o vínculo 160 está no relatório e finalizado: a E fica
+        vinculo = {"fonte": "oracle", "serie": "SER1", "os": "160", "ano": 2026, "numero": "0001", "chamado": "UTIC-2026-0001", "origem": "manual"}
+        estado = self.montar_cliente([self.oracle("100"), {**self.oracle("160"), "data_conclusao": "2026-12-03T10:00:00"}], vinculos=[vinculo])
+        arquivo = fin.pasta_estado(self.caminhos.existentes) / "sebrae_os_recusadas.json"
+        arquivo.write_text("{ nao e json", encoding="utf-8")
+        self.assertEqual(self.atualizar(estado).status_code, 422)
+        self.assertEqual(arquivo.read_text(encoding="utf-8"), "{ nao e json")
+
+    def test_registro_ilegivel_o_vinculo_manual_para_os_aberta_no_relatorio_ainda_troca_a_e(self):
+        vinculo = {"fonte": "oracle", "serie": "SER1", "os": "160", "ano": 2026, "numero": "0001", "chamado": "UTIC-2026-0001", "origem": "manual"}
+        estado = self.montar_cliente([self.oracle("100"), self.oracle("160")], vinculos=[vinculo])
+        arquivo = fin.pasta_estado(self.caminhos.existentes) / "sebrae_os_recusadas.json"
+        arquivo.write_text("{ nao e json", encoding="utf-8")
+        resposta = self.atualizar(estado)
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        saida = G.valores_dos_chamados(base64.b64decode(resposta.json()["conteudo_base64"]))
+        self.assertEqual(saida[2][G.COLUNAS_DE_DADO.index("E")], "160")
+        self.assertEqual(arquivo.read_text(encoding="utf-8"), "{ nao e json")
+
+    def test_manter_as_duas_com_os_ou_numero_invalidos_ou_campo_extra_da_422_e_nao_grava(self):
+        self.montar_cliente([self.oracle("100"), self.oracle("200")])
+        arquivo = fin.pasta_estado(self.caminhos.existentes) / "sebrae_os_recusadas.json"
+        for numero, corpo in (
+            ("UTIC-2026-0001", {"os": "7400000;rm"}), ("UTIC-2026-0001", {"os": ""}), ("UTIC-2026-0001", {"os": "a" * 33}),
+            ("UTIC-2026-0001", {"os": "200", "extra": 1}), ("UTIC-2026-0001", {}), ("chamado-x", {"os": "200"}), ("linha:5", {"os": "200"}),
+        ):
+            resposta = self.cliente.put(f"/api/sebrae/chamados/{numero}/os-juntas", json=corpo)
+            self.assertEqual(resposta.status_code, 422, (numero, corpo, resposta.text))
+        self.assertFalse(arquivo.exists())
+
 
     def antiga(self, os_="100"):
         """OS criada antes da abertura do chamado de teste (09/12/2025) e com assunto sem relação com ele."""

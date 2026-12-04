@@ -14,6 +14,7 @@ from domains.assistant_validacao import _dict
 from domains.coverage import dobrar
 from domains.inventory_comparison import normalize_reference_value
 from domains.sebrae_observacoes import numero_observacao_valido
+from domains.sebrae_os_recusadas import _PADRAO_OS
 
 MAX_DESCRICAO_FINALIZACAO = 4000  # same limit as domains.sebrae_finalizacao.MAX_DESCRICAO
 
@@ -23,6 +24,14 @@ def _os_nova_publica(valor: Any) -> Optional[Dict[str, str]]:
     sugestao = _dict(valor)
     alvo = _dict(sugestao.get("atual") if sugestao.get("tipo") == "sem_relacao" else sugestao.get("nova"))
     return {"os": str(alvo.get("os") or ""), "tipo": str(sugestao.get("tipo") or "")} if alvo.get("os") else None
+
+
+def _os_juntas_publicas(valor: Any) -> List[str]:
+    """OS numbers of the F5's ``os_juntas`` ("Manter as duas", 04/12/2026: active OS kept with E); ``[]`` without them.
+
+    Only values in the OS format of the register (``sebrae_os_recusadas._PADRAO_OS``): a hand-edited JSON never takes free text to the model."""
+    textos = [str(os_).strip() for os_ in valor if os_ is not None] if isinstance(valor, list) else []
+    return [os_ for os_ in textos if _PADRAO_OS.match(os_)]
 
 
 # --- Sebrae: leitura dos antigos e aviso da cópia pendente (allowlist, só contagens e códigos) -------------
@@ -254,6 +263,8 @@ class SebraeMixin:
                 "os_sugerida": str(_dict(a.get("automaticos_sugeridos")).get("E") or ""),
                 # Only the OS number and the kind (troca, sugestao, sem_os): no OS text, no name; accept/refuse stay on the F5 card.
                 "os_nova": _os_nova_publica(a.get("os_nova") or a.get("os_sem_relacao")),
+                # Only OS numbers: the OS kept together with E ("Manter as duas"); E swaps to one when E's OS finishes.
+                "os_juntas": _os_juntas_publicas(a.get("os_juntas")),
                 # True: not in SoftExpert's task center on the last read (e.g. closed by another technician); the F5 card is red.
                 "nao_encontrado_softexpert": a.get("nao_encontrado_softexpert") is True,
             })

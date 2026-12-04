@@ -96,8 +96,10 @@ def gravar_atualizacao(
         registros = services.registros() if abertos else []
         relatorio, indice = (tela.relatorio(services), tela.indice_endpoint(services)) if abertos else (None, None)
         automaticos = tela.automaticos_dos_abertos(services, abertos, antigos, registros, relatorio, indice) if abertos else {}
+        juntas = tela.juntas_registradas(services) if abertos else {}  # None: registro ilegível (só o vínculo para OS aberta troca)
         trocas = sebrae_os_nova.trocas_e(
             tela.os_novas_dos_abertos(services, abertos, antigos, registros, automaticos, relatorio, indice), abertos, list(services.vinculos_os()),
+            relatorio, juntas, registro_ilegivel=juntas is None,  # "Manter as duas": a E finalizada vai para a junta aberta
         )
         limpar = tela.limpar_e_dos_abertos(services, abertos, trocas)
         descricoes = descricoes_editadas_dos_antigos(services, abertos)

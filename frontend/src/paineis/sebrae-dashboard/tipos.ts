@@ -177,6 +177,8 @@ export interface ItemAntigoAberto {
   os_nova?: OsNova | null;
   /** Os antigos em aberto (`abertos[]`) trazem `os_nova` e, no lugar dele, `os_sem_relacao` (nunca os dois com valor). */
   os_sem_relacao?: OsSemRelacao | null;
+  /** OS juntas ativas do chamado, sem a da coluna E (`[]` ou ausente = nenhuma). */
+  os_juntas?: string[];
   [chave: string]: unknown;
 }
 
@@ -409,7 +411,7 @@ export interface OsSemRelacao {
 }
 
 /** Resultado de uma decisão já gravada: a nota fica no cartão mesmo depois que o recarregamento tira `os_nova`. */
-export interface DecisaoOs { acao: "aceita" | "recusada"; os: string }
+export interface DecisaoOs { acao: "aceita" | "recusada" | "juntas"; os: string; atual?: string }
 
 /** Mesma ideia para o aviso "sem relação": Manter ou Remover a OS da coluna E (`os` é a OS atual, não uma nova). */
 export interface DecisaoSemRelacao { acao: "mantida" | "removida"; os: string }

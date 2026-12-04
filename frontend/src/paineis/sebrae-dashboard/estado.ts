@@ -8,7 +8,7 @@ import { baixarDaApi } from "../../comum/baixar-api.ts";
 import { tomDoLado } from "../../componentes/nl-modelo.ts";
 import { criarLojaLeitura } from "./leitura-loja.ts";
 import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type CartaoFinalizado, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
-import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO } from "./sugestao-os-modelo.ts";
+import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO, textoOsJuntas } from "./sugestao-os-modelo.ts";
 import type { AutomacaoEstado, CampoVisao, ChamadoAbertoSoftExpert, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
 
 export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
@@ -894,6 +894,12 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     if (outra) notas.push(dom.createTextElement("p", "ck-campo__ajuda sebrae-chamado__aviso", outra));
     const sugestao = hostSugestaoOs(item);
     if (sugestao) notas.push(sugestao);
+    const juntas = textoOsJuntas(item.os_juntas);
+    if (juntas) {
+      const linhaJuntas = dom.createTextElement("p", "ck-campo__ajuda sebrae-chamado__juntas", juntas);
+      linhaJuntas.dataset.osJuntas = "";
+      notas.push(linhaJuntas);
+    }
     const detalhes = [];
     // O lápis vale para todo antigo com UTIC (lido ou não): o texto editado vai à coluna H da cópia do Dashboard; chave "linha:<n>" não tem lápis.
     if (NUMERO_UTIC.test(item.numero)) {
