@@ -29,7 +29,7 @@ from domains.inventory_comparison import (
     normalize_reference_value,
 )
 from domains.readiness import file_signature
-from domains.regras_negocio import cadastro_e_macbook, hostname_backup_com_cidade, hostname_e_macbook
+from domains.regras_negocio import cadastro_e_macbook, hostname_backup_com_cidade, hostname_de_servidor, hostname_e_macbook
 
 logger = logging.getLogger(__name__)
 _last_alias_conflicts = 0
@@ -124,6 +124,8 @@ def build_endpoint_alias_index(
         ).strip()
         logged_users = endpoint_user_value(record)
         if serial_key and hostname and (serial_key, normalize_reference_value(hostname)) in removed:
+            continue
+        if hostname_de_servidor(hostname):
             continue
         row = {"serie": str(serial or "").strip(), "hostname": hostname}
         if serial_key:

@@ -8,7 +8,7 @@ em vez de repetir o teste. Só depende de `core.config` (que não importa `domai
 import math
 import re
 import unicodedata
-from typing import Any, Callable, FrozenSet, Iterable, Optional, Tuple
+from typing import Any, Callable, FrozenSet, Iterable, List, Optional, Tuple
 
 from core.config import client_own_serials
 
@@ -65,6 +65,30 @@ def hostname_de_curitiba(hostname: Any) -> bool:
     """`PRNOTESJP`/`PRNOTERL`/`PRNOTEARC` com hífen, espaço ou marcador `(M)` no fim."""
     normalizado = normalize_reference_value(hostname)
     return normalizado.startswith("PRNOTE") and normalizado[len("PRNOTE"):].startswith(PREFIXOS_HOSTNAME_CURITIBA)
+
+
+# Servidores de treinamento: fora de Simpress e Sebrae, ignorados em todo o sistema (fonte única, AGENTS.md).
+PREFIXO_HOSTNAME_SERVIDOR = "PRNOTETREIN"
+
+
+def hostname_de_servidor(hostname: Any) -> bool:
+    """`PRNOTETREIN*` em qualquer caixa, com hífen ou espaço ignorados."""
+    return normalize_reference_value(hostname).startswith(PREFIXO_HOSTNAME_SERVIDOR)
+
+
+def hostname_so_de_servidor(valor: Any) -> bool:
+    """Campo com um ou vários hostnames (`A / B`, `A, B`): só é de servidor se todas as partes forem."""
+    partes = [parte for parte in re.split(r"[/,]", str(valor or "")) if parte.strip()]
+    return bool(partes) and all(hostname_de_servidor(parte) for parte in partes)
+
+
+def sem_servidor(items: Any) -> List[Any]:
+    """Tira da visão as linhas de hostname `PRNOTETREIN*`; o evento salvo não é regravado."""
+    chaves = ("computador", "hostname", "apelido")
+    return [
+        item for item in (items if isinstance(items, list) else [])
+        if not (isinstance(item, dict) and any(hostname_so_de_servidor(item.get(chave)) for chave in chaves))
+    ]
 
 
 def hostname_backup_com_cidade(hostname: Any, siglas: Iterable[str]) -> bool:

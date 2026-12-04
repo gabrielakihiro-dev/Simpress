@@ -17,6 +17,7 @@ from domains.regras_negocio import (
     e_serie_sebrae,
     hostname_backup_com_cidade,
     hostname_de_curitiba,
+    hostname_de_servidor,
     hostname_e_macbook,
 )
 from domains.sebrae_cruzamento import registros_de_equipamentos
@@ -87,6 +88,14 @@ class RegrasNegocioTests(unittest.TestCase):
         for hostname in ("PRNOTECWB01", "PRMACSJP01", "PRNOTE", "", None):
             with self.subTest(hostname=hostname):
                 self.assertFalse(hostname_de_curitiba(hostname))
+
+    def test_hostname_de_servidor(self):
+        for hostname in ("PRNOTETREINGPV1", "prnotetreinugp4", "PRNOTE-TREINA1"):
+            with self.subTest(hostname=hostname):
+                self.assertTrue(hostname_de_servidor(hostname))
+        for hostname in ("PRNOTETI01", "PRNOTESJP1", "PRNOTETRE1", "", None):
+            with self.subTest(hostname=hostname):
+                self.assertFalse(hostname_de_servidor(hostname))
 
     def test_hostname_backup_com_cidade(self):
         siglas = ("CWB", "PAB", "AB-X")

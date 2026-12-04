@@ -18,7 +18,7 @@ from domains.inventory_comparison import (
     filter_sebrae_owned_unmatched_items,
     filtrar_backup_e_administrador,
 )
-from domains.regras_negocio import series_sebrae
+from domains.regras_negocio import sem_servidor, series_sebrae
 from domains.ticket_reporting import normalize_ticket_snapshot, ticket_attention
 
 logger = logging.getLogger(__name__)
@@ -158,7 +158,9 @@ def build_dashboard(services: DashboardServices) -> Dict[str, Any]:
         absences_value: Any = details.get("ausentes_no_endpoint")
         totals = {field: _count(summary.get(field)) for field, _ in ATTENTION_FIELDS}
         # A lista (já filtrada pela regra Backup/Administrador) vale mais que o resumo gravado na importação.
-        for field in ("divergencias_local", "sem_acesso_7_dias"):
+        for field in (
+            "divergencias_local", "sem_acesso_7_dias", "ausentes_em_detalhes", "series_sem_mapeamento",
+        ):
             if isinstance(details.get(field), list):
                 totals[field] = len(details[field])
         # Without the detailed list the notebook/MacBook scope cannot be applied, so the row is omitted.
@@ -609,7 +611,7 @@ def long_unused_status(
     comparison = current.get("comparacao")
     if not isinstance(comparison, dict):
         return result
-    stale = filtrar_backup_e_administrador(_dict_rows(comparison, "sem_acesso_7_dias"))
+    stale = sem_servidor(filtrar_backup_e_administrador(_dict_rows(comparison, "sem_acesso_7_dias")))
     equipment: List[Dict[str, Any]] = []
     for row in stale:
         age = _count(row.get("dias_sem_verificacao"))
@@ -629,7 +631,7 @@ def long_unused_status(
             break
         previous_comparison = previous.get("comparacao")
         elapsed = max((current_moment - previous_moment).days, 0)
-        for row in _dict_rows(previous_comparison, "sem_acesso_7_dias"):
+        for row in sem_servidor(_dict_rows(previous_comparison, "sem_acesso_7_dias")):
             keys = _serial_keys(row.get("serie"))
             if not keys & candidates:
                 continue

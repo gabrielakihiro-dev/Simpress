@@ -105,6 +105,38 @@ class InventoryComparisonTests(unittest.TestCase):
         self.assertEqual(itens[0]["local_previsto"], "Curitiba")
         self.assertEqual(evento, antes)
 
+    def test_servidor_treinamento_some_da_visao_sem_alterar_o_evento_salvo(self):
+        evento = self._evento(
+            series_sem_mapeamento=[
+                {"serie": "TREINGPV", "quantidade": 1, "exemplos": ["PRNOTETREINGPV1"]},
+                {"serie": "YYY", "quantidade": 2, "exemplos": ["PRNOTETREINYYY1", "PRNOTEYYY01"]},
+                {"serie": "WWW", "quantidade": 25, "exemplos": ["PRNOTETREINA1"] + [f"PRNOTEWWW{n}" for n in range(9)]},
+                {"serie": "VVV", "quantidade": 12, "exemplos": ["PRNOTETREINA2"]},
+            ],
+            apelidos_sem_atualizacao=[
+                {"serie": "SN-T3", "computador": "PRNOTETREINA3", "motivo": "x"},
+            ],
+            registros_ambiguos=[
+                {"computador": "PRNOTETREINA4 / PRNOTETREINA5", "serie": "SN-T4"},
+                {"computador": "PRNOTETREINA4 / PRNOTEYYY02", "serie": "SN-Y2"},
+            ],
+            ausentes_em_detalhes=[self._ausente("PRNOTETREINGPV1", "SN-T1"), self._ausente("PRNOTEYYY01", "SN-Y1")],
+            sem_acesso_7_dias=[{"computador": "prnotetreinugp4", "serie": "SN-T2"}],
+        )
+        antes = copy.deepcopy(evento)
+        view = self._view(evento)
+        grupos = {g["serie"]: g for g in view["series_sem_mapeamento"]}
+        self.assertEqual(list(grupos), ["YYY", "WWW", "VVV"])
+        self.assertEqual(grupos["YYY"]["exemplos"], ["PRNOTEYYY01"])
+        self.assertEqual(grupos["YYY"]["quantidade"], 1)
+        self.assertEqual(grupos["WWW"]["quantidade"], 24)  # 25 no total, só 10 exemplos
+        self.assertEqual(grupos["VVV"]["quantidade"], 11)  # sobra quantidade além dos exemplos: o grupo fica
+        self.assertEqual(view["apelidos_sem_atualizacao"], [])
+        self.assertEqual([r["serie"] for r in view["registros_ambiguos"]], ["SN-Y2"])
+        self.assertNotIn("SN-T1", [i["serie"] for i in view["ausentes_em_detalhes"]])
+        self.assertEqual(view["sem_acesso_7_dias"], [])
+        self.assertEqual(evento, antes)
+
     def test_backup_com_usuario_do_item_some(self):
         evento = self._evento(ausentes_no_endpoint=[self._ausente("BACKUP CURITIBA 01 (M)", "BRJB2", "asoliveira")])
         self.assertEqual(self._view(evento)["ausentes_no_endpoint"], [])
@@ -162,6 +194,18 @@ class InventoryComparisonTests(unittest.TestCase):
         ])
         result = main.compare_uploaded_workbooks(endpoint, source_table([]), {})
         self.assertEqual([s["serie"] for s in result["series_sem_mapeamento"]], ["YYY"])
+
+    def test_servidor_treinamento_do_endpoint_e_ignorado_em_tudo(self):
+        endpoint = source_table([
+            {"NOMEDOCOMPUTADOR": "PRNOTETREINGPV1", "SERIAL": "SN-T1", "USUARIOSLOGADOS": "fulano"},
+            {"NOMEDOCOMPUTADOR": "prnotetreinugp4", "SERIAL": "SN-T2", "USUARIOSLOGADOS": "fulano"},
+            {"NOMEDOCOMPUTADOR": "PRNOTETREINA1", "SERIAL": "SN-T3", "USUARIOSLOGADOS": "fulano"},
+            {"NOMEDOCOMPUTADOR": "PRNOTEYYY01", "SERIAL": "SN-Y1", "USUARIOSLOGADOS": "fulano"},
+        ])
+        result = main.compare_uploaded_workbooks(endpoint, source_table([]), {})
+        self.assertEqual([s["serie"] for s in result["series_sem_mapeamento"]], ["YYY"])
+        self.assertNotIn("TREIN", str(result).upper())
+        self.assertEqual(result["total_endpoint"], 1)
 
     def test_serie_sem_mapeamento_com_administrador_entre_usuarios_logados(self):
         def codigos(logados):
