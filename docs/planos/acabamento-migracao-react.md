@@ -30,15 +30,15 @@ Continua `docs/planos/migracao-react-vite.md`. Aquele plano levou a interface pa
 - Ordem: Etapa 1 inteira → Etapa 2 → Etapa 3 → decisão E4-B0 → (se aprovada) Etapa 4.
 - Etapa 3 depende da 2: painel convertido pode trocar ponte síncrona por assíncrona e então sair da partida.
 
-## Decisões do usuário (pendentes)
+## Decisões do usuário
 
 | Id | Decisão | Recomendação | Bloqueia |
 |---|---|---|---|
-| D1 | Três painéis da Etapa 2 estão na lista "Fica imperativo de propósito" de `docs/planos/migracao-react-vite.md`: `resultado-comparacao` (linha 181), detalhe de Apelidos com Restaurar/Excluir (linha 179, é o `historico-apelidos`) e `tabela-os.ts`/`paineis.ts` (linha 178, é o `paineis-dados`). Partes de `contatos-regionais`, `transporte` e `cartao-equipamento` estão nos "miúdos" (linha 187). | Converter `historico-apelidos` (pequeno, escrita só local) revendo a linha 179. O motivo daquela linha é que os botões Restaurar/Excluir são entregues às funções de desfazer e excluir, que os travam com `disabled`; no React a trava vira estado do componente (`pendente`) e as funções recebem um aviso de fim em vez do botão. Critério de entrada do E2-B2: spec provando que clique duplo não envia duas vezes, verde antes da conversão; **manter imperativos** `resultado-comparacao` (2287 linhas, escreve no Endpoint) e `paineis-dados` (1823 linhas, tabela compartilhada por F6 e outros); nos outros três, os "miúdos" da linha 187 ficam imperativos. | Etapa 2 |
+| D1 (decidida; executada no E2-B2 (ver Andamento); decisão tomada até o E2-B2 e registrada em 04/12/2026) | Três painéis da Etapa 2 estavam na lista "Fica imperativo de propósito" de `docs/planos/migracao-react-vite.md`: `resultado-comparacao`, detalhe de Apelidos com Restaurar/Excluir (o item do detalhe de Apelidos, que é o `historico-apelidos`) e `tabela-os.ts`/`paineis.ts` (é o `paineis-dados`). Partes de `contatos-regionais`, `transporte` e `cartao-equipamento` estão nos "miúdos". | Executada: `historico-apelidos` foi convertido em E2-B2 (pequeno, escrita só local), revendo o item do detalhe de Apelidos. O motivo daquele item era que os botões Restaurar/Excluir eram entregues às funções de desfazer e excluir, que os travavam com `disabled`; no React, a trava virou estado do componente (`pendente`) e as funções recebem um aviso de fim em vez do botão. Critério de entrada do E2-B2: spec provando que clique duplo não envia duas vezes, verde antes da conversão; **manter imperativos** `resultado-comparacao` (2287 linhas, escreve no Endpoint) e `paineis-dados` (1823 linhas, tabela compartilhada por F6 e outros); nos outros três, os "miúdos" ficam imperativos. | Etapa 2 |
 | D2 | Proteção contra `any` voltar: catraca própria (teste) ou instalar ESLint. | Catraca: sem dependência nova, roda no `npm run verify`. | E1-B1 |
 | D3 | Fazer ou não a Etapa 4. | Decidir só no E4-B0, com números da Etapa 3. | Etapa 4 |
 
-Até D1 ser respondida, a Etapa 1 corre normalmente (só tipos, sem converter nada).
+D1 foi respondida; executada no E2-B2 (ver Andamento); decisão tomada até o E2-B2 e registrada em 04/12/2026 (célula da D1 acima); `resultado-comparacao`, `paineis-dados` e os demais painéis pesados ficam imperativos de propósito.
 
 ## Regras que valem para todos os blocos
 
