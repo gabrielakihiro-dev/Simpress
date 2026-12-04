@@ -34,13 +34,13 @@ Criar o painel `Histórico de apelidos` no grupo Ferramentas dos nove pontos, co
 - O detalhe (`#cockpit-alias-detail`) tem, em ordem: cabeçalho (etiqueta, data, série e ações: `Abrir na Home`, `Restaurar anterior`, `Restaurar e excluir` / `Excluir aviso`, ou a nota de que não há ação); `O que mudou`, com `Antes` e `Depois` lado a lado (o aviso mostra uma caixa com o motivo); `Cadastro atual`, com `Apelido atual`, `Modelo`, `Local` e o botão `Copiar apelido atual`; `Detalhes do registro`, só com os campos preenchidos; e `Histórico deste equipamento`, do mais novo para o mais antigo, com o registro selecionado marcado e a contagem num selo ao lado do título.
 - Ações `Abrir na Home` e `Restaurar anterior` usam navegação/handlers atuais. Se o evento não for restaurável, deixe a ação indisponível com explicação acessível. Não altere histórico automaticamente ao selecionar linha.
 - O item Ferramentas `Histórico de apelidos` abre o painel e fica ativo com F7; o modal legado continua aberto pelos botões que já dependem dele. A tela usa os tokens Nocturne, tema claro/escuro, seleção visível e texto além da cor.
-- O menu dos nove pontos mantém Chamados `F5`, Comparação `F6`, Histórico de apelidos `F7` e Relatório mensal `F8`; badge opcional só quando o contrato fornecer contagem correta.
+- O menu dos nove pontos mantém Histórico de apelidos `F7`, Relatório mensal `F8`, Cobertura `F10`, Lembretes e Catálogo de unidades (Chamados `F5` e OS `F6` ficam na barra; a Comparação fica no Resumo, `F3`); badge opcional só quando o contrato fornecer contagem correta.
 
 ## Validação e entrega
 
 1. Confirme que `F7` e o clique no menu abrem o painel e focam o título; confirme separadamente que os acionadores antigos ainda abrem o modal e devolvem o foco à origem.
 2. Valide KPIs, filtros, exportação filtrada, seleção/detalhe, timeline, copiar, abrir na Home, restauração elegível, estados vazio/erro e paginação com fixtures locais.
-3. Abaixo de 1200px, mantenha `min-width:1200px` no app e rolagem horizontal para o layout completo, conforme o prompt Cockpit atualizado. Não corte controles nem dados.
+3. Abaixo de 1200px, vale a regra de 320px a 2560px sem rolagem horizontal e sem `min-width:1200px` (`14-responsividade-todas-resolucoes.md`). Não corte controles nem dados.
 4. Atualize os testes pertinentes sem usar ou modificar o histórico operacional real. Rode `npm run verify` e `npm run test:ui:e2e`; revise `git diff --check`.
 5. Revise o diff e faça commit local apenas se houver autorização na conversa atual. Não faça push sem autorização explícita.
 

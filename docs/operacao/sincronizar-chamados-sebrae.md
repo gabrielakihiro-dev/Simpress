@@ -136,6 +136,12 @@ Pedido do usuário em 03/12/2026: se a finalização no SoftExpert der erro, o c
 - Some sozinho: ao carregar, o servidor tira da lista os chamados que o Dashboard reimportado passou a ter como abertos. `GET /api/sebrae/novos` traz `novos.ausentes_dashboard`; o Assistente (`chamados_novos_sebrae`) repassa a contagem e os itens, sem agir.
 - Interface: `#sebrae-ausentes-dashboard` (`role="status"`, `data-estado="alerta"`) em `frontend/src/paineis/sebrae-dashboard/avisos-rascunho.tsx`.
 
+### "Aberto em" no cartão do chamado (04/12/2026)
+
+- O que é: cada chamado de Novos e de Antigos mostra, na linha recolhida e no cabeçalho do cartão aberto, a linha discreta `Aberto em dd/mm/aaaa hh:mm` (ícone de calendário), vinda do campo `Habilitada em` do SoftExpert (bruto como `26/10/2026, 12:42:09`, `2026-10-05 09:12` ou `01/10/2026 08:00`; mostrada sem segundos). Sem data lida: `Aberto em —`. Texto fora desses formatos aparece como veio, sem os segundos.
+- De onde vem: Novos, `formulario[].habilitada_em` (campo novo de `GET /api/sebrae/novos`, o valor bruto de `sebrae_novos.json`; a tela cai em `linha.P` se faltar); Antigos, `abertos[].leitura_softexpert.habilitada_em` (leitura `antigos`) e, sem leitura, a coluna P do Dashboard em `abertos[].abertura` (mesma regra de `complementar_antigos`, `domains/sebrae_novos.py`, mas com a leitura na frente); só sem as duas mostra `—`. Formatação pura no front (`formatarAbertura`, `frontend/src/comum/sebrae-dashboard-model.ts`), com os mesmos formatos de entrada de `interpretar_data` (`domains/sebrae_chamados.py`).
+- Só leitura: nenhum clique nem leitura nova no SoftExpert, nada gravado, nada em log. A linha `Abertura` (coluna P) que o cartão aberto mostrava na lista de fatos, em Novos e em Antigos, saiu só da exibição para a data não aparecer duas vezes; o que é gravado e a validação não mudam, e a ficha da finalização continua levando a Abertura (formatada, no antigo).
+
 ### Senha do chamado no F5 (19/11/2026, exceção de LGPD autorizada pelo usuário)
 
 - **Por quê:** a automação roda no Playwright e a senha do chamado (ex.: senha temporária de usuário novo) não chegava ao técnico, porque toda leitura a troca por `[DADO SENSÍVEL OMITIDO]`.

@@ -55,7 +55,7 @@ Sobrepõe a composição acima no painel Cockpit (`data-cockpit-tool-panel="rela
 1. Escreva no relatório operacional o mapeamento confirmado das métricas novas antes de introduzir qualquer regra de negócio. Prefira os campos já cobertos pela especificação; não expanda o escopo para preencher a captura.
 2. Teste mês atual parcial, mês encerrado, mês sem dados, erro de base e datas/status insuficientes. Compare a prévia com os mesmos valores exportados para XLSX.
 3. Teste copiar texto, erro de clipboard, exportar, validação de mês e atalho `F8`, usando fixtures sintéticas. Não altere relatórios automáticos, planilhas ou estado operacional real.
-4. Rode `npm run verify` e `npm run test:ui:e2e`; confira tema claro/escuro em 1200px ou mais e rolagem horizontal acessível abaixo desse limite. Revise `git diff --check` e o diff preparado.
+4. Rode `npm run verify` e `npm run test:ui:e2e`; confira tema claro/escuro em 1200px ou mais e, abaixo disso, a disposição sem rolagem horizontal da página. Revise `git diff --check` e o diff preparado.
 5. Faça commit local somente se estiver autorizado na conversa atual. Não faça push sem autorização explícita.
 
 ## Relato final
