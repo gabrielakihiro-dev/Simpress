@@ -170,6 +170,35 @@ class LeituraTest(unittest.TestCase):
         salvos = self._interrompida_com_anteriores(["UTIC-2026-0001", "UTIC-2026-0004"], ["UTIC-2026-0002", "UTIC-2026-0003", "UTIC-2026-0004"])
         self.assertEqual(salvos, {"UTIC-2026-0002", "UTIC-2026-0003"})
 
+    def test_grava_a_fila_aberta_inteira_com_a_hora_da_listagem(self):
+        # Decisão do usuário (03/12/2026): a última leitura da fila diz se o chamado ainda está aberto no SoftExpert (inclui os já lançados).
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        itens = [item("UTIC-2026-0001", "Já lançado"), item("UTIC-2026-0002", "Teclado"), item("sem número", "lixo")]
+        self.rodar(itens, {"UTIC-2026-0002": ChamadoSoftExpert("UTIC-2026-0002")})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001", "UTIC-2026-0002"})))
+
+    def test_lista_vazia_mantem_a_fila_aberta_anterior(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rodar([item("UTIC-2026-0001", "Já lançado")], {})
+        self.rotinas.agora_iso = lambda: "depois"
+        self.rodar([], {})
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), ("agora", frozenset({"UTIC-2026-0001"})))
+        self.assertTrue(any("fila aberta da leitura anterior foi mantida" in t for t in self.rotinas.logs))
+
+    def test_leitura_interrompida_ja_grava_a_fila_da_listagem_e_falha_na_lista_nao_mexe_nela(self):
+        sebrae_novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-0001"], "d.xlsx")
+        self.rotinas.cancelar_em = "UTIC-2026-0003"
+        leituras = {n: ChamadoSoftExpert(n) for n in ("UTIC-2026-0002", "UTIC-2026-0003")}
+        with self.assertRaises(KeyboardInterrupt):
+            self.rodar([item(n, "x") for n in leituras], leituras)
+        fila = ("agora", frozenset(leituras))
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), fila)  # a listagem foi completa
+        mod = modulo([], {}, self.aba)
+        mod.listar_chamados = lambda pagina: (_ for _ in ()).throw(SessaoExpirada("login"))
+        with self.assertRaises(Rotinas.RotinaErro):
+            sebrae_leitura.executar(None, self.rotinas, state_dir=self.dir, modulo=mod)
+        self.assertEqual(sebrae_novos.ler_fila_aberta(self.caminhos.novos), fila)
+
     def buscas(self):
         return [i for i in sebrae_historico.listar(self.caminhos.historico)["itens"] if i["tipo"] == "busca"]
 

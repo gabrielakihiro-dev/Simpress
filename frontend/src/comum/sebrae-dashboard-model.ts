@@ -436,8 +436,13 @@ export function textoResultado(item: ResultadoFinalizacaoItem | null | undefined
   const mensagem = ["erro", "nao_encontrado", "incerto"].includes(item?.status as string) && item!.mensagem ? `: ${item!.mensagem}` : "";
   // o PDF já enviado num pedido anterior não sobe de novo (26/11/2026): a tela diz isso também no "ok"
   const pdf = item?.pdf_nao_reenviado === true && !mensagem ? ". O PDF já tinha sido enviado num pedido anterior e não foi enviado de novo; confira o anexo no SoftExpert." : "";
-  return `${base}${extra}${mensagem}${pdf}`;
+  const texto = `${base}${extra}${mensagem}${pdf}`;
+  // Portal com erro ou sem confirmação (03/12/2026): a fechar só grava D/R depois do ok, então o Dashboard ficou sem FINALIZADO.
+  if (!["erro", "incerto"].includes(item?.status as string)) return texto;
+  return `${texto}${/[.!?]$/.test(texto) ? "" : "."} ${AVISO_DASHBOARD_NAO_FINALIZADO}`;
 }
+
+const AVISO_DASHBOARD_NAO_FINALIZADO = "O Dashboard não foi marcado como finalizado.";
 
 export function textoPulado(pulado: PuladoItem | null | undefined): string {
   return `${pulado?.numero}: não será finalizado no SoftExpert (${MOTIVOS_PULADO[pulado?.motivo as string] || pulado?.motivo || "motivo não informado"}).`;

@@ -148,6 +148,17 @@ def _ausentes_dashboard(itens: Sequence[Any], ignorados: Iterable[str], existent
     ]
 
 
+def _fila_aberta(itens: Iterable[Any]) -> Optional[List[str]]:
+    """UTIC (formato canônico) de cada item da listagem; ``None`` quando nenhum é válido, para não apagar a fila anterior."""
+    numeros: set[str] = set()
+    for item in itens:
+        try:
+            numeros.add(chave_do_numero(str(getattr(item, "numero", "") or "")))
+        except ValueError:
+            continue
+    return sorted(numeros) or None
+
+
 def executar(
     context: "BrowserContext",
     rotinas: Any,
@@ -172,6 +183,11 @@ def executar(
             itens = modulo.listar_chamados(pagina)
         except modulo.SessaoExpirada:
             raise rotinas.RotinaErro(LOGIN_NAO_CONCLUIDO) from None
+        # Fila completa (só os UTIC) e a hora da listagem: a última leitura diz se um chamado ainda está aberto no SoftExpert
+        # antes de o Dashboard receber D=FINALIZADO à mão (decisão do usuário, 03/12/2026). Lista vazia não substitui a anterior.
+        fila, fila_lida_em = _fila_aberta(itens), rotinas.agora_iso()
+        if fila is None:
+            log("A lista veio vazia; a fila aberta da leitura anterior foi mantida.")
         triagem = triar_novos({item.numero: item.texto for item in itens}, existentes["numeros"])
         log(
             f"Lista: {len(itens)} chamado(s); {len(triagem.ignorados)} já no Dashboard, "
@@ -187,7 +203,8 @@ def executar(
             # Quem ainda não foi relido continua da execução anterior (se segue na listagem); só o fim com sucesso substitui de vez.
             relidos = {c.numero for c in lidos} | set(erros)
             restantes = [c for c in anteriores if c.numero in a_ler and c.numero not in relidos]
-            sebrae_novos.salvar_novos(caminhos.novos, [*lidos, *restantes], triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes)
+            sebrae_novos.salvar_novos(caminhos.novos, [*lidos, *restantes], triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes,
+                                      fila_aberta=fila, fila_lida_em=fila_lida_em)
 
         for numero in triagem.novos:
             rotinas.verificar_cancelamento(f"Cancelado antes de ler {numero}.")
@@ -201,7 +218,8 @@ def executar(
                 log(f"{numero}: lido.")
             # Saved after each ticket: a cancel or a crash keeps what was already read and what the previous run left.
             salvar_parcial()
-        sebrae_novos.salvar_novos(caminhos.novos, lidos, triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes)
+        sebrae_novos.salvar_novos(caminhos.novos, lidos, triagem.pendentes, len(triagem.ignorados), erros, ausentes_dashboard=ausentes,
+                                  fila_aberta=fila, fila_lida_em=fila_lida_em)
     except _LoginNaoConcluido:
         raise rotinas.RotinaErro(LOGIN_NAO_CONCLUIDO) from None
     finally:

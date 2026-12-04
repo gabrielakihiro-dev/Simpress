@@ -444,6 +444,26 @@ def registrar_finalizacao(state_dir: Path, numero: str, status: str, encerrado_e
     return _alterar(state_dir, numero, mudar)
 
 
+MAX_FORCADAS = 20  # eventos "finalização forçada no Dashboard" guardados por chamado (os mais recentes)
+
+
+def registrar_finalizacao_forcada(state_dir: Path, numero: str, fila_lida_em: str) -> Dict[str, Any]:
+    """Auditoria (decisão do usuário, 03/12/2026): o usuário confirmou D=FINALIZADO no Dashboard com o chamado ainda aberto na
+    última leitura da fila do SoftExpert. Guarda só data/hora e a hora da leitura, sem dado pessoal; não conta como finalizado."""
+    numero = validar_numero(numero)
+
+    def mudar(item: Dict[str, Any]) -> None:
+        anteriores = [f for f in item.get("forcadas") or [] if isinstance(f, dict)]
+        item["forcadas"] = [*anteriores, {"em": agora_iso(), "fila_lida_em": str(fila_lida_em or "")}][-MAX_FORCADAS:]
+
+    return _alterar(state_dir, numero, mudar)
+
+
+def forcada_na_leitura(item: Mapping[str, Any], fila_lida_em: str) -> bool:
+    """O usuário já forçou este chamado contra esta mesma leitura da fila (não pergunta de novo até a próxima leitura)."""
+    return any(isinstance(f, dict) and f.get("fila_lida_em") == fila_lida_em for f in item.get("forcadas") or [])
+
+
 def _finalizacao_outro_tecnico(todos: dict, numero: str) -> dict:
     item = todos.get(numero)
     fin = item.get("finalizacao") if isinstance(item, dict) else None
@@ -489,6 +509,11 @@ def _finalizado(item: Mapping[str, Any]) -> bool:
     fin = item.get("finalizacao")
     # nao_encontrado, ja_finalizado antigos e incerto não bloqueiam (incerto: a rotina só confere a central, sem clicar)
     return isinstance(fin, dict) and fin.get("status") in STATUS_FINALIZADOS
+
+
+def ja_finalizado_no_item(item: Mapping[str, Any]) -> bool:
+    """``ja_finalizado`` sobre um item já lido de ``ler_estado`` (evita reler o arquivo por chamado)."""
+    return _finalizado(item)
 
 
 def ja_finalizado(state_dir: Path, numero: str) -> bool:

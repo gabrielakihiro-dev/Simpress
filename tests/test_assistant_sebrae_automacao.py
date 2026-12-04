@@ -245,6 +245,11 @@ class NenhumEnvioAoSharePointTests(unittest.TestCase):
         for rotina in ("enviar", "fechar", "antigos"):
             self.assertNotIn(rotina, ROTINAS_VALIDAS)
 
+    def test_assistant_never_forces_finalization_of_a_ticket_still_open_in_softexpert(self) -> None:
+        # Decisão do usuário (03/12/2026): só o clique em "Forçar finalização" na tela manda forcar_finalizacao.
+        fonte = "".join(f.read_text(encoding="utf-8") for f in sorted(Path(assistant_api.__file__).parent.glob("assistant_*.py")))
+        self.assertNotIn("forcar_finalizacao", fonte)
+
     def test_finalization_card_warns_about_sharepoint_and_browser_drafts(self) -> None:
         args: Dict[str, Any] = {}
         cartao = assistant_tools._describe_finalizar_softexpert(_AlvoFalso(), args)  # type: ignore[arg-type]

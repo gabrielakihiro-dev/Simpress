@@ -1,0 +1,96 @@
+"""Chamado ainda aberto no SoftExpert não recebe D=FINALIZADO à mão no Dashboard (decisão do usuário, 03/12/2026).
+
+Fonte: a última leitura completa da fila de chamados (rotina de Novos, ``fila_aberta`` e ``fila_lida_em`` em
+``data/state/sebrae_novos.json``). Um UTIC dessa fila que ia ao Dashboard como FINALIZADO sem passar pela rotina ``fechar``
+(edição manual, "Atualizar sem finalizar", ou registro "finalizado por outro técnico") é recusado com 409, salvo
+``forcar_finalizacao: true`` (clique do usuário no modal). Ficam livres: chamado já finalizado por este site (``ok`` ou outro
+técnico), chamado já forçado contra a mesma leitura e qualquer chamado quando nenhuma leitura da fila foi registrada.
+O caminho ``ok`` da rotina ``fechar`` nunca passa por aqui: o próprio SoftExpert confirmou.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Iterable, List, Tuple
+
+from core.errors import DomainConflictError
+from domains import sebrae_finalizacao as fin, sebrae_novos
+from domains.sebrae_chamados import chave_do_numero
+
+logger = logging.getLogger("domains.sebrae_fila_aberta")
+
+CODIGO = "chamado_aberto_softexpert"
+
+
+@dataclass(frozen=True)
+class Liberacao:
+    """``forcados``: UTICs que só passaram por ``forcar`` (o chamador grava a auditoria antes de escrever a cópia)."""
+
+    fila_lida_em: str = ""
+    forcados: Tuple[str, ...] = ()
+
+
+def data_da_leitura(fila_lida_em: str) -> str:
+    """``dd/MM/aaaa HH:mm`` da hora gravada pela leitura; texto original se não for ISO."""
+    try:
+        return datetime.fromisoformat(fila_lida_em).strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return fila_lida_em
+
+
+def mensagem(fila_lida_em: str) -> str:
+    return (f"Chamado ainda aberto no SoftExpert na última leitura ({data_da_leitura(fila_lida_em)}). "
+            "Leia a fila de novo ou force a finalização no Dashboard.")
+
+
+def _chaves(numeros: Iterable[str]) -> List[str]:
+    achados = set()
+    for numero in numeros:
+        try:
+            achados.add(chave_do_numero(str(numero or "")))
+        except ValueError:  # ``linha:<n>`` (sem UTIC) nunca está na fila do SoftExpert
+            continue
+    return sorted(achados)
+
+
+def ainda_abertos(state_dir: Path, numeros: Iterable[str]) -> Tuple[str, List[str]]:
+    """(hora da última leitura, UTICs de ``numeros`` que ela listou como abertos e que ainda não estão liberados)."""
+    chaves = _chaves(numeros)
+    if not chaves:
+        return "", []
+    fila = sebrae_novos.ler_fila_aberta(sebrae_novos.caminhos_padrao(state_dir).novos)
+    if fila is None:
+        return "", []
+    lida_em, abertos = fila
+    candidatos = [n for n in chaves if n in abertos]
+    if not candidatos:
+        return lida_em, []
+    estado = fin.ler_estado(state_dir)  # ilegível: DomainBusyError (503), nada é gravado
+    return lida_em, [
+        n for n in candidatos
+        if not fin.ja_finalizado_no_item(estado.get(n, {})) and not fin.forcada_na_leitura(estado.get(n, {}), lida_em)
+    ]
+
+
+def exigir_fora_da_fila(state_dir: Path, numeros: Iterable[str], forcar: bool) -> Liberacao:
+    """409 (``codigo`` = ``chamado_aberto_softexpert``) se algum de ``numeros`` ainda estava aberto na última leitura e
+    ``forcar`` não é True. Com ``forcar``, devolve os forçados; chame ``registrar_forcados`` antes de gravar a cópia."""
+    lida_em, bloqueados = ainda_abertos(state_dir, numeros)
+    if not bloqueados:
+        return Liberacao(lida_em)
+    if forcar is not True:
+        raise DomainConflictError({
+            "codigo": CODIGO, "msg": mensagem(lida_em), "numeros": bloqueados,
+            "fila_lida_em": lida_em, "fila_lida_em_texto": data_da_leitura(lida_em),
+        })
+    return Liberacao(lida_em, tuple(bloqueados))
+
+
+def registrar_forcados(state_dir: Path, liberacao: Liberacao) -> None:
+    """Auditoria "finalização forçada no Dashboard" (só número, data/hora e hora da leitura). Falha levanta: nada é gravado depois."""
+    for numero in liberacao.forcados:
+        fin.registrar_finalizacao_forcada(state_dir, numero, liberacao.fila_lida_em)
+        logger.info("%s: finalização forçada no Dashboard (aberto na leitura da fila de %s).", numero, liberacao.fila_lida_em)

@@ -343,7 +343,7 @@ test("resultadoEnvioAtualizacao diz o que o servidor fez: fechar, enviar iniciad
 test("textos de resultado e de chamado pulado ficam em português", () => {
   assert.equal(textoResultado({ status: "ok", encerrado_em: "28/10/2026 10:10" }), "Finalizado no SoftExpert (encerrado em 28/10/2026 10:10)");
   assert.equal(textoResultado({ status: "ja_finalizado" }), "Já estava finalizado no SoftExpert");
-  assert.equal(textoResultado({ status: "erro", mensagem: "o formulário não abriu" }), "Erro ao finalizar: o formulário não abriu");
+  assert.equal(textoResultado({ status: "erro", mensagem: "o formulário não abriu" }), "Erro ao finalizar: o formulário não abriu. O Dashboard não foi marcado como finalizado.");
   assert.equal(textoResultado({ status: "sem_descricao" }), "Sem descrição para finalizar");
   assert.equal(textoResultado({ status: "nao_encontrado", mensagem: "UTIC-2026-4 não está na central de tarefas" }),
     "Não encontrado na central de tarefas: UTIC-2026-4 não está na central de tarefas");
@@ -369,7 +369,8 @@ test("resumos do início e do fim da finalização em massa contam cada resultad
   assert.equal(resumoResultado({ resultados: [{ status: "incerto" }, { status: "sem_encerramento" }] }),
     "Finalização no SoftExpert terminada: 1 incerto(s): confira no SoftExpert, 1 sem DT ENCERRAMENTO (R).");
   assert.equal(textoResultado({ status: "incerto", mensagem: "Confira no SoftExpert; o site não clica de novo." }),
-    "Finalizar clicado, resultado não confirmado: Confira no SoftExpert; o site não clica de novo.");
+    "Finalizar clicado, resultado não confirmado: Confira no SoftExpert; o site não clica de novo. O Dashboard não foi marcado como finalizado.");
+  assert.equal(textoResultado({ status: "erro" }), "Erro ao finalizar. O Dashboard não foi marcado como finalizado.");
   assert.ok(podeFinalizar("feito", { status: "incerto" }, false)); // pedir de novo só confere a central
   // PDF já enviado num pedido anterior: a tela diz que não foi enviado de novo, também no "ok"
   assert.equal(textoResultado({ status: "ok", encerrado_em: "28/10/2026 10:10", pdf_nao_reenviado: true }),

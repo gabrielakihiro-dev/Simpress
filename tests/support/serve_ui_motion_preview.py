@@ -520,11 +520,13 @@ FINALIZAR_SHAREPOINT = {
 finalizar_state = {}
 
 
-def reset_finalizar(sharepoint_falha=False, outro_tecnico=False):
+def reset_finalizar(sharepoint_falha=False, outro_tecnico=False, aberto_softexpert=False):
     finalizar_state.clear()
     finalizar_state.update(descricao="", pdf=None, finalizacao=None, polls=0, rodando=False, acao="finalizar",
                            numeros=[], resultado=None, sharepoint=None, sharepoint_falha=sharepoint_falha,
                            ficha=None, manuais=None, encerramentos={},
+                           # /__fixture_automacao?aberto_softexpert=1: a última leitura da fila (fictícia) ainda lista os chamados abertos (03/12/2026)
+                           aberto_softexpert=aberto_softexpert,
                            # /__fixture_automacao?outro_tecnico=1: o finalizado da fixture vira "finalizado por outro técnico" (Desfazer finalização)
                            outro_tecnico="registrado" if outro_tecnico else "")
 
@@ -970,7 +972,8 @@ class Handler(BaseHTTPRequestHandler):
                     "rotina": rotina_ativa,
                     "inicio": "2026-10-24T09:00:00-03:00",
                 }
-            reset_finalizar(query.get("sharepoint_falha", ["0"])[0] == "1", query.get("outro_tecnico", ["0"])[0] == "1")
+            reset_finalizar(query.get("sharepoint_falha", ["0"])[0] == "1", query.get("outro_tecnico", ["0"])[0] == "1",
+                            query.get("aberto_softexpert", ["0"])[0] == "1")
             reset_conflitos(query.get("conflitos", ["0"])[0] == "1")
             reset_antigos(query.get("antigos", [""])[0])
             scenario = query.get("sebrae", ["padrao"])[0]
@@ -1399,6 +1402,16 @@ class Handler(BaseHTTPRequestHandler):
             corpo = json.loads(self.rfile.read(size) or b"{}")
             finalizando = [c["numero"] for c in corpo.get("edicoes") or [] if c.get("D") == "FINALIZADO"]
             com_descricao = bool(finalizar_state["descricao"].strip())
+            # Como domains/sebrae_fila_aberta.py: o FINALIZADO que não vai à rotina fechar, com o chamado ainda aberto na última leitura, é 409
+            # antes de qualquer gravação, salvo forcar_finalizacao (clique em "Forçar finalização"). Hora da leitura fictícia.
+            vai_a_fechar = com_descricao and corpo.get("finalizar_softexpert") is True
+            if finalizar_state["aberto_softexpert"] and finalizando and not vai_a_fechar and corpo.get("forcar_finalizacao") is not True:
+                self.send({"detail": {
+                    "codigo": "chamado_aberto_softexpert", "numeros": finalizando, "fila_lida_em": "2026-10-28T09:15:00-03:00",
+                    "fila_lida_em_texto": "28/10/2026 09:15",
+                    "msg": "Chamado ainda aberto no SoftExpert na última leitura (28/10/2026 09:15). Leia a fila de novo ou force a finalização no Dashboard.",
+                }}, 409)
+                return
             if finalizando and com_descricao and corpo.get("finalizar_softexpert") is True:
                 iniciar_finalizar("finalizar", finalizando, {c["numero"]: c.get("R", "") for c in corpo.get("edicoes") or [] if c.get("D") == "FINALIZADO"})
                 fechar = {"iniciado": True, "motivo": "", "numeros": finalizando, "pulados": []}

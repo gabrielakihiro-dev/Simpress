@@ -673,6 +673,45 @@ test("chamado FINALIZADO sem descrição é pulado; o envio ao SharePoint pede c
   await expect(painel.locator("#sebrae-atualizar-status")).toContainText("Baixado"); // a atualização não quebra
 });
 
+test("chamado ainda aberto no SoftExpert: o 409 pergunta se força; Cancelar não grava e Forçar finalização reenvia com forcar_finalizacao", async ({ page, request }) => {
+  // Decisão do usuário (03/12/2026): a última leitura da fila (fictícia) ainda lista o chamado; sem descrição, ele não vai à rotina fechar.
+  const { painel, antigo } = await abrirAntigo(page, request, "&aberto_softexpert=1");
+  await completarCampos(antigo);
+  const envios = [];
+  page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/api/sebrae/dashboard/atualizar")) envios.push(r.postDataJSON()); });
+  const downloads = [];
+  page.on("download", d => downloads.push(d));
+  const modal = page.locator("#modal-confirmar-acao");
+  await painel.locator("#btn-sebrae-atualizar").click();
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Atualizar e enviar");
+  await page.keyboard.press("Escape"); // atualiza sem enviar: o servidor responde 409 antes de gravar
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Forçar finalização");
+  await expect(modal.locator("#btn-confirmar-acao-cancelar")).toHaveText("Cancelar");
+  await expect(modal.locator("#mensagem-confirmar-acao")).toHaveText(
+    "Este chamado ainda estava aberto no SoftExpert na última leitura (28/10/2026 09:15). Forçar a finalização no Dashboard?");
+  await expect(modal).toContainText("UTIC-2026-1200");
+  await modal.locator("#btn-confirmar-acao-cancelar").click();
+  await expect(modal).toBeHidden();
+  await expect(painel.locator("#sebrae-atualizar-status")).toContainText("Nada foi gravado: o Dashboard não foi atualizado.");
+  expect(envios).toHaveLength(1);
+  expect(envios[0].forcar_finalizacao).toBeUndefined();
+  expect(downloads).toHaveLength(0);
+  await expect(painel.locator("#btn-sebrae-atualizar")).toBeEnabled();
+
+  await painel.locator("#btn-sebrae-atualizar").click();
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Atualizar e enviar");
+  await page.keyboard.press("Escape");
+  await expect(modal.locator("#btn-confirmar-acao-ok")).toHaveText("Forçar finalização");
+  const [download] = await Promise.all([page.waitForEvent("download"), modal.locator("#btn-confirmar-acao-ok").click()]);
+  expect(download.suggestedFilename()).toBe("Dashboard Operacional_SEBRAE.xlsx");
+  expect(envios).toHaveLength(3);
+  expect(envios[1].forcar_finalizacao).toBeUndefined();
+  expect(envios[2].forcar_finalizacao).toBe(true);
+  expect({ ...envios[2], forcar_finalizacao: undefined }).toEqual({ ...envios[1], forcar_finalizacao: undefined }); // o mesmo corpo
+  expect(envios[2].finalizar_softexpert).toBe(false);
+  expect(envios[2].enviar_sharepoint).toBe(false);
+});
+
 test("falha no SharePoint mostra o aviso com motivo, cópia local e sugestões, e Tentar substituir de novo reenvia", async ({ page, request }) => {
   // Duas esperas pelo polling e dois axe: no runner Windows (com o shader da marca) passa de 20 s.
   test.slow();

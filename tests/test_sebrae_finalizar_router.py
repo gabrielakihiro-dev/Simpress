@@ -350,8 +350,9 @@ class FinalizarUmTest(FinalizarBase):
         resposta = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "edicoes": [manuais]})
         self.assertEqual(resposta.status_code, 202, resposta.text)
         saida = sebrae_novos.caminho_saida(self.caminhos, "Dashboard Operacional_SEBRAE.xlsx").read_bytes()
-        for valor in ("CLIENTE", "REDE", "FINALIZADO", "INCIDENTE"):
+        for valor in ("CLIENTE", "REDE", "INCIDENTE"):
             self.assertIn(valor, linha_xml(saida, 2))
+        self.assertNotIn("FINALIZADO", linha_xml(saida, 2))  # 03/12/2026: D e R só depois do ok da rotina fechar
         self.assertEqual(self.runner.iniciadas, ["fechar"])
 
     def test_edicoes_de_outros_chamados_seguem_na_copia_e_o_r_das_edicoes_vai_a_ela(self):
@@ -364,7 +365,8 @@ class FinalizarUmTest(FinalizarBase):
         self.assertEqual(resposta.status_code, 202, resposta.text)
         saida = sebrae_novos.caminho_saida(self.caminhos, "Dashboard Operacional_SEBRAE.xlsx").read_bytes()
         self.assertIn("OUTRO CLIENTE", linha_xml(saida, 3))
-        self.assertIn("46023.375", linha_xml(saida, 2))  # 01/01/2026 09:00; a rotina fechar grava o R do pedido depois, aqui só a cópia antes dela
+        self.assertNotIn("46023.375", linha_xml(saida, 2))  # 03/12/2026: o R do chamado a finalizar só vai à cópia depois do ok da rotina fechar
+        self.assertIn("CLIENTE", linha_xml(saida, 2))
 
     def test_chamado_nao_encontrado_no_softexpert_finaliza_pelo_cartao_sem_r_manual(self):
         # o cartão não exige o R das edições, só o do pedido (corpo `encerramento`); o R digitado vale para o job
@@ -926,7 +928,7 @@ class FinalizadoPorOutroTecnicoTest(AtualizarBase):
         corpo = self.atualizar(self.edicao(A, R=self.R), confirmar_outro_tecnico=[A])
         self.assertEqual(corpo["fechar"]["numeros"], [A])
         self.assertEqual(self.job()["encerramentos_manuais"], {A: self.R})
-        self.assertIn("FINALIZADO", linha_xml(self.saida(), 2))  # confirmado: D e R vão à cópia
+        self.assertNotIn("FINALIZADO", linha_xml(self.saida(), 2))  # 03/12/2026: D e R vão à cópia só depois da rotina fechar
 
     def test_atualizar_sem_confirmacao_finaliza_normal_sem_r_manual(self):
         self.nao_encontrado()
@@ -1030,7 +1032,8 @@ class FinalizadoPorOutroTecnicoTest(AtualizarBase):
         self.assertNotIn("FINALIZADO", linha_xml(saida, 2))
         self.assertNotRegex(linha_xml(saida, 2), r'<c r="R2"')
         self.assertIn("REDE", linha_xml(saida, 2))  # os outros campos manuais seguem
-        self.assertIn("FINALIZADO", linha_xml(saida, 3))  # B foi achado na leitura: segue como antes
+        self.assertNotIn("FINALIZADO", linha_xml(saida, 3))  # 03/12/2026: B também só recebe D e R depois do ok da rotina fechar
+        self.assertIn("REDE", linha_xml(saida, 3))
 
     def test_cartao_nao_encontrado_sem_confirmacao_nao_chega_a_copia_como_finalizado(self):
         self.nao_encontrado()
@@ -1809,6 +1812,126 @@ class ConflitosSemRunnerTest(FinalizarBase):
         self.assertEqual(corpo["enviar"], {"iniciado": False, "motivo": "A automação não está disponível neste servidor."})
         self.assertEqual(fin.escolhas_dos_conflitos(self.dir), {"aaaaaaaaaaaa": "site"})
 
+
+
+class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
+    """Decisão do usuário (03/12/2026): D=FINALIZADO de chamado ainda aberto na última leitura da fila do SoftExpert é recusado com
+    409 (``chamado_aberto_softexpert``), salvo ``forcar_finalizacao: true`` (modal), que fica registrado; só a fechar grava D depois do ok."""
+
+    LIDA_EM = "2026-12-03T09:15:00-03:00"
+
+    def setUp(self):
+        super().setUp()
+        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, fila_aberta=[A, B], fila_lida_em=self.LIDA_EM)
+
+    def saida(self):
+        return sebrae_novos.caminho_saida(self.caminhos, "Dashboard Operacional_SEBRAE.xlsx")
+
+    def assert_bloqueado(self, resposta, numeros):
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        detalhe = resposta.json()["detail"]
+        self.assertEqual(detalhe["codigo"], "chamado_aberto_softexpert")
+        self.assertEqual(detalhe["numeros"], numeros)
+        self.assertEqual(detalhe["fila_lida_em"], self.LIDA_EM)
+        self.assertEqual(detalhe["msg"], "Chamado ainda aberto no SoftExpert na última leitura (03/12/2026 09:15). "
+                                          "Leia a fila de novo ou force a finalização no Dashboard.")
+
+    def test_atualizar_sem_finalizar_com_d_finalizado_de_chamado_aberto_responde_409_sem_gravar(self):
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False})
+        self.assert_bloqueado(resposta, [A])
+        self.assertFalse(self.saida().exists())
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertNotIn("forcadas", fin.ler_estado(self.dir).get(A, {}))
+
+    def test_forcar_grava_o_finalizado_e_registra_a_auditoria_sem_perguntar_de_novo_na_mesma_leitura(self):
+        corpo = self.atualizar(self.edicao(A), finalizar_softexpert=False, forcar_finalizacao=True)
+        self.assertTrue(corpo["conteudo_base64"])
+        self.assertIn("FINALIZADO", linha_xml(self.saida().read_bytes(), 2))
+        forcadas = fin.ler_estado(self.dir)[A]["forcadas"]
+        self.assertEqual([f["fila_lida_em"] for f in forcadas], [self.LIDA_EM])
+        self.assertEqual(set(forcadas[0]), {"em", "fila_lida_em"})  # só data/hora, nada de pessoa
+        self.assertFalse(fin.ja_finalizado(self.dir, A))  # forçar não conta como finalizado no SoftExpert
+        self.atualizar(self.edicao(A), finalizar_softexpert=False)  # mesma leitura: não pergunta de novo
+        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, fila_aberta=[A], fila_lida_em="2026-12-03T10:00:00-03:00")
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False})
+        self.assertEqual(resposta.status_code, 409, resposta.text)  # leitura nova com o chamado aberto: pergunta de novo
+
+    def test_forcar_so_aceita_booleano_de_verdade(self):
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False, "forcar_finalizacao": "true"})
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertFalse(self.saida().exists())
+
+    def test_fora_da_fila_ou_ja_finalizado_por_este_site_nao_bloqueia(self):
+        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, fila_aberta=[B], fila_lida_em=self.LIDA_EM)
+        self.atualizar(self.edicao(A), finalizar_softexpert=False)  # A não está mais na fila
+        fin.registrar_finalizacao(self.dir, B, fin.STATUS_OK, "30/10/2026 14:05")
+        self.atualizar(self.edicao(B), finalizar_softexpert=False)  # a rotina fechar já finalizou B (ok do SoftExpert)
+        fin.registrar_finalizacao(self.dir, B, fin.STATUS_OUTRO_TECNICO, "30/10/2026 14:05")
+        self.atualizar(self.edicao(B), finalizar_softexpert=False)  # finalizado por outro técnico pela rotina
+        self.assertEqual([n for n, item in fin.ler_estado(self.dir).items() if "forcadas" in item], [])
+
+    def test_sem_leitura_da_fila_registrada_nao_bloqueia(self):
+        self.caminhos.novos.unlink()
+        self.atualizar(self.edicao(A), finalizar_softexpert=False)
+        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {})  # arquivo de antes do campo: sem fila
+        self.assertIsNone(sebrae_novos.ler_fila_aberta(self.caminhos.novos))
+        self.atualizar(self.edicao(B), finalizar_softexpert=False)
+
+    def test_atualizar_com_finalizar_leva_os_marcados_a_fechar_sem_d_na_copia(self):
+        self.descrever(A)
+        corpo = self.atualizar(self.edicao(A))
+        self.assertEqual(corpo["fechar"]["numeros"], [A])
+        linha = linha_xml(self.saida().read_bytes(), 2)
+        self.assertNotIn("FINALIZADO", linha)  # erro do portal: o Dashboard fica sem FINALIZADO
+        self.assertNotRegex(linha, r'<c r="R2"')
+        self.assertIn("REDE", linha)
+
+    def test_atualizar_com_finalizar_bloqueia_o_marcado_que_nao_vai_a_fechar(self):
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": True})  # sem descrição: pulado
+        self.assert_bloqueado(resposta, [A])
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertIsNone(self.job())
+        self.assertFalse(self.saida().exists())
+
+    def test_outro_tecnico_aberto_na_fila_e_bloqueado_no_atualizar_e_no_cartao(self):
+        sebrae_novos.salvar_resultado_antigos(self.caminhos, {"falhas": {A: "não está na lista"}, "nao_encontrados": [A]})
+        self.descrever(A)
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": True, "confirmar_outro_tecnico": [A]})
+        self.assert_bloqueado(resposta, [A])
+        cartao = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "edicoes": [self.edicao(A)], "confirmar_outro_tecnico": True})
+        self.assert_bloqueado(cartao, [A])
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertIsNone(self.job())
+        self.assertFalse(self.saida().exists())
+        forcado = self.post(FINALIZAR, json={
+            "numero": A, "confirmado": True, "edicoes": [self.edicao(A)], "confirmar_outro_tecnico": True, "forcar_finalizacao": True,
+        })
+        self.assertEqual(forcado.status_code, 202, forcado.text)
+        self.assertEqual(self.runner.iniciadas, ["fechar"])
+        self.assertEqual(len(fin.ler_estado(self.dir)[A]["forcadas"]), 1)  # gravado uma vez, mesmo com as duas checagens
+
+    def test_cartao_outro_tecnico_sem_edicoes_tambem_e_bloqueado(self):
+        sebrae_novos.salvar_resultado_antigos(self.caminhos, {"falhas": {A: "não está na lista"}, "nao_encontrados": [A]})
+        self.descrever(A)
+        with patch("domains.sebrae_dashboard_atualizacao.exigir_outro_tecnico"):  # isola o ramo sem cópia: a fila decide
+            resposta = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "confirmar_outro_tecnico": True})
+        self.assert_bloqueado(resposta, [A])
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertIsNone(self.job())
+
+    def test_cartao_finalizar_normal_nao_e_bloqueado_e_nao_grava_d_antes_da_rotina(self):
+        self.descrever(A)
+        resposta = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "edicoes": [self.edicao(A)]})
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(self.runner.iniciadas, ["fechar"])
+        self.assertNotIn("FINALIZADO", linha_xml(self.saida().read_bytes(), 2))
+
+    def test_cartao_bloqueia_outro_chamado_finalizado_a_mao_nas_edicoes(self):
+        self.descrever(A)
+        resposta = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "edicoes": [self.edicao(A), self.edicao(B)]})
+        self.assert_bloqueado(resposta, [B])
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertFalse(self.saida().exists())
 
 if __name__ == "__main__":
     unittest.main()

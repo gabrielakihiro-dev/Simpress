@@ -9,7 +9,7 @@ import { tomDoLado } from "../../componentes/nl-modelo.ts";
 import { criarLojaLeitura } from "./leitura-loja.ts";
 import { criarFinalizados, criarIlhasDestaque, criarLojaAbas, criarLojaAvisos, criarLojaCartoesDestaque, criarLojaDestaques, criarLojaFechar, criarLojaMestre, criarLojaRascunho, type CartaoDestaque, type CartaoFinalizado, type ItemMestre, type ItemRascunho, type SeloMestre } from "./lojas.ts";
 import { legendaCampoOs, pedeDecisao, SELO_OS_NOVA, SELO_OS_SEM_RELACAO } from "./sugestao-os-modelo.ts";
-import type { AutomacaoEstado, CampoVisao, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
+import type { AutomacaoEstado, CampoVisao, ChamadoAbertoSoftExpert, ContextoSebraeDashboard, ElementoSebrae, ErroApi, EstadoSebrae, ItemAntigoAberto, ItemFinalizado, ItemNovoChamado, ItemVisao, LinhaNovoChamado, NovosSebrae, OsNova, PdfAnexo, RespostaAntigosApi, RespostaAtualizarDashboard, RespostaCargaSebrae, RespostaDescricaoEditada, RespostaFecharApi, RespostaInicioFecharSebrae, ResultadoFecharItem, SharepointAviso, SoftExpertItemServidor, VisaoSebrae } from "./tipos";
 
 export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
   "use strict";
@@ -1894,6 +1894,35 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     return { chamados: payloadAtualizacao(estado.formulario.filter(trabalhado), estado.valores), edicoes: payloadEdicoes(estado.abertos, estado.edicoes) };
   }
 
+  /** O 409 `chamado_aberto_softexpert` (outros 409, como versão da importação ou rotina ocupada, não passam). */
+  function chamadoAbertoNoSoftExpert(falha: unknown): ChamadoAbertoSoftExpert | null {
+    const error = falha as ErroApi | null;
+    const detail = error?.status === 409 ? error.detail : null;
+    if (!detail || typeof detail !== "object" || Array.isArray(detail)) return null;
+    const campos = detail as Record<string, unknown>;
+    if (campos.codigo !== "chamado_aberto_softexpert") return null;
+    const numeros = Array.isArray(campos.numeros) ? campos.numeros.map(String) : [];
+    return { numeros, leitura: String(campos.fila_lida_em_texto || campos.fila_lida_em || "") };
+  }
+
+  /** Envia; no 409 de chamado aberto no SoftExpert pergunta se força e reenvia o MESMO corpo com `forcar_finalizacao: true`.
+   *  `null` = o usuário cancelou (nada foi gravado: o 409 vem antes de qualquer escrita). Os outros erros sobem. */
+  async function enviarComForcar<T>(enviar: (forcar: boolean) => Promise<T>): Promise<T | null> {
+    try {
+      return await enviar(false);
+    } catch (falha) {
+      const aberto = chamadoAbertoNoSoftExpert(falha);
+      if (!aberto) throw falha;
+      const forcar = await app.confirmarAcao({
+        titulo: `Aberto no SoftExpert${aberto.numeros.length ? `: ${aberto.numeros.join(", ")}` : ""}`,
+        mensagem: `Este chamado ainda estava aberto no SoftExpert na última leitura (${aberto.leitura}). Forçar a finalização no Dashboard?`,
+        confirmar: "Forçar finalização", cancelar: "Cancelar",
+      });
+      if (!forcar) return null;
+      return enviar(true);
+    }
+  }
+
   async function finalizarNoSoftExpert(numero: string) {
     const ref = estado.refs.get(numero);
     const soft = estado.soft[numero];
@@ -1942,11 +1971,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       }
       await guardarFicha(numero);
       try {
-        await app.apiFetch("/api/sebrae/finalizar-softexpert", {
+        const iniciado = await enviarComForcar((forcar) => app.apiFetch("/api/sebrae/finalizar-softexpert", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ numero, confirmado: true, confirmar_outro_tecnico: confirmarOutroTecnico, versao_importacao: versaoImportacao, encerramento, ...manuais }),
+          body: JSON.stringify({ numero, confirmado: true, confirmar_outro_tecnico: confirmarOutroTecnico, versao_importacao: versaoImportacao, encerramento, ...manuais, ...(forcar ? { forcar_finalizacao: true } : {}) }),
           errorMessage: "Não foi possível iniciar a finalização no SoftExpert.",
-        });
+        }).then(() => true));
+        if (!iniciado) {
+          app.showToast("Nada foi finalizado nem gravado no Dashboard.", "warning");
+          return;
+        }
       } catch (falha) { const error = falha as ErroApi;
         const atual = estado.soft[numero]; // uma recarga no meio troca o objeto do chamado
         if (atual) atual.finalizacao = { status: "erro", mensagem: error.message };
@@ -2879,11 +2912,15 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
         return;
       }
       if (finalizarSoftExpert) await Promise.all(finalizar.map(guardarFicha));
-      const dados = await app.apiFetch<RespostaAtualizarDashboard>("/api/sebrae/dashboard/atualizar", {
+      const dados = await enviarComForcar((forcar) => app.apiFetch<RespostaAtualizarDashboard>("/api/sebrae/dashboard/atualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chamados, edicoes, versao_importacao: versaoImportacao, finalizar_softexpert: finalizarSoftExpert, confirmar_outro_tecnico: marcadosOutroTecnico, enviar_sharepoint: enviarSharepoint }),
+        body: JSON.stringify({ chamados, edicoes, versao_importacao: versaoImportacao, finalizar_softexpert: finalizarSoftExpert, confirmar_outro_tecnico: marcadosOutroTecnico, enviar_sharepoint: enviarSharepoint, ...(forcar ? { forcar_finalizacao: true } : {}) }),
         errorMessage: "Não foi possível atualizar o Dashboard.",
-      });
+      }));
+      if (!dados) {
+        definirStatusAtualizar("Nada foi gravado: o Dashboard não foi atualizado.", "alerta");
+        return;
+      }
       baixarArquivo(dados.arquivo, dados.conteudo_base64);
       const novos = dados.linhas.filter((linha) => linha.tipo === "novo").length;
       const quando = formatarDataHora(dados.base?.importado_em);
