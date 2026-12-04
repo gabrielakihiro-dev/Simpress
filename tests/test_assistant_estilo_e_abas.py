@@ -75,6 +75,16 @@ class AbasAtualizadasTests(unittest.TestCase):
         ):
             self.assertIn(trecho, bloco_41b)
 
+    def test_regra_41c_coleta_de_pecas_so_explica(self):
+        texto = regra("41c. Coleta de peças")
+        for trecho in ('"Transferência de equipamento" | "Coleta de peças"', '"Dados padrão"', '"Agora"', "NOVAS ou USADAS",
+                       "até 250 caracteres", '"Gerar planilha"', "APOIO_013",
+                       '"Ao gerar, abrir o e-mail no Outlook com a planilha anexada"',
+                       "não tem ferramenta para a coleta", "não gera a planilha, não anexa nem envia",
+                       "nunca diz que gerou, anexou ou enviou", "nunca repita nome, matrícula ou telefone"):
+            self.assertIn(trecho, texto)
+        self.assertFalse([nome for nome in TOOLS if "coleta" in nome])
+
     def test_descricao_do_relatorio_e_prontidao(self):
         self.assertIn("sub-aba `Chamados (F5)`", TOOLS["obter_relatorio_mensal"].description)
         self.assertIn("configuracao_local", TOOLS["obter_prontidao"].description)

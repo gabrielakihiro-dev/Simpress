@@ -176,6 +176,19 @@ CAMPOS_PADRAO_CABO = {
 }
 
 
+def conta_coleta() -> Optional[str]:
+    """Id da conta cujo e-mail termina em ``@<domínio>`` da Coleta de peças (F2); None sem domínio ou sem essa conta.
+
+    O domínio vem de ``SIMPRESS_OUTLOOK_DOMINIO_COLETA`` ou ``outlook_dominio_coleta`` em config/contas_automacao.json
+    (git-ignorado); sem ele não há padrão, e o domínio nunca fica no código nem na tela (teste de privacidade).
+    """
+    dominio = local_setting("SIMPRESS_OUTLOOK_DOMINIO_COLETA", "outlook_dominio_coleta").lstrip("@").casefold()
+    if not dominio:
+        return None
+    sufixo = "@" + dominio
+    return next((chave for chave, dados in CONTAS_REMETENTE.items() if dados["email"].casefold().endswith(sufixo)), None)
+
+
 def contas_publicas() -> list[dict[str, Any]]:
     return [
         {"id": chave, "email": dados["email"], "rotulo": dados["rotulo"], "padrao": chave == CONTA_PADRAO}

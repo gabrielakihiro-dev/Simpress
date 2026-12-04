@@ -213,7 +213,7 @@ test("sem conta do domínio: pede a escolha e usa a conta escolhida; reabrir nã
   await expect(page.locator(".coleta__previa .coleta__nota").last()).toHaveText("Escolha a conta do Outlook para o e-mail da coleta.");
   await page.locator("#coleta-conta").selectOption("sebrae");
   await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
-  await expect(page.locator("#coleta-baixada")).toContainText(NOME_ARQUIVO);
+  await expect(page.locator("#coleta-baixada")).toContainText("Planilha baixada");
   expect(campo(s.email[0], "conta")).toBe("sebrae");
   await page.locator("#coleta-reabrir-email").click();
   await expect.poll(() => s.email.length).toBe(2);

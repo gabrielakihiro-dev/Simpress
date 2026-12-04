@@ -325,6 +325,11 @@ Pedido do usuário de 13/11/2026: conferir todas as abas contra o Assistente, at
 - O Assistente só explica o Pacote local (Configuração local, fim do modal): o que ele guarda, onde fica e como exportar e restaurar. Linha no `SYSTEM_PROMPT` de `domains/assistant_chat.py`, teste em `tests/test_pacote_local.py` (`test_prompt_diz_que_o_assistente_nao_mexe_no_pacote`).
 - Não há ferramenta nova. O Assistente não exporta, não lista e não restaura pacotes; exportar e restaurar são só por clique do usuário na tela. Detalhe em `docs/cockpit-prompts/19-configuracao-local.md`, seção "Pacote local".
 
+## Coleta de peças (04/12/2026)
+
+- O Assistente só explica a Coleta de peças (aba Transporte, F2): seletor, "Dados padrão", campos, "Gerar planilha" e a caixa que abre o e-mail no Outlook com a planilha anexada. Regra 41c do `SYSTEM_PROMPT` (`domains/assistant_chat.py`), teste `test_regra_41c_coleta_de_pecas_so_explica` em `tests/test_assistant_estilo_e_abas.py`.
+- Não há ferramenta nem mecanismo para o Assistente abrir uma aba ou sub-aba: ele indica onde fica. Não gera planilha, não anexa nem envia (decisão 7 de `docs/planos/coleta-pecas-e-anexos-outlook.md`) e nunca repete nome, matrícula ou telefone dos dados padrão.
+
 ## Limites conhecidos
 
 Backlog, não regra: itens conferidos no código (04/11/2026) e ainda sem correção.

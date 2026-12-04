@@ -217,7 +217,9 @@ def modelo_sintetico(tres_abas: bool = True) -> bytes:
             ("rId2", S + "package/2006/relationships/metadata/core-properties", "docProps/core.xml"),
             ("rId3", R + "extended-properties", "docProps/app.xml"),
             ("rId4", R + "custom-properties", "docProps/custom.xml"),
+            ("rId5", S + "package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg"),
         ]),
+        "docProps/thumbnail.jpeg": f"JPEG{SENTINELA}_MINIATURA".encode("utf-8"),
         "xl/workbook.xml": livro,
         "xl/_rels/workbook.xml.rels": _rels(livro_rels),
         "xl/worksheets/sheet1.xml": _aba_apoio(indices),
@@ -301,6 +303,7 @@ def modelo_sintetico(tres_abas: bool = True) -> bytes:
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"/>'
         '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="jpeg" ContentType="image/jpeg"/>'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>'
@@ -312,6 +315,19 @@ def modelo_sintetico(tres_abas: bool = True) -> bytes:
         for nome, conteudo in partes.items():
             pacote.writestr(nome, conteudo)
     return saida.getvalue()
+
+
+def trocar_no_modelo(modelo: Path, parte: str, antes: str, depois: str) -> None:
+    """Reescreve o modelo com ``antes`` trocado por ``depois`` em ``parte`` (que precisa conter ``antes``)."""
+    partes = partes_de(modelo.read_bytes())
+    texto = partes[parte].decode("utf-8")
+    assert antes in texto, (parte, antes)
+    partes[parte] = texto.replace(antes, depois).encode("utf-8")
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w") as pacote:
+        for nome, conteudo in partes.items():
+            pacote.writestr(nome, conteudo)
+    modelo.write_bytes(saida.getvalue())
 
 
 def payload(**extra: str) -> ColetaPayload:
@@ -495,15 +511,7 @@ class ModeloTest(Base):
         self.assertIn("data/planilhas_entrada/_modelos/coleta_pecas.xlsx", str(erro.exception))
 
     def _trocar(self, parte: str, antes: str, depois: str) -> None:
-        partes = partes_de(self.modelo.read_bytes())
-        texto = partes[parte].decode("utf-8")
-        self.assertIn(antes, texto)
-        partes[parte] = texto.replace(antes, depois).encode("utf-8")
-        saida = io.BytesIO()
-        with zipfile.ZipFile(saida, "w") as pacote:
-            for nome, conteudo in partes.items():
-                pacote.writestr(nome, conteudo)
-        self.modelo.write_bytes(saida.getvalue())
+        trocar_no_modelo(self.modelo, parte, antes, depois)
 
     def test_modelo_diferente_409_sem_vazar_conteudo(self) -> None:
         casos = (
@@ -513,6 +521,11 @@ class ModeloTest(Base):
              'name="CaixaDeTexto 6"/><xdr:cNvSpPr/>'),
             ("xl/drawings/vmlDrawing1.vml", "USADAS", f"{SENTINELA}_BOTAO"),
             ("xl/ctrlProps/ctrlProp2.xml", 'objectType="Radio"', 'objectType="CheckBox"'),
+            ("xl/workbook.xml", 'name="APOIO_013" sheetId="2"', 'name="APOIO_013" sheetId="2" state="hidden"'),
+            ("xl/workbook.xml", 'name="APOIO_013" sheetId="2"', 'name="APOIO_013" sheetId="2" state="veryHidden"'),
+            # r:id fora de <sheets> perde a ligação no arquivo gerado (o Excel pediria reparo).
+            ("xl/workbook.xml", "<definedNames>",
+             '<externalReferences><externalReference r:id="rIdZ"/></externalReferences><definedNames>'),
         )
         original = self.modelo.read_bytes()
         for parte, antes, depois in casos:
@@ -525,6 +538,33 @@ class ModeloTest(Base):
                 self.assertEqual((erro.exception.status, erro.exception.codigo), (409, "modelo_diferente"))
                 self.assertNotIn(SENTINELA, str(erro.exception) + "".join(logs.output))
                 self.assertNotIn("Valor nome", "".join(logs.output))
+
+    def test_modelo_ilegivel_503_com_mensagem_propria(self) -> None:
+        with patch.object(Path, "read_bytes", side_effect=PermissionError("bloqueado")), \
+                self.assertRaises(ErroColeta) as erro:
+            self.gerar()
+        self.assertEqual((erro.exception.status, erro.exception.codigo), (503, "modelo_ilegivel"))
+        self.assertEqual(str(erro.exception), coleta_pecas.MSG_MODELO_ILEGIVEL)
+
+    def test_vml_com_o_spid_e_id_de_outro_formato(self) -> None:
+        for numero, nome in (("2167", "Option Button 1"), ("2168", "Option Button 2")):
+            self._trocar("xl/drawings/vmlDrawing1.vml", f'<v:shape id="_x0000_s{numero}"',
+                         f'<v:shape id="{nome}" o:spid="_x0000_s{numero}"')
+        _, dados = self.gerar(estado="USADAS")
+        vml = partes_de(dados)["xl/drawings/vmlDrawing1.vml"].decode("utf-8")
+        usadas = re.search(r'o:spid="_x0000_s2168".*?</v:shape>', vml, re.S)
+        novas = re.search(r'o:spid="_x0000_s2167".*?</v:shape>', vml, re.S)
+        assert usadas is not None and novas is not None
+        self.assertIn("<x:Checked>1</x:Checked>", usadas.group(0))
+        self.assertNotIn("<x:Checked>", novas.group(0))
+
+    def test_miniatura_do_modelo_nao_vai_para_o_arquivo(self) -> None:
+        self.assertIn("docProps/thumbnail.jpeg", partes_de(self.modelo.read_bytes()))
+        _, dados = self.gerar()
+        partes = partes_de(dados)
+        self.assertFalse([p for p in partes if "thumbnail" in p])
+        self.assertNotIn("thumbnail", partes["_rels/.rels"].decode("utf-8"))
+        self.assertNotIn("thumbnail", partes["[Content_Types].xml"].decode("utf-8"))
 
     def test_arquivo_que_nao_e_xlsx_409(self) -> None:
         self.modelo.write_bytes(b"isto nao e zip")
@@ -560,6 +600,23 @@ class PadroesHistoricoTest(Base):
         self.assertEqual((resposta["origem"], resposta["padroes"]["nome"]), ("arquivo", "Nome Novo"))
         self.assertEqual(json.loads(self.padroes.read_text(encoding="utf-8"))["cidade"], "Cidade Nova")
         self.assertTrue([p for p in self.dir.iterdir() if "corromp" in p.name.lower() or "corrupt" in p.name.lower()])
+
+    def test_caixa_com_atributos_no_texto_e_lida(self) -> None:
+        trocar_no_modelo(self.modelo, "xl/drawings/drawing1.xml", f"<a:t>{MODELO_}Matricula</a:t>",
+                         '<a:t xml:space="preserve">Matricula Sintetica</a:t>')
+        self.assertEqual(coleta_pecas.ler_padroes(self.padroes, self.modelo)["padroes"]["matricula"], "Matricula Sintetica")
+
+    def test_json_valido_fora_do_formato_vai_para_quarentena(self) -> None:
+        for arquivo, gravar in (
+            (self.padroes, lambda: coleta_pecas.salvar_padroes(self.padroes, self.modelo, coleta_pecas.ColetaPadroes())),
+            (self.historico, lambda: coleta_pecas.registrar_historico(self.historico, payload())),
+        ):
+            with self.subTest(arquivo=arquivo.name):
+                arquivo.write_text('["fora do formato"]', encoding="utf-8")
+                gravar()
+                copias = [p for p in self.dir.iterdir() if p.name.startswith(arquivo.stem) and p != arquivo]
+                self.assertEqual(len(copias), 1)
+                self.assertEqual(copias[0].read_text(encoding="utf-8"), '["fora do formato"]')
 
     def test_historico_sem_dado_pessoal(self) -> None:
         for numero in range(3):
@@ -619,6 +676,18 @@ class RotasTest(Base):
         resposta = self.client.post("/api/gerar-planilha/coleta", json=self.corpo())
         self.assertEqual((resposta.status_code, resposta.json()["codigo"]), (503, "modelo_ausente"))
         self.assertFalse(self.historico.exists())
+
+    def test_get_corta_em_200_o_que_vem_do_modelo_e_do_arquivo(self) -> None:
+        longo = "R" * 250
+        trocar_no_modelo(self.modelo, "xl/sharedStrings.xml", f"Endereço: {MODELO_}Rua", f"Endereço: {longo}")
+        resposta = self.client.get("/api/coleta-pecas/padroes")
+        self.assertEqual(resposta.status_code, 200, resposta.text[:200])
+        self.assertEqual(resposta.json()["padroes"]["endereco"], "R" * 200)
+        self.padroes.write_text(json.dumps({"cidade": "C" * 250}), encoding="utf-8")
+        resposta = self.client.get("/api/coleta-pecas/padroes")
+        self.assertEqual(resposta.status_code, 200, resposta.text[:200])
+        self.assertEqual(resposta.json()["padroes"]["cidade"], "C" * 200)
+        self.assertEqual(resposta.json()["padroes_modelo"]["endereco"], "R" * 200)
 
     def test_get_e_put_padroes(self) -> None:
         self.assertEqual(self.client.get("/api/coleta-pecas/padroes").json()["origem"], "modelo")

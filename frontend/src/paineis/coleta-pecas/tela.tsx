@@ -111,9 +111,14 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setErroLeitura(false);
     lerPadroes().then(r => { if (vivo) { aplicar(r, true); setCarregado(true); } })
       .catch(e => { if (vivo) { setErroLeitura(true); setAviso({ texto: mensagem(e, "Não foi possível ler os dados padrão."), tipo: "erro" }); } });
-    lerConfigEmail().then(c => { if (vivo) { setContas(c.contas); setContaServidor(c.conta_coleta ?? null); } }).catch(() => undefined);
     return () => { vivo = false; };
   }, [ativo, carregado, tentativa]);
+  useEffect(() => {
+    if (!ativo) return;
+    let vivo = true;
+    lerConfigEmail().then(c => { if (vivo) { setContas(c.contas); setContaServidor(c.conta_coleta ?? null); } }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [ativo]);
   const contaId = contaServidor || contaEscolhida;
 
   const dados = { data, nf, quantidade, peso };

@@ -179,6 +179,24 @@ class ModelosTests(OutlookMailBase):
         self.assertEqual({c["email"] for c in dados["contas"]}, {"pessoa.sebrae@exemplo.invalid", "pessoa.simpress@exemplo.invalid"})
         self.assertEqual(dados["diretorio"], {"disponivel": True, "total": len(DIRETORIO) - 2})
 
+    def test_conta_coleta_vem_do_dominio_da_configuracao_local(self):
+        from core import config as app_config
+
+        arquivo = self.pasta / "contas_automacao.json"
+        sem_env = mock.patch.dict(os.environ, {"SIMPRESS_OUTLOOK_DOMINIO_COLETA": ""})
+        leitura = mock.patch.object(
+            outlook_mail, "local_setting", lambda var, chave: app_config.local_setting(var, chave, path=arquivo),
+        )
+        with sem_env, leitura:
+            self.assertIsNone(self.config()["conta_coleta"])  # sem arquivo: nenhum padrão
+            outlook_mail.CONTAS_REMETENTE["simpress"]["email"] = "pessoa.simpress@coleta.exemplo.invalid"
+            arquivo.write_text(json.dumps({"outlook_dominio_coleta": "@Coleta.Exemplo.Invalid"}), encoding="utf-8")
+            self.assertEqual(self.config()["conta_coleta"], "simpress")
+            arquivo.write_text(json.dumps({"outlook_dominio_coleta": "outro.exemplo.invalid"}), encoding="utf-8")
+            self.assertIsNone(self.config()["conta_coleta"])  # nenhuma conta desse domínio
+            with mock.patch.dict(os.environ, {"SIMPRESS_OUTLOOK_DOMINIO_COLETA": "coleta.exemplo.invalid"}):
+                self.assertEqual(self.config()["conta_coleta"], "simpress")
+
     def test_arquivo_so_e_criado_na_primeira_edicao(self):
         self.config()
         self.assertFalse(self.arquivo.exists())

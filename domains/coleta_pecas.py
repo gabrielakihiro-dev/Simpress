@@ -23,7 +23,7 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 from xml.parsers import expat
 from xml.sax.saxutils import escape
 
@@ -39,6 +39,7 @@ ABA = "APOIO_013"
 MAX_MODELO_BYTES = 10 * 1024 * 1024
 MAX_HISTORICO = 500
 MAX_OBSERVACAO = 250
+MAX_PADRAO = 200  # limite de cada campo padrão; o que vem do modelo ou do arquivo é cortado nele (senão o GET daria 500)
 ESTADOS = ("NOVAS", "USADAS")
 
 CAMPOS_PADRAO: Tuple[str, ...] = (
@@ -74,6 +75,10 @@ MSG_MODELO_DIFERENTE = (
     "O modelo da coleta de peças não tem o formato esperado (aba APOIO_013, 6 caixas de texto, botões NOVAS/USADAS e "
     "rótulos). Copie de novo o modelo original para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
 )
+MSG_MODELO_ILEGIVEL = (
+    "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. "
+    "Feche-o se estiver aberto em outro programa e tente de novo."
+)
 MSG_OCUPADO = "O arquivo da coleta de peças está ocupado no momento. Tente novamente em instantes."
 MSG_GRAVACAO = "Não foi possível gravar os dados padrão da coleta. Nada foi alterado; tente de novo."
 
@@ -101,27 +106,27 @@ class _ModeloDiferente(Exception):
 class ColetaPadroes(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    nome: str = Field(default="", max_length=200)
-    matricula: str = Field(default="", max_length=200)
-    depto: str = Field(default="", max_length=200)
-    centro_custo: str = Field(default="", max_length=200)
-    telefone: str = Field(default="", max_length=200)
-    cliente: str = Field(default="", max_length=200)
-    cnpj: str = Field(default="", max_length=200)
-    horario: str = Field(default="", max_length=200)
-    endereco: str = Field(default="", max_length=200)
-    numero: str = Field(default="", max_length=200)
-    uf: str = Field(default="", max_length=200)
-    cep: str = Field(default="", max_length=200)
-    bairro: str = Field(default="", max_length=200)
-    complemento: str = Field(default="", max_length=200)
-    cidade: str = Field(default="", max_length=200)
-    contato1: str = Field(default="", max_length=200)
-    contato1_depto: str = Field(default="", max_length=200)
-    contato1_tel: str = Field(default="", max_length=200)
-    contato2: str = Field(default="", max_length=200)
-    contato2_depto: str = Field(default="", max_length=200)
-    contato2_tel: str = Field(default="", max_length=200)
+    nome: str = Field(default="", max_length=MAX_PADRAO)
+    matricula: str = Field(default="", max_length=MAX_PADRAO)
+    depto: str = Field(default="", max_length=MAX_PADRAO)
+    centro_custo: str = Field(default="", max_length=MAX_PADRAO)
+    telefone: str = Field(default="", max_length=MAX_PADRAO)
+    cliente: str = Field(default="", max_length=MAX_PADRAO)
+    cnpj: str = Field(default="", max_length=MAX_PADRAO)
+    horario: str = Field(default="", max_length=MAX_PADRAO)
+    endereco: str = Field(default="", max_length=MAX_PADRAO)
+    numero: str = Field(default="", max_length=MAX_PADRAO)
+    uf: str = Field(default="", max_length=MAX_PADRAO)
+    cep: str = Field(default="", max_length=MAX_PADRAO)
+    bairro: str = Field(default="", max_length=MAX_PADRAO)
+    complemento: str = Field(default="", max_length=MAX_PADRAO)
+    cidade: str = Field(default="", max_length=MAX_PADRAO)
+    contato1: str = Field(default="", max_length=MAX_PADRAO)
+    contato1_depto: str = Field(default="", max_length=MAX_PADRAO)
+    contato1_tel: str = Field(default="", max_length=MAX_PADRAO)
+    contato2: str = Field(default="", max_length=MAX_PADRAO)
+    contato2_depto: str = Field(default="", max_length=MAX_PADRAO)
+    contato2_tel: str = Field(default="", max_length=MAX_PADRAO)
 
 
 class ColetaPayload(ColetaPadroes):
@@ -276,7 +281,14 @@ def _analisar_partes(partes: Dict[str, bytes], infos: List[zipfile.ZipInfo]) -> 
     indices = [i for i, trecho in enumerate(abas) if _chave(_attrs(trecho).get("name", "")) == _chave(ABA)]
     if len(indices) != 1:
         raise _ModeloDiferente("aba")
-    rid = _attr_id(_attrs(abas[indices[0]])) or ""
+    attrs_aba = _attrs(abas[indices[0]])
+    if attrs_aba.get("state", "visible") != "visible":
+        raise _ModeloDiferente("aba_oculta")
+    # As ligações do livro que ficam são só aba, estilos, tema e textos, que o workbook.xml não cita por r:id: qualquer
+    # r:id fora de <sheets> (externalReference, pivotCache, slicer...) ficaria sem ligação e o Excel pediria reparo.
+    if re.search(r"\s[\w.-]+:id\s*=", re.sub(r"<sheets>.*?</sheets>", "", texto_livro, flags=re.S)):
+        raise _ModeloDiferente("ligacoes_livro")
+    rid = _attr_id(attrs_aba) or ""
     rels_livro = {rel.id: rel for rel in _ler_rels(partes, livro)}
     aba = rels_livro.get(rid)
     if aba is None or not aba.tipo.endswith("/worksheet") or aba.alvo not in partes:
@@ -336,10 +348,15 @@ def _caixas(desenho: str) -> List[Tuple[Tuple[int, int], re.Match[str]]]:
 
 
 def _formas_vml(vml: str) -> Dict[str, re.Match[str]]:
-    return {
-        achado.group(1): achado
-        for achado in re.finditer(r"<v:shape\b[^>]*?\bid=\"_x0000_s([0-9]+)\"[^>]*>.*?</v:shape>", vml, re.S)
-    }
+    """Número da forma (``o:spid`` ou, sem ele, ``id`` no formato ``_x0000_sN``) -> forma do VML."""
+    formas: Dict[str, re.Match[str]] = {}
+    for achado in re.finditer(r"<v:shape\b([^>]*)>.*?</v:shape>", vml, re.S):
+        attrs = _attrs(achado.group(1))
+        for nome in ("o:spid", "id"):
+            numero = re.fullmatch(r"_x0000_s([0-9]+)", attrs.get(nome, ""))
+            if numero:
+                formas.setdefault(numero.group(1), achado)
+    return formas
 
 
 def _radios(partes: Dict[str, bytes], texto_aba: str, rels_aba: List[_Rel], vml_parte: str) -> Dict[str, Tuple[str, str]]:
@@ -371,7 +388,7 @@ def ler_modelo(caminho: Path) -> _Modelo:
     except FileNotFoundError:
         raise ErroColeta(503, MSG_MODELO_AUSENTE, codigo="modelo_ausente") from None
     except OSError:
-        raise ErroColeta(503, MSG_MODELO_AUSENTE, codigo="modelo_ilegivel") from None
+        raise ErroColeta(503, MSG_MODELO_ILEGIVEL, codigo="modelo_ilegivel") from None
     try:
         return _analisar(dados)
     except _ModeloDiferente as erro:
@@ -388,7 +405,8 @@ def padroes_do_modelo(modelo: _Modelo) -> Dict[str, str]:
     for posicao, ancora in _caixas(modelo.partes[modelo.desenho].decode("utf-8")):
         campo = CAIXAS[posicao]
         if campo in padroes:
-            padroes[campo] = limpar(html.unescape("".join(re.findall(r"<a:t>(.*?)</a:t>", ancora.group(0), re.S))))
+            textos = re.findall(r"<a:t(?:\s[^>]*)?>(.*?)</a:t>", ancora.group(0), re.S)
+            padroes[campo] = limpar(html.unescape("".join(textos)))[:MAX_PADRAO]
     texto_aba = modelo.partes[modelo.aba].decode("utf-8")
     for achado in _CELULA.finditer(texto_aba):
         attrs = _attrs(achado.group("attrs"))
@@ -398,7 +416,7 @@ def padroes_do_modelo(modelo: _Modelo) -> Dict[str, str]:
             continue
         texto = _texto_celula(attrs, achado.group("inner") or "", modelo.sst)
         prefixo = modelo.prefixos.get(ref, "")
-        padroes[campo] = limpar(texto[len(prefixo):] if prefixo else texto)
+        padroes[campo] = limpar(texto[len(prefixo):] if prefixo else texto)[:MAX_PADRAO]
     return padroes
 
 
@@ -584,8 +602,12 @@ def _montar(modelo: _Modelo, valores: Dict[str, str], estado: str) -> bytes:
     partes = modelo.partes
     novas: Dict[str, bytes] = {}
 
-    # Raiz: sem docProps/custom.xml (metadados do SharePoint); core e app reescritos do zero.
-    raiz = [rel for rel in _ler_rels(partes, "") if rel.alvo is not None and not rel.tipo.endswith("/custom-properties")]
+    # Raiz: sem docProps/custom.xml (metadados do SharePoint) nem a miniatura (imagem da 1ª aba do modelo); core e app
+    # reescritos do zero.
+    raiz = [
+        rel for rel in _ler_rels(partes, "")
+        if rel.alvo is not None and not rel.tipo.endswith(("/custom-properties", "/thumbnail"))
+    ]
     novas["_rels/.rels"] = _reescrever_rels(partes, "", raiz)
     livro = str(next(rel.alvo for rel in raiz if rel.tipo.endswith("/officeDocument")))
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -674,7 +696,9 @@ def _ler_json(arquivo: Path) -> Any:
 def _padroes_validos(valor: Any) -> Dict[str, str]:
     if not isinstance(valor, dict):
         raise ValueError("formato")
-    return {campo: limpar(valor[campo]) if isinstance(valor.get(campo), str) else "" for campo in CAMPOS_PADRAO}
+    return {
+        campo: limpar(valor[campo])[:MAX_PADRAO] if isinstance(valor.get(campo), str) else "" for campo in CAMPOS_PADRAO
+    }
 
 
 def ler_padroes(arquivo: Path, caminho_modelo: Path) -> Dict[str, Any]:
@@ -704,20 +728,27 @@ def ler_padroes(arquivo: Path, caminho_modelo: Path) -> Dict[str, Any]:
     }
 
 
-def _gravar(arquivo: Path, valor: Any) -> None:
-    """Gravação atômica; arquivo ilegível ganha cópia ``.corrompido-*`` antes de ser sobrescrito."""
+def _gravar(arquivo: Path, valor: Any, formato_ok: Callable[[Any], bool]) -> None:
+    """Gravação atômica; arquivo ilegível ou fora do formato ganha cópia ``.corrompido-*`` antes de ser sobrescrito."""
     try:
-        _ler_json(arquivo)
+        atual = _ler_json(arquivo)
+        corrompido = atual is not None and not formato_ok(atual)
     except ValueError:
+        corrompido = True
+    if corrompido:
         quarantine_corrupt_file(arquivo)  # OSError aqui impede sobrescrever sem a cópia
     atomic_write_json(arquivo, valor)
+
+
+def _historico_ok(valor: Any) -> bool:
+    return isinstance(valor, dict) and isinstance(valor.get("itens"), list)
 
 
 def salvar_padroes(arquivo: Path, caminho_modelo: Path, padroes: ColetaPadroes) -> Dict[str, Any]:
     valores = {campo: limpar(getattr(padroes, campo)) for campo in CAMPOS_PADRAO}
     try:
         with lock_paths([arquivo]):
-            _gravar(arquivo, valores)
+            _gravar(arquivo, valores, lambda atual: isinstance(atual, dict))
     except FileBusyError:
         raise ErroColeta(409, MSG_OCUPADO, codigo="ocupado") from None
     except Exception as erro:
@@ -738,8 +769,8 @@ def registrar_historico(arquivo: Path, payload: ColetaPayload) -> bool:
                 atual = _ler_json(arquivo)
             except ValueError:
                 atual = None
-            itens: List[Any] = atual["itens"] if isinstance(atual, dict) and isinstance(atual.get("itens"), list) else []
-            _gravar(arquivo, {"itens": [item, *itens][:MAX_HISTORICO]})
+            itens: List[Any] = atual["itens"] if _historico_ok(atual) else []
+            _gravar(arquivo, {"itens": [item, *itens][:MAX_HISTORICO]}, _historico_ok)
         return True
     except Exception as erro:
         logger.warning("Coleta de peças: histórico não gravado (%s)", type(erro).__name__)
