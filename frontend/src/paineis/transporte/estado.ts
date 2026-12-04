@@ -599,8 +599,10 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
   const transportPreviewRoot = document.querySelector<HTMLElement>(".ck-transp");
   if (transportPreviewRoot && !transportPreviewRoot.dataset.previewBound) {
     transportPreviewRoot.dataset.previewBound = "true";
-    transportPreviewRoot.addEventListener("input", atualizarPreviaTransporteCockpit);
-    transportPreviewRoot.addEventListener("change", atualizarPreviaTransporteCockpit);
+    // A Coleta de peças vive dentro de .ck-transp e tem formulário próprio: seus eventos não mexem na prévia da Transferência.
+    const daTransferencia = (e: Event) => { if (!(e.target as Element | null)?.closest?.(".coleta")) atualizarPreviaTransporteCockpit(); };
+    transportPreviewRoot.addEventListener("input", daTransferencia);
+    transportPreviewRoot.addEventListener("change", daTransferencia);
     atualizarPreviaTransporteCockpit();
   }
   etapas.iniciar();

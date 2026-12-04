@@ -1,6 +1,6 @@
 import { apiFetch, apiRota } from "../../api";
 import type { ColetaPadroes, PadroesColeta } from "../../api-tipos.gerado";
-import { ASSUNTO_PADRAO, MODELO_EMAIL, nomeDoArquivo, type Dados, type Valores } from "./regras-puro";
+import { ASSUNTO_PADRAO, MODELO_EMAIL, TEXTO, nomeDoArquivo, type Dados, type Valores } from "./regras-puro";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -33,16 +33,19 @@ export function baixar({ blob, nome }: Planilha) {
 }
 
 interface Modelo { id: string; nome: string; para?: string; cc?: string; assunto?: string; corpo?: string }
-interface Config { contas: { id: string; email?: string }[]; modelos: Modelo[] }
+export interface Conta { id: string; rotulo?: string; email?: string }
+// conta_coleta: id da conta do domínio configurado no servidor, ou null (a tela pede a escolha).
+export interface ConfigEmail { contas: Conta[]; modelos: Modelo[]; conta_coleta?: string | null }
+export const lerConfigEmail = () => apiFetch<ConfigEmail>("/api/outlook/email/configuracao");
 
 const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, nf);
 
 // Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
-export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string): Promise<void> {
-  const config = await apiFetch<Config>("/api/outlook/email/configuracao");
-  // Conta padrão da Coleta: a conta "simpress" do Outlook (a Home F1 continua com a sua escolha).
-  const conta = config.contas.find(c => c.id === "simpress");
-  if (!conta?.email) throw new Error("A conta Simpress do Outlook não está configurada neste computador.");
+export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string): Promise<void> {
+  const config = await lerConfigEmail();
+  // Conta: a escolhida na tela ou a do servidor (conta_coleta); a Home F1 continua com a sua escolha.
+  const conta = config.contas.find(c => c.id === contaId);
+  if (!conta?.email) throw new Error(TEXTO.escolherConta);
   let modelo = config.modelos.find(m => m.nome === MODELO_EMAIL);
   if (!modelo && !localStorage.getItem(CHAVE_MODELO_CRIADO)) {
     const criado = await apiFetch<Modelo>("/api/outlook/email/modelos", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ nome: MODELO_EMAIL }) });

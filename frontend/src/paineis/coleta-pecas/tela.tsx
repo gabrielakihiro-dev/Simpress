@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { abrirEmailComPlanilha, baixar, gerarPlanilha, lerPadroes, salvarPadroes, type Planilha } from "./acoes";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { abrirEmailComPlanilha, baixar, gerarPlanilha, lerConfigEmail, lerPadroes, salvarPadroes, type Conta, type Planilha } from "./acoes";
 import {
   CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
   type CampoFixo, type Valores,
@@ -9,16 +9,23 @@ type Vista = "coleta" | "padroes";
 type Tipo = "ok" | "aviso" | "erro";
 interface Aviso { texto: string; tipo: Tipo }
 
+// Largura de cada campo na grade de 6 colunas do desenho (no celular vira coluna única).
+const COLUNAS: Record<CampoFixo, number> = {
+  nome: 4, matricula: 2, depto: 4, centro_custo: 2, telefone: 3, cliente: 2, cnpj: 2, horario: 2, endereco: 3, numero: 1, uf: 1, cep: 1,
+  bairro: 2, complemento: 2, cidade: 2, contato1: 2, contato1_depto: 2, contato1_tel: 2, contato2: 2, contato2_depto: 2, contato2_tel: 2,
+};
+const colunas = (n: number) => ({ "--col": n }) as CSSProperties;
+
 const ehCelular = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse) and (hover: none)").matches;
 const mensagem = (erro: unknown, reserva: string) => (erro as Error | null)?.message || reserva;
 
-function Entrada({ id, rotulo, valor, aoMudar, etiqueta, ...resto }: {
-  id: string; rotulo: string; valor: string; aoMudar: (v: string) => void; etiqueta?: ReactNode;
+function Entrada({ id, rotulo, valor, aoMudar, etiqueta, col, ...resto }: {
+  id: string; rotulo: string; valor: string; aoMudar: (v: string) => void; etiqueta?: ReactNode; col?: number;
   inputMode?: "numeric" | "decimal"; placeholder?: string; maxLength?: number; extra?: ReactNode;
 }) {
   const { extra, ...entrada } = resto;
   return (
-    <div className="ck-campo coleta__campo">
+    <div className="ck-campo coleta__campo" style={col ? colunas(col) : undefined}>
       <label className="ck-campo__rotulo coleta__rotulo" htmlFor={id}>{rotulo}{etiqueta}</label>
       <div className="ck-campo__linha">
         <input id={id} type="text" className="ck-entrada" autoComplete="off" value={valor} onChange={e => aoMudar(e.target.value)} {...entrada} />
@@ -42,7 +49,7 @@ function GrupoCampos({ campos, prefixo, valores, base, aoMudar, rotuloDiferente 
       {campos.map(c => {
         const igual = valores[c] === base[c];
         return (
-          <Entrada key={c} id={`${prefixo}-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => aoMudar(c, v)}
+          <Entrada key={c} col={COLUNAS[c]} id={`${prefixo}-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => aoMudar(c, v)}
             etiqueta={igual && rotuloDiferente === "nao-salvo" ? null
               : <Etiqueta tipo={igual ? "padrao" : rotuloDiferente}>{igual ? "padrão" : rotuloDiferente === "editado" ? "editado" : TEXTO.naoSalvo}</Etiqueta>} />
         );
@@ -51,10 +58,10 @@ function GrupoCampos({ campos, prefixo, valores, base, aoMudar, rotuloDiferente 
   );
 }
 
-function Secao({ titulo, aberta, children }: { titulo: string; aberta: boolean; children: ReactNode }) {
+function Secao({ titulo, dica, aberta, children }: { titulo: string; dica?: string; aberta: boolean; children: ReactNode }) {
   return (
     <details className="coleta__secao" open={aberta || undefined}>
-      <summary className="coleta__secao-titulo">{titulo}</summary>
+      <summary className="coleta__secao-titulo">{titulo}{dica && <span className="coleta__dica">{dica}</span>}</summary>
       <div className="coleta__secao-corpo">{children}</div>
     </details>
   );
@@ -64,6 +71,11 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [vista, setVista] = useState<Vista>("coleta");
   const [celular] = useState(ehCelular);
   const [carregado, setCarregado] = useState(false);
+  const [erroLeitura, setErroLeitura] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const [contas, setContas] = useState<Conta[]>([]);
+  const [contaServidor, setContaServidor] = useState<string | null>(null);
+  const [contaEscolhida, setContaEscolhida] = useState("");
   const [padroes, setPadroes] = useState<Valores>(vazios);
   const [modelo, setModelo] = useState<Valores>(vazios);
   const [situacaoModelo, setSituacaoModelo] = useState<"ok" | "ausente" | "invalido">("ok");
@@ -81,7 +93,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [baixadas, setBaixadas] = useState<string[]>([]);
   const [falhaEmail, setFalhaEmail] = useState("");
-  const planilha = useRef<Planilha | null>(null); // só na memória da tela; o servidor não guarda a planilha
+  const planilha = useRef<{ arquivo: Planilha; nf: string } | null>(null); // só na memória da tela; o servidor não guarda a planilha
 
   const aplicar = (resposta: Awaited<ReturnType<typeof lerPadroes>>, primeira: boolean) => {
     const p = completar(resposta.padroes);
@@ -96,10 +108,13 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   useEffect(() => {
     if (!ativo || carregado) return;
     let vivo = true;
+    setErroLeitura(false);
     lerPadroes().then(r => { if (vivo) { aplicar(r, true); setCarregado(true); } })
-      .catch(e => { if (vivo) setAviso({ texto: mensagem(e, "Não foi possível ler os dados padrão."), tipo: "erro" }); });
+      .catch(e => { if (vivo) { setErroLeitura(true); setAviso({ texto: mensagem(e, "Não foi possível ler os dados padrão."), tipo: "erro" }); } });
+    lerConfigEmail().then(c => { if (vivo) { setContas(c.contas); setContaServidor(c.conta_coleta ?? null); } }).catch(() => undefined);
     return () => { vivo = false; };
-  }, [ativo, carregado]);
+  }, [ativo, carregado, tentativa]);
+  const contaId = contaServidor || contaEscolhida;
 
   const dados = { data, nf, quantidade, peso };
   const faltando = camposFaltando(dados);
@@ -121,7 +136,8 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   }
 
   async function gerar() {
-    if (faltando.length || ocupado) return;
+    if (ocupado) return;
+    if (faltando.length) { setFalhaEmail(""); setAviso({ texto: falta(faltando), tipo: "erro" }); return; }
     setOcupado(true);
     setAviso(null);
     let gerada: Planilha;
@@ -132,12 +148,12 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       setOcupado(false);
       return;
     }
-    planilha.current = gerada;
+    planilha.current = { arquivo: gerada, nf: nf.trim() };
     baixar(gerada);
     let aberto = false;
     let motivo = "";
     if (abrirEmail) {
-      try { await abrirEmailComPlanilha(gerada, nf.trim()); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
+      try { await abrirEmailComPlanilha(gerada, nf.trim(), contaId); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
     }
     // A planilha continua baixada mesmo se o Outlook falhar; a tela diz o motivo.
     setAviso({ texto: TEXTO.sucesso, tipo: "ok" });
@@ -146,103 +162,176 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setOcupado(false);
   }
 
-  const abertaMobile = !celular; // celular: Local recolhido; Solicitante (traz a Data) e Dados abertos
+  // Reabre o e-mail com a planilha já gerada (em memória), sem gerar de novo nem registrar outra entrada no histórico.
+  async function reabrirEmail() {
+    const g = planilha.current;
+    if (!g || ocupado) return;
+    setOcupado(true);
+    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId); setFalhaEmail(""); } catch (e) { setFalhaEmail(`E-mail não aberto no Outlook: ${mensagem(e, "O Outlook não abriu o e-mail.")}`); }
+    setOcupado(false);
+  }
+
   const avisoModelo = situacaoModelo === "ausente"
     ? "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
     : situacaoModelo === "invalido" ? "O modelo da planilha não é o esperado. Confira o arquivo em data/planilhas_entrada/_modelos/coleta_pecas.xlsx." : "";
+  const editarPadroes = (c: CampoFixo, v: string) => setRascunho(r => ({ ...r, [c]: v }));
+  const editarValores = (c: CampoFixo, v: string) => setValores(r => ({ ...r, [c]: v }));
+  const campoData = (
+    <Entrada id="coleta-data" col={3} rotulo="Data" valor={data} aoMudar={setData} placeholder="dd/mm/aaaa" maxLength={10}
+      etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>}
+      extra={<button type="button" className="ck-btn ck-btn--secundario" id="coleta-agora" onClick={() => setData(dataLocal())}>Agora</button>} />
+  );
+  const etapas = [
+    { nome: "1 Solicitante", feita: Boolean(data.trim()) },
+    { nome: "2 Local da coleta", feita: true },
+    { nome: "3 Dados da coleta", feita: Boolean(nf.trim() && quantidade.trim() && peso.trim()) },
+  ];
+  const t = (curto: string, longo: string) => (celular ? curto : longo);
+  const papel = (
+    <div className="coleta__papel" data-testid="coleta-papel">
+      <div className="coleta__papel-cab">
+        <strong>Simpress</strong>
+        <div><b>Título:</b><span>Solicitação de Coleta</span><b>Tipo de Documento:</b><span>Formulário</span></div>
+        <div><span>Nº APOIO_013</span><span>Revisão: 01</span></div>
+      </div>
+      <p className="coleta__papel-barra">INFORMAÇÕES SOLICITANTE</p>
+      <div className="coleta__papel-grade" data-colunas="2">
+        {SOLICITANTE.map(c => <span key={c}>{ROTULOS[c]}: {valores[c]}</span>)}
+        <span>Data: {data}</span>
+      </div>
+      <p className="coleta__papel-barra">INFORMAÇÕES LOCAL DA COLETA</p>
+      <div className="coleta__papel-grade" data-colunas="3">
+        {LOCAL.map(c => <span key={c}>{ROTULOS[c]}: {valores[c]}</span>)}
+      </div>
+      <p className="coleta__papel-barra">DADOS DA COLETA</p>
+      <div className="coleta__papel-grade" data-colunas="2">
+        <span>Estado das peças: {estado === "NOVAS" ? "◉" : "○"} NOVAS {estado === "USADAS" ? "◉" : "○"} USADAS</span>
+        <span>Notas Fiscais: {nf}</span>
+        <span>Quantidade: {quantidade}</span>
+        <span>Peso: {peso}</span>
+        <span className="coleta__papel-larga">Observação: {observacao}</span>
+      </div>
+    </div>
+  );
 
   return (
-    <>
-        <section className="coleta__tela" aria-labelledby="coleta-titulo" data-celular={celular || undefined}>
-          <header className="coleta__cab">
-            <h2 id="coleta-titulo" className="coleta__titulo">{vista === "coleta" ? "Coleta de peças" : "Dados padrão"}</h2>
-            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-alternar" onClick={() => { setVista(vista === "coleta" ? "padroes" : "coleta"); setAviso(null); }}>
-              {vista === "coleta" ? "Dados padrão" : "Voltar à coleta"}
-            </button>
-          </header>
-          {avisoModelo && <p className="coleta__aviso" role="alert" data-tipo="aviso">{avisoModelo}</p>}
-          {arquivoInvalido && <p className="coleta__aviso" role="alert" data-tipo="aviso">O arquivo de dados padrão está inválido; valem os valores do modelo.</p>}
-          {vista === "padroes" ? (
+    <section className="coleta__tela" aria-labelledby="coleta-titulo" data-celular={celular || undefined}>
+      <header className="coleta__cab">
+        <div className="coleta__cab-texto">
+          {vista === "padroes" && <button type="button" className="coleta__voltar" id="coleta-alternar" onClick={() => { setVista("coleta"); setAviso(null); }}>← Voltar para Coleta de peças</button>}
+          <h2 id="coleta-titulo" className="coleta__titulo">{vista === "coleta" ? "Coleta de peças" : "Dados padrão da coleta"}</h2>
+        </div>
+        {vista === "coleta" ? (
+          <button type="button" className="ck-btn ck-btn--secundario coleta__engrenagem" id="coleta-alternar" onClick={() => { setVista("padroes"); setAviso(null); }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+            Dados padrão
+          </button>
+        ) : (
+          <p className="coleta__estado" role="status" data-sujo={rascunhoSujo || undefined}>{rascunhoSujo ? TEXTO.naoSalvas : TEXTO.tudoSalvo}</p>
+        )}
+      </header>
+      {avisoModelo && <p className="coleta__aviso" role="alert" data-tipo="aviso">{avisoModelo}</p>}
+      {arquivoInvalido && <p className="coleta__aviso" role="alert" data-tipo="aviso">O arquivo de dados padrão está inválido; valem os valores do modelo.</p>}
+      {erroLeitura && <button type="button" className="ck-btn ck-btn--secundario coleta__reler" id="coleta-reler" onClick={() => setTentativa(n => n + 1)}>Tentar ler os dados padrão de novo</button>}
+      {vista === "padroes" ? (
+        <div className="coleta__form coleta__form--padroes">
+          <p className="coleta__intro">Estes valores entram sozinhos no formulário a cada coleta. Você ainda pode mudar qualquer um na hora, sem alterar o padrão.</p>
+          <section className="coleta__secao coleta__secao--fixa"><h3 className="coleta__secao-titulo">Solicitante</h3>
+            <div className="coleta__secao-corpo"><GrupoCampos campos={SOLICITANTE} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={editarPadroes} /></div></section>
+          <section className="coleta__secao coleta__secao--fixa"><h3 className="coleta__secao-titulo">Local da coleta</h3>
+            <div className="coleta__secao-corpo"><GrupoCampos campos={LOCAL} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={editarPadroes} /></div></section>
+          <p className="coleta__destaque"><strong>Não têm padrão:</strong> Data, Estado das peças, Nota fiscal, Quantidade, Peso e Observação. Você preenche a cada coleta.</p>
+          <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
+          <div className="coleta__acoes">
+            <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !carregado || !rascunhoSujo} onClick={() => void salvar(rascunho, () => undefined)}>Salvar padrões</button>
+            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
+            <span className="coleta__nota">Fica salvo só neste computador, em <code>data/state/coleta_pecas_padroes.json</code>.</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <ol className="coleta__progresso" aria-label="Progresso">
+            {etapas.map(e => <li key={e.nome} data-feita={e.feita || undefined}><span aria-hidden="true" />{e.nome}</li>)}
+          </ol>
+          <div className="coleta__layout">
             <div className="coleta__form">
-              <p className="coleta__estado" role="status" data-sujo={rascunhoSujo || undefined}>{rascunhoSujo ? TEXTO.naoSalvas : TEXTO.tudoSalvo}</p>
-              <Secao titulo="Solicitante" aberta><GrupoCampos campos={SOLICITANTE} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={(c, v) => setRascunho(r => ({ ...r, [c]: v }))} /></Secao>
-              <Secao titulo="Local" aberta><GrupoCampos campos={LOCAL} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={(c, v) => setRascunho(r => ({ ...r, [c]: v }))} /></Secao>
-              <div className="coleta__acoes">
-                <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !rascunhoSujo} onClick={() => void salvar(rascunho, () => undefined)}>Salvar padrões</button>
-                <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
-              </div>
-            </div>
-          ) : (
-            <div className="coleta__layout">
-              <div className="coleta__form">
-                <Secao titulo="Solicitante" aberta>
-                  <GrupoCampos campos={SOLICITANTE} prefixo="coleta" valores={valores} base={padroes} rotuloDiferente="editado" aoMudar={(c, v) => setValores(r => ({ ...r, [c]: v }))} />
-                  <Entrada id="coleta-data" rotulo="Data" valor={data} aoMudar={setData} placeholder="dd/mm/aaaa" maxLength={10} inputMode="numeric"
-                    etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>}
-                    extra={<button type="button" className="ck-btn ck-btn--secundario" id="coleta-agora" onClick={() => setData(dataLocal())}>Agora</button>} />
-                </Secao>
-                <Secao titulo="Local" aberta={abertaMobile}>
-                  <GrupoCampos campos={LOCAL} prefixo="coleta" valores={valores} base={padroes} rotuloDiferente="editado" aoMudar={(c, v) => setValores(r => ({ ...r, [c]: v }))} />
-                </Secao>
-                <Secao titulo="Dados" aberta>
-                  <div className="coleta__campo">
-                    <span className="ck-campo__rotulo coleta__rotulo" id="coleta-estado-rotulo">Estado das peças <Etiqueta tipo="preencher">você preenche</Etiqueta></span>
-                    <div className="coleta__estados" role="group" aria-labelledby="coleta-estado-rotulo">
-                      {(["NOVAS", "USADAS"] as const).map(o => (
-                        <button key={o} type="button" className="coleta__estado-op" aria-pressed={estado === o} onClick={() => setEstado(o)}>{o}</button>
-                      ))}
-                    </div>
+              <Secao titulo={t("1 · Solicitante", "1 · Informações do solicitante")} dica="Vem dos dados padrão; tudo editável" aberta={!celular}>
+                <div className="coleta__grade">
+                  {SOLICITANTE.map(c => {
+                    const igual = valores[c] === padroes[c];
+                    return <Entrada key={c} col={COLUNAS[c]} id={`coleta-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => editarValores(c, v)}
+                      etiqueta={<Etiqueta tipo={igual ? "padrao" : "editado"}>{igual ? "padrão" : "editado"}</Etiqueta>} />;
+                  })}
+                  {!celular && campoData}
+                </div>
+              </Secao>
+              <Secao titulo={t("2 · Local da coleta", "2 · Informações do local da coleta")} dica="Igual ao modelo; tudo editável" aberta={!celular}>
+                <GrupoCampos campos={LOCAL} prefixo="coleta" valores={valores} base={padroes} rotuloDiferente="editado" aoMudar={editarValores} />
+              </Secao>
+              <Secao titulo="3 · Dados da coleta" dica="Você preenche a cada coleta" aberta>
+                {celular && <div className="coleta__grade">{campoData}</div>}
+                <div className="coleta__estado-linha">
+                  <span className="ck-campo__rotulo coleta__rotulo" id="coleta-estado-rotulo">Estado das peças</span>
+                  <div className="coleta__estados" role="group" aria-labelledby="coleta-estado-rotulo">
+                    {(["NOVAS", "USADAS"] as const).map(o => (
+                      <button key={o} type="button" className="coleta__estado-op" aria-pressed={estado === o} onClick={() => setEstado(o)}>{o}</button>
+                    ))}
                   </div>
-                  <div className="coleta__grade">
-                    <Entrada id="coleta-nf" rotulo="Nota fiscal" valor={nf} aoMudar={setNf} inputMode="numeric" maxLength={40} etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                    <Entrada id="coleta-quantidade" rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} inputMode="numeric" maxLength={10} etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                    <Entrada id="coleta-peso" rotulo="Peso" valor={peso} aoMudar={setPeso} inputMode="decimal" maxLength={20} etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                  </div>
-                  <div className="ck-campo coleta__campo">
-                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-observacao">Observação</label>
+                </div>
+                <div className="coleta__grade">
+                  <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} inputMode="numeric" maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} inputMode="numeric" maxLength={10} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} inputMode="decimal" maxLength={20} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <div className="ck-campo coleta__campo" style={colunas(6)}>
+                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-observacao">Observação<span className="coleta__contador" aria-live="polite">{observacao.length}/{MAX_OBS}</span></label>
                     <textarea id="coleta-observacao" className="ck-entrada" rows={3} maxLength={MAX_OBS} value={observacao} onChange={e => setObservacao(e.target.value)} />
-                    <span className="coleta__contador" aria-live="polite">{observacao.length}/{MAX_OBS}</span>
                   </div>
-                </Secao>
-                <div className="coleta__acoes">
-                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-como-padrao" disabled={ocupado} onClick={() => void salvar(valores, () => undefined)}>Salvar como padrão</button>
-                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-padrao" disabled={ocupado} onClick={() => setValores(padroes)}>Voltar aos dados padrão</button>
                 </div>
-              </div>
-              <aside className="coleta__previa" aria-label="Prévia da planilha">
-                <div className="coleta__papel" data-testid="coleta-papel">
-                  <h3 className="coleta__papel-titulo">Solicitação de Coleta - APOIO_013</h3>
-                  <dl className="coleta__papel-lista">
-                    {[...SOLICITANTE, ...LOCAL].map(c => <div key={c}><dt>{ROTULOS[c]}</dt><dd>{valores[c] || "—"}</dd></div>)}
-                    <div><dt>Data</dt><dd>{data || "—"}</dd></div>
-                    <div><dt>Estado</dt><dd>{estado}</dd></div>
-                    <div><dt>Nota fiscal</dt><dd>{nf || "—"}</dd></div>
-                    <div><dt>Quantidade</dt><dd>{quantidade || "—"}</dd></div>
-                    <div><dt>Peso</dt><dd>{peso || "—"}</dd></div>
-                    <div><dt>Observação</dt><dd>{observacao || "—"}</dd></div>
-                  </dl>
+              </Secao>
+            </div>
+            <aside className="coleta__previa" aria-label="Prévia da planilha">
+              {celular ? (
+                <details className="coleta__secao coleta__previa-cartao"><summary className="coleta__secao-titulo">Ver pré-visualização da planilha</summary><div className="coleta__secao-corpo">{papel}<p className="coleta__nota">{TEXTO.avisoPrevia}</p></div></details>
+              ) : (
+                <div className="coleta__previa-cartao">
+                  <div className="coleta__previa-cab">
+                    <h3 className="coleta__secao-titulo">Pré-visualização</h3>
+                    <p className="coleta__contagem" role="status" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>
+                  </div>
+                  <p className="coleta__nota">{TEXTO.avisoPrevia}</p>
+                  {papel}
                 </div>
-                <p className="coleta__nota">{TEXTO.avisoPrevia}</p>
-              </aside>
+              )}
               <div className="coleta__rodape">
-                <p className="coleta__contagem" role="status" data-pronto={faltando.length ? undefined : "true"}>
-                  {faltando.length ? faltam(faltando.length) : TEXTO.pronto}
-                </p>
-                {faltando.length > 0 && <p className="coleta__falta">{falta(faltando)}</p>}
+                {celular && <p className="coleta__contagem" role="status" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>}
+                <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
+                {falhaEmail && <p className="coleta__aviso" role="alert" id="coleta-falha-email" data-tipo="aviso">{falhaEmail}</p>}
+                {baixadas.length > 0 && <p className="coleta__baixada" role="status" id="coleta-baixada">{baixadas.map(l => <span key={l}>{l}<br /></span>)}</p>}
+                {abrirEmail && !contaServidor && contas.length > 0 && (
+                  <div className="ck-campo coleta__campo">
+                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
+                    <select id="coleta-conta" className="ck-entrada" value={contaEscolhida} onChange={e => setContaEscolhida(e.target.value)}>
+                      <option value="">Escolher conta</option>
+                      {contas.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
+                    </select>
+                    {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
+                  </div>
+                )}
                 <label className="coleta__email">
                   <input type="checkbox" id="coleta-abrir-email" checked={abrirEmail} onChange={e => setAbrirEmail(e.target.checked)} />
                   <span>{celular ? TEXTO.abrirCelular : TEXTO.abrirPc}</span>
                 </label>
-                <button type="button" className="ck-btn ck-btn--primario coleta__gerar" id="coleta-gerar" disabled={ocupado || faltando.length > 0} aria-busy={ocupado} onClick={() => void gerar()}>Gerar planilha</button>
+                <div className="coleta__acoes">
+                  <button type="button" className="ck-btn ck-btn--primario coleta__gerar" id="coleta-gerar" disabled={ocupado} aria-busy={ocupado} onClick={() => void gerar()}>Gerar planilha</button>
+                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-como-padrao" disabled={ocupado || !carregado} onClick={() => void salvar(valores, () => undefined)}>Salvar como padrão</button>
+                </div>
+                {baixadas.length > 0 && <button type="button" className="coleta__link" id="coleta-reabrir-email" disabled={ocupado} onClick={() => void reabrirEmail()}>{TEXTO.reabrir}</button>}
+                <button type="button" className="coleta__link" id="coleta-voltar-padrao" disabled={ocupado} onClick={() => setValores(padroes)}>Voltar aos dados padrão</button>
               </div>
-            </div>
-          )}
-          {aviso && <p className="coleta__aviso" role="status" aria-live="polite" id="coleta-status" data-tipo={aviso.tipo}>{aviso.texto}</p>}
-          {vista === "coleta" && falhaEmail && <p className="coleta__aviso" role="alert" id="coleta-falha-email" data-tipo="aviso">{falhaEmail}</p>}
-          {vista === "coleta" && baixadas.length > 0 && (
-            <p className="coleta__baixada" role="status" id="coleta-baixada">{baixadas.map(l => <span key={l}>{l}<br /></span>)}</p>
-          )}
-        </section>
-    </>
+            </aside>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

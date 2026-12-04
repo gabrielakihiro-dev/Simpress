@@ -14,9 +14,12 @@ const NOME_ARQUIVO = "Solicitacao_Coleta_NF123456_04-12-2026.xlsx";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { id: "simpress", rotulo: "Simpress", email: "b@exemplo.test" }];
 
-async function preparar(page, { modelos = [], email = { json: { status: "aberto" } } } = {}) {
-  const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [] };
-  await page.clock.setFixedTime(new Date("2026-12-04T23:50:00"));
+// Fuso de Brasília: 23h50 de 04/12 aqui já é 05/12 em UTC; a tela tem de mostrar a data local.
+test.use({ timezoneId: "America/Sao_Paulo" });
+
+async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0 } = {}) {
+  const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [], padroesGet: 0 };
+  await page.clock.setFixedTime(new Date("2026-12-04T23:50:00-03:00"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/coleta-pecas/padroes", route => {
     if (route.request().method() === "PUT") {
@@ -24,6 +27,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
       s.padroesPut.push(corpo);
       return route.fulfill({ json: { padroes: corpo, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
     }
+    if (s.padroesGet++ < padroesFalhas) return route.fulfill({ status: 500, json: { detail: "Falha ao ler os padrões." } });
     return route.fulfill({ json: { padroes: PADROES, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
   });
   await page.route("**/api/gerar-planilha/coleta", route => {
@@ -37,7 +41,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
   await page.route("**/api/outlook/**", route => {
     const p = route.request();
     const caminho = new URL(p.url()).pathname.replace("/api/outlook", "");
-    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos, diretorio: { disponivel: false } } });
+    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos, conta_coleta: contaColeta, diretorio: { disponivel: false } } });
     if (p.method() === "POST" && caminho === "/email/modelos") { s.modeloCriado.push(p.postDataJSON()); return route.fulfill({ json: { id: "coleta", nome: "Coleta de peças" } }); }
     if (p.method() === "PUT" && caminho.startsWith("/email/modelos/")) {
       s.modeloPut.push(p.postDataJSON());
@@ -50,7 +54,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
   await page.locator("#tab-retirada-entrega").click();
   await page.getByRole("button", { name: "Coleta de peças" }).click();
   await expect(page.locator("#coleta-titulo")).toBeVisible();
-  await expect(page.locator("#coleta-nome")).toHaveValue("Pessoa Teste");
+  if (!padroesFalhas) await expect(page.locator("#coleta-nome")).toHaveValue("Pessoa Teste");
   return s;
 }
 
@@ -72,19 +76,24 @@ test("transferência segue como estava e a coleta alterna pelo seletor", async (
 
 test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page, isMobile }) => {
   await preparar(page);
-  // Celular: a seção Local começa recolhida.
+  // Celular: as seções Solicitante e Local começam recolhidas.
   if (isMobile) await expect(page.locator("#coleta-cidade")).toBeHidden();
-  await page.getByText("Local", { exact: true }).click({ trial: !isMobile });
+  await page.getByText(/^2 · /).click({ trial: !isMobile });
   await expect(page.locator("#coleta-cidade")).toBeVisible();
   await expect(page.locator(".coleta__contagem")).toHaveText("Faltam 4 campos");
-  await expect(page.locator("#coleta-gerar")).toBeDisabled();
   await expect(page.locator("#coleta-nf")).toHaveAttribute("inputmode", "numeric");
   await expect(page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]")).toHaveText("NOVAS");
 
   await page.locator("#coleta-agora").click();
   // 23h50 de 04/12 no relógio local continua 04/12 (UTC já seria 05/12 em fuso a oeste de Greenwich).
   await expect(page.locator("#coleta-data")).toHaveValue("04/12/2026");
-  await expect(page.locator(".coleta__falta")).toHaveText("Falta preencher: Nota fiscal, Quantidade, Peso.");
+  await page.locator("#coleta-gerar").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Falta preencher: Nota fiscal, Quantidade, Peso.");
+  await page.locator("#coleta-nf").fill("1");
+  await page.locator("#coleta-quantidade").fill("1");
+  await expect(page.locator(".coleta__contagem")).toHaveText("Falta 1 campo");
+  await page.locator("#coleta-nf").fill("");
+  await page.locator("#coleta-quantidade").fill("");
 
   await page.locator("#coleta-cidade").fill("Outra Cidade");
   await expect(page.locator("label[for=coleta-cidade] .coleta__etiqueta")).toHaveText("editado");
@@ -157,7 +166,7 @@ test("falha do Outlook: a planilha continua baixada e a tela diz o motivo", asyn
 test("dados padrão: salvar, voltar ao modelo e estado das alterações", async ({ page }) => {
   const s = await preparar(page);
   await page.locator("#coleta-alternar").click();
-  await expect(page.locator("#coleta-titulo")).toHaveText("Dados padrão");
+  await expect(page.locator("#coleta-titulo")).toHaveText("Dados padrão da coleta");
   await expect(page.locator(".coleta__estado")).toHaveText("Tudo salvo");
   await page.locator("#padrao-cidade").fill("Nova Cidade");
   await expect(page.locator(".coleta__estado")).toHaveText("Alterações não salvas");
@@ -181,4 +190,34 @@ test("tema escuro: a prévia continua branca e o foco fica visível", async ({ p
   expect(contorno).not.toBe("none");
   // Sem rolagem horizontal.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("falha ao ler os padrões: salvar fica desligado e dá para tentar de novo", async ({ page }) => {
+  const s = await preparar(page, { padroesFalhas: 1 });
+  await expect(page.locator("#coleta-status")).toHaveText("Falha ao ler os padrões.");
+  await expect(page.locator("#coleta-salvar-como-padrao")).toBeDisabled();
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-salvar-padroes")).toBeDisabled();
+  await page.locator("#coleta-reler").click();
+  await expect(page.locator("#padrao-nome")).toHaveValue("Pessoa Teste");
+  expect(s.padroesGet).toBe(2);
+  expect(s.padroesPut).toHaveLength(0);
+});
+
+test("sem conta do domínio: pede a escolha e usa a conta escolhida; reabrir não gera de novo", async ({ page, isMobile }) => {
+  const s = await preparar(page, { contaColeta: null });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await expect(page.locator("#coleta-conta")).toBeVisible();
+  await expect(page.locator(".coleta__previa .coleta__nota").last()).toHaveText("Escolha a conta do Outlook para o e-mail da coleta.");
+  await page.locator("#coleta-conta").selectOption("sebrae");
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-baixada")).toContainText(NOME_ARQUIVO);
+  expect(campo(s.email[0], "conta")).toBe("sebrae");
+  await page.locator("#coleta-reabrir-email").click();
+  await expect.poll(() => s.email.length).toBe(2);
+  expect(s.gerar).toHaveLength(1);
+  expect(campo(s.email[1], "modo")).toBe("abrir");
+  expect(campo(s.email[1], "confirmado")).toBe("false");
 });
