@@ -155,9 +155,11 @@ Quando o usuário pedir um prompt para analisar ou melhorar algo no sistema, sig
 
 ### Git
 
+- Regra do usuário (04/12/2026): PR revisado e verde é mesclado na `main` com `gh pr merge <n> --merge`. Em sessão de nuvem, se `gh pr merge` for recusado (usa GraphQL), use `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge` e troque `<n>` pelo número da PR. Um PR por vez, na ordem numérica, e os detalhes de espera da CI da `main` estão em "Regras de Monitoramento, Merge e CI".
+- Depois do merge, atualize a `main` local só quando a CI da `main` ficar verde: no checkout principal, `git checkout main && git pull`; num worktree, não troque de branch, use `git fetch origin main`.
 - Autorização para commit não autoriza push. Confirme destino e autorização e informe claramente se houve commit, push e sincronização com o remoto.
 - Depois de abrir ou atualizar um PR, verifique sempre a CI e informe o resultado (aprovada, falhou ou pendente). Se não for possível ler a CI (por exemplo, `gh` sem login), diga isso explicitamente em vez de supor que passou.
-- O Codex acompanha a CI do PR até terminar e corrige falhas dentro do limite de três ciclos. O Antigravity faz o merge, acompanha a CI da `main` e faz o `git pull` (pedido de 30/11/2026).
+- O Codex acompanha a CI do PR até terminar e corrige falhas dentro do limite de três ciclos. O merge e o `git pull` seguem a regra acima; o Antigravity já fazia isso desde o pedido de 30/11/2026.
 - Revise o que vai para o commit; não reescreva histórico nem inclua dados operacionais ou confidenciais.
 - Identifique branches e worktrees reais antes de integrar trabalho. Não use `reset --hard`, `git clean` ou force push sem autorização.
 - Cada agente (Claude Code, Codex e Cursor) trabalha no próprio git worktree e não troca o branch do checkout principal. Antes de cada commit, confira o branch atual com `git branch --show-current`.
@@ -217,7 +219,7 @@ Pedido do usuário (25/11/2026): a nuvem tem os mesmos plugins e skills que o `i
 | Regra | App desktop | Nuvem |
 |---|---|---|
 | Abrir sessão nova com esforço | `start_session` + `set_session_effort` | `create_session` com `effort` (e `environment_id` do ambiente `simpress`) |
-| Acompanhar PR com Auto-fix | `ccd_pr` `set_monitor` (`auto_fix: true`) | `subscribe_pr_activity`; ele só entrega os eventos: ao chegar falha de CI ou revisão, o próprio agente corrige e faz push, sem mesclar |
+| Acompanhar PR com Auto-fix | `ccd_pr` `set_monitor` (`auto_fix: true`) | `subscribe_pr_activity`; ele só entrega os eventos: ao chegar falha de CI ou revisão, o próprio agente corrige e faz push; o merge segue a seção Git |
 | Notas compartilhadas em `C:\Users\...` | pasta local do notebook | não existe; use o branch, o PR ou a mensagem entre sessões |
 | Playwright MCP | `.mcp.json` (`cmd /c`) | servidor `local` do script de setup |
 
