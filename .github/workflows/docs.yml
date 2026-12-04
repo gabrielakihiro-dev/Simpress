@@ -1,6 +1,6 @@
 name: Docs
 
-# Complemento da CI: ela ignora docs/** e **/*.md; aqui os testes de links da documentação e do tamanho das regras.
+# Complemento da CI: aqui os testes de links da documentação; a CI principal (verify) já roda a suíte inteira em todo PR.
 on:
   push:
     branches: [main]
