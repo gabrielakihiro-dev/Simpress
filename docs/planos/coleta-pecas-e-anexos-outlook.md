@@ -6,7 +6,7 @@ Desenho: https://claude.ai/artifact/WY2S1AXYTDGqg5vVwjGLpB
 (8 quadros: coleta, dados padrão, e-mail com anexos e celular, cada um no tema claro e no escuro).
 **Aprovado pelo usuário em 04/12/2026** (decisões 1 a 7 da seção 9, com os acréscimos abaixo).
 
-> **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) pendente e deve seguir esta cópia.
+> **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) implementado, aguardando revisão.
 
 ## Registro da aprovação (04/12/2026)
 
