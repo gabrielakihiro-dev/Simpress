@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 from core.errors import DomainBusyError  # noqa: E402
 from domains import sebrae_credenciais, sebrae_historico, sebrae_novos  # noqa: E402
-from domains.sebrae_chamados import ChamadoSoftExpert, chave_do_numero  # noqa: E402
+from domains.sebrae_chamados import ChamadoSoftExpert, chave_do_numero, extrair_numeros  # noqa: E402
 from domains.sebrae_dashboard import triar_novos  # noqa: E402
 from scripts import sebrae_softexpert  # noqa: E402
 
@@ -135,12 +135,8 @@ def _titulo_da_linha(texto: str, numero: str) -> str:
 
 def _ausentes_dashboard(itens: Sequence[Any], ignorados: Iterable[str], existentes: Any) -> List[Dict[str, str]]:
     """Open in the SoftExpert queue and listed in column C, but not an open row of the Dashboard. Never keeps the raw row text."""
-    em_aberto: set = set()
-    for aberto in existentes["abertos"]:
-        try:
-            em_aberto.add(chave_do_numero(str(aberto.get("numero") or "")))
-        except ValueError:
-            continue
+    # Pelos UTICs da coluna C: a linha aberta com chave ``linha:<n>`` (UTIC repetido ou C com dois UTICs) também conta.
+    em_aberto = {n for aberto in existentes["abertos"] for n in extrair_numeros(f"{aberto.get('numero') or ''} {aberto.get('chamado') or ''}")}
     na_coluna_c = set(ignorados) - em_aberto
     return [
         {"numero": item.numero, "titulo": _titulo_da_linha(item.texto, item.numero), "habilitada_em": sebrae_softexpert.habilitada_da_lista(item.texto)}
@@ -166,7 +162,7 @@ def _fila_aberta(itens: Sequence[Any], declarada_vazia: bool) -> Optional[List[s
 def _declarada_vazia(modulo: Any, pagina: Any) -> bool:
     """O aviso de lista vazia do SoftExpert está na tela; qualquer erro ao conferir vale como "não" (mantém a fila anterior)."""
     try:
-        return bool(modulo._lista_declarada_vazia(pagina))
+        return bool(modulo.fila_declarada_vazia(pagina))  # aviso dentro da lista e sem carregamento visível
     except Exception:  # noqa: BLE001 - só leitura da tela; na dúvida, não zera
         return False
 

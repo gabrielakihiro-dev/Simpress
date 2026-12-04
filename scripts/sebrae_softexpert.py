@@ -642,6 +642,17 @@ def _lista_declarada_vazia(page: "Page") -> bool:
     return _visivel(page.locator(SEL_LISTA_VAZIA)) or _visivel(page.get_by_text(TEXTO_LISTA_VAZIA))
 
 
+def fila_declarada_vazia(page: "Page") -> bool:
+    """Aviso de lista vazia dentro da própria lista (``SEL_LISTA``) e sem carregamento visível; só leitura da tela.
+
+    Usado só para zerar a fila aberta (``sebrae_leitura``): um "nenhum registro" de outro painel ou de uma lista ainda
+    carregando não apaga a fila anterior (revisão de 04/12/2026)."""
+    if _visivel(page.locator(SEL_CARREGANDO)):
+        return False
+    lista = page.locator(SEL_LISTA)
+    return _visivel(lista.locator(SEL_LISTA_VAZIA)) or _visivel(lista.get_by_text(TEXTO_LISTA_VAZIA))
+
+
 def _localizar_chamado(page: "Page", numero: str) -> Optional[tuple[ItemLista, "Locator"]]:
     """Procura na lista completa e, se faltar, pesquisa o UTIC no filtro da Central de Tarefas."""
     item = next((i for i in listar_chamados(page) if i.numero == numero), None)

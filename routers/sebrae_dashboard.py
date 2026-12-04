@@ -293,14 +293,17 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
             confirmados = dict.fromkeys(payload.confirmar_outro_tecnico, "") if payload.finalizar_softexpert else None
             # Os que vão à fechar entram na cópia sem D/R (a fechar grava depois do ok); o FINALIZADO que fica passa pela fila (409).
             adiados: List[str] = []
+            sem_dados: List[str] = []  # pulados por falta de descrição ou R: o 409 de chamado aberto os lista (forçar não os finaliza)
 
             def adiar(marcados: Mapping[str, Any]) -> List[str]:
-                adiados[:] = rotinas.triar_marcados(services, marcados)[0]
+                numeros, pulados, _ = rotinas.triar_marcados(services, marcados)
+                adiados[:] = numeros
+                sem_dados[:] = [p["numero"] for p in pulados if p["motivo"] in (fin.STATUS_SEM_DESCRICAO, fin.STATUS_SEM_ENCERRAMENTO)]
                 return adiados
 
             importado, resultado, conteudo, gravada, edicoes = _gravar_atualizacao(
                 payload.chamados, payload.edicoes, exigir_encerramento=True, confirmados=confirmados,
-                adiar=adiar if payload.finalizar_softexpert else None, forcar=payload.forcar_finalizacao,
+                adiar=adiar if payload.finalizar_softexpert else None, forcar=payload.forcar_finalizacao, sem_dados=sem_dados,
             )
             fechar = (
                 # o download já saiu sem D e R dos adiados: ``adiados`` faz a tela avisar que o Dashboard ficou sem FINALIZADO
@@ -325,11 +328,12 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
     def _gravar_atualizacao(
         chamados: Sequence[ChamadoManual], edicoes: Sequence[ChamadoManual], *, aceita_vazio: bool = False,
         exigir_encerramento: bool = False, confirmados: Optional[Mapping[str, str]] = None,
-        adiar: Any = None, forcar: bool = False,
+        adiar: Any = None, forcar: bool = False, sem_dados: Sequence[str] = (),
     ):
         return atualizacao.gravar_atualizacao(
             services, [c.model_dump() for c in chamados], [e.model_dump() for e in edicoes], _nomes_pessoas,
             aceita_vazio=aceita_vazio, exigir_encerramento=exigir_encerramento, confirmados=confirmados, adiar=adiar, forcar=forcar,
+            sem_dados=sem_dados,
         )
 
     def _chave_ou_vazio(numero: Any) -> str:

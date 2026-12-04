@@ -3289,6 +3289,14 @@ def _rodar_rotina_enviar_protegida(context: "BrowserContext", arquivo: "Path | N
         if snapshot.read_bytes() != conteudo:
             raise RotinaErro("O arquivo local mudou durante o envio. O resultado é incerto; confira o SharePoint manualmente.")
         sebrae_finalizacao.confirmar_envio(state_dir, envio_id)
+        # A cópia local com o FINALIZADO acabou de subir: o aviso "falta Enviar ao SharePoint" da fechar sai do resultado.
+        # Falha aqui não desfaz o envio; o aviso só fica até a próxima rotina.
+        try:
+            resultado_fechar = sebrae_finalizacao.ler_resultado(state_dir)
+            if isinstance(resultado_fechar, dict) and resultado_fechar.pop("copia_local_sem_envio", None) is not None:
+                sebrae_finalizacao.gravar_resultado(state_dir, resultado_fechar)
+        except (OSError, RuntimeError, sebrae_finalizacao.DomainBusyError) as erro:
+            log("Dashboard", f"Envio confirmado; não consegui tirar o aviso de cópia local sem envio ({type(erro).__name__}).")
         # Guarda o hash do que subiu: o próximo envio reconhece esse arquivo no SharePoint como "sem mudança de terceiros".
         # Falha aqui não desfaz o envio: o SharePoint já aceitou; o próximo envio só cai na comparação de valores.
         try:

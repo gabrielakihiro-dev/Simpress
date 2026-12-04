@@ -1902,7 +1902,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     const campos = detail as Record<string, unknown>;
     if (campos.codigo !== "chamado_aberto_softexpert") return null;
     const numeros = Array.isArray(campos.numeros) ? campos.numeros.map(String) : [];
-    return { numeros, leitura: String(campos.fila_lida_em_texto || campos.fila_lida_em || "") };
+    const semDados = Array.isArray(campos.sem_dados) ? campos.sem_dados.map(String) : [];
+    return { numeros, leitura: String(campos.fila_lida_em_texto || campos.fila_lida_em || ""), semDados };
   }
 
   /** Envia; no 409 de chamado aberto no SoftExpert pergunta se força e reenvia o MESMO corpo com `forcar_finalizacao: true`.
@@ -1915,7 +1916,9 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
       if (!aberto) throw falha;
       const forcar = await app.confirmarAcao({
         titulo: `Aberto no SoftExpert${aberto.numeros.length ? `: ${aberto.numeros.join(", ")}` : ""}`,
-        mensagem: `Este chamado ainda estava aberto no SoftExpert na última leitura (${aberto.leitura}). Forçar a finalização no Dashboard?`,
+        // Revisão de 04/12/2026: o marcado sem descrição ou R não vai à fechar; forçar só grava o FINALIZADO no Dashboard.
+        mensagem: `Este chamado ainda estava aberto no SoftExpert na última leitura (${aberto.leitura}). Forçar a finalização no Dashboard?`
+          + (aberto.semDados.length ? ` Falta descrição ou DT ENCERRAMENTO em ${aberto.semDados.join(", ")}: forçar não finaliza no SoftExpert.` : ""),
         confirmar: "Forçar finalização", cancelar: "Cancelar",
       });
       if (!forcar) return null;

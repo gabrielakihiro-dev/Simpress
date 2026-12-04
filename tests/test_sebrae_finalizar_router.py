@@ -1847,6 +1847,7 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
     def test_atualizar_sem_finalizar_com_d_finalizado_de_chamado_aberto_responde_409_sem_gravar(self):
         resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": False})
         self.assert_bloqueado(resposta, [A])
+        self.assertEqual(resposta.json()["detail"]["sem_dados"], [])  # sem finalizar, nada é triado para a fechar
         self.assertFalse(self.saida().exists())
         self.assertEqual(self.runner.iniciadas, [])
         self.assertNotIn("forcadas", fin.ler_estado(self.dir).get(A, {}))
@@ -1897,6 +1898,7 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
     def test_atualizar_com_finalizar_bloqueia_o_marcado_que_nao_vai_a_fechar(self):
         resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao(A)], "finalizar_softexpert": True})  # sem descrição: pulado
         self.assert_bloqueado(resposta, [A])
+        self.assertEqual(resposta.json()["detail"]["sem_dados"], [A])  # o modal avisa que forçar não finaliza no SoftExpert
         self.assertEqual(self.runner.iniciadas, [])
         self.assertIsNone(self.job())
         self.assertFalse(self.saida().exists())
@@ -1986,6 +1988,32 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assert_bloqueado(resposta, [B])
         self.assertEqual(self.runner.iniciadas, [])
         self.assertFalse(self.saida().exists())
+
+    def test_linha_aberta_de_utic_repetido_com_chave_linha_n_tambem_e_bloqueada(self):
+        # Linha 2 = A FINALIZADO antiga, linha 3 = A EM ABERTO nova: a aberta recebe a chave linha:3 e não pode escapar do 409.
+        self.importar(montar((A, A, C), ultima=9, status=("FINALIZADO", "EM ABERTO", "FINALIZADO")))
+        abertos = sebrae_novos.ler_existentes(self.caminhos.existentes)["abertos"]
+        self.assertEqual([a["numero"] for a in abertos], ["linha:3"])
+        resposta = self.post(ATUALIZAR, json={"edicoes": [self.edicao("linha:3")], "finalizar_softexpert": False})
+        self.assert_bloqueado(resposta, [A])
+        self.assertFalse(self.saida().exists())
+        self.atualizar(self.edicao("linha:3"), finalizar_softexpert=False, forcar_finalizacao=True)
+        self.assertEqual([f["fila_lida_em"] for f in fin.ler_estado(self.dir)[A]["forcadas"]], [self.LIDA_EM])
+        self.assertIn("FINALIZADO", linha_xml(self.saida().read_bytes(), 3))
+
+    def test_cartao_com_forcar_audita_so_o_outro_e_o_proprio_vai_a_copia_sem_d_e_r(self):
+        self.descrever(A)
+        resposta = self.post(FINALIZAR, json={"numero": A, "confirmado": True, "edicoes": [self.edicao(A), self.edicao(B)],
+                                              "forcar_finalizacao": True})
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(self.runner.iniciadas, ["fechar"])
+        estado = fin.ler_estado(self.dir)
+        self.assertNotIn("forcadas", estado.get(A, {}))  # A vai à fechar: não é forçado
+        self.assertEqual(len(estado[B]["forcadas"]), 1)
+        copia = self.saida().read_bytes()
+        self.assertNotIn("FINALIZADO", linha_xml(copia, 2))
+        self.assertNotRegex(linha_xml(copia, 2), r'<c r="R2"')
+        self.assertIn("FINALIZADO", linha_xml(copia, 3))
 
 if __name__ == "__main__":
     unittest.main()

@@ -1333,7 +1333,9 @@ async function atualizarDashboardCom({ carga, resposta, retorno = {}, marcar = [
   const apiFetch = async (url, opcoes = {}) => {
     if (opcoes.method === "POST" && url === POST_ATUALIZAR) {
       posts.push(JSON.parse(opcoes.body));
-      return { arquivo: "Dashboard.xlsx", conteudo_base64: "AA==", linhas: [{ tipo: "novo" }], base: { importado_em: "2026-10-28T10:00:00-03:00" }, ...retorno };
+      // `retorno` função: pode lançar o erro do servidor (ex.: 409) conforme o corpo enviado
+      const extra = typeof retorno === "function" ? retorno(posts[posts.length - 1]) : retorno;
+      return { arquivo: "Dashboard.xlsx", conteudo_base64: "AA==", linhas: [{ tipo: "novo" }], base: { importado_em: "2026-10-28T10:00:00-03:00" }, ...extra };
     }
     return carga;
   };
@@ -1411,6 +1413,32 @@ test("diálogo com chamado a finalizar: Atualizar e finalizar finaliza e envia, 
     assert.equal(posts[0].enviar_sharepoint, esperado.enviar_sharepoint, nome);
     if (resposta !== true) assert.match(status, /nenhum chamado foi finalizado no SoftExpert/, nome);
   }
+});
+
+test("409 de chamado aberto com sem_dados: o modal Forçar avisa que forçar não finaliza no SoftExpert", async () => {
+  const retorno = corpo => {
+    if (corpo.forcar_finalizacao) return {};
+    const erro = new Error("aberto");
+    erro.status = 409;
+    erro.detail = { codigo: "chamado_aberto_softexpert", numeros: ["UTIC-2026-1501"], sem_dados: ["UTIC-2026-1501"], fila_lida_em_texto: "03/12/2026 09:15" };
+    throw erro;
+  };
+  const { posts, dialogos } = await atualizarDashboardCom({ carga: FINALIZAVEL_E_SEM_DESCRICAO(), resposta: true, retorno, marcar: ["UTIC-2026-1500", "UTIC-2026-1501"] });
+  const forcar = dialogos.find(d => d.confirmar === "Forçar finalização");
+  assert.ok(forcar, "abre o modal Forçar");
+  assert.ok(forcar.mensagem.includes("Falta descrição ou DT ENCERRAMENTO em UTIC-2026-1501: forçar não finaliza no SoftExpert."));
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].forcar_finalizacao, true);
+  // sem sem_dados (servidor antigo ou nenhum pulado): a frase não aparece
+  const semCampo = corpo => {
+    if (corpo.forcar_finalizacao) return {};
+    const erro = new Error("aberto");
+    erro.status = 409;
+    erro.detail = { codigo: "chamado_aberto_softexpert", numeros: ["UTIC-2026-1500"], fila_lida_em_texto: "03/12/2026 09:15" };
+    throw erro;
+  };
+  const outro = await atualizarDashboardCom({ carga: UM_FINALIZAVEL(), resposta: true, retorno: semCampo, marcar: ["UTIC-2026-1500"] });
+  assert.doesNotMatch(outro.dialogos.find(d => d.confirmar === "Forçar finalização").mensagem, /Falta descrição/);
 });
 
 test("FINALIZADO que não pode ser finalizado aparece com número e motivo no diálogo e na linha de status, sem calar", async () => {

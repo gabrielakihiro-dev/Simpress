@@ -16,6 +16,7 @@ from domains import (
     sebrae_novos, sebrae_observacoes as obs, sebrae_os_nova, sebrae_os_recusadas,
 )
 from domains.assistant_lgpd import e_solicitante_sistema
+from domains.sebrae_chamados import extrair_numeros
 from domains.chrome_automation import ChromeAutomationRunner
 
 NOME_ATUALIZADO = "Dashboard Operacional_SEBRAE.xlsx"
@@ -265,7 +266,8 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     lancados = importado["numeros"] if importado else frozenset()
-    abertos_utic = [str(a.get("numero") or "") for a in importado["abertos"]] if importado else []
+    # UTICs da coluna C de cada linha aberta (inclusive as de chave ``linha:<n>``): saem do aviso "ausente no Dashboard"
+    abertos_utic = [n for a in importado["abertos"] for n in extrair_numeros(f"{a.get('numero') or ''} {a.get('chamado') or ''}")] if importado else []
     novos_lidos = novos(services, caminhos, lancados, abertos_utic) if importado else None
     pasta = pasta_estado(services)
     finalizacao = fin.ler_estado(pasta) if (novos_lidos or importado) else {}

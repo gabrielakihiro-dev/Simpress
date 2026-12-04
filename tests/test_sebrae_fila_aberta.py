@@ -38,8 +38,19 @@ class FilaAbertaTest(unittest.TestCase):
         self.assertEqual(erro.exception.detail, {
             "codigo": "chamado_aberto_softexpert",
             "msg": "Chamado ainda aberto no SoftExpert na última leitura (03/12/2026 09:15). Leia a fila de novo ou force a finalização no Dashboard.",
-            "numeros": [A, B], "fila_lida_em": LIDA_EM, "fila_lida_em_texto": "03/12/2026 09:15",
+            "numeros": [A, B], "sem_dados": [], "fila_lida_em": LIDA_EM, "fila_lida_em_texto": "03/12/2026 09:15",
         })
+
+    def test_sem_dados_lista_so_os_bloqueados_que_nao_iriam_a_fechar(self):
+        self.gravar_fila([A, B])
+        with self.assertRaises(DomainConflictError) as erro:
+            fila.exigir_fora_da_fila(self.dir, [A, B], False, sem_dados=[B, C, "linha:3"])
+        self.assertEqual(erro.exception.detail["sem_dados"], [B])
+
+    def test_chave_linha_n_vira_os_utics_da_coluna_c_da_linha(self):
+        abertos = [{"numero": "linha:7", "chamado": f"27371 / {A}"}, {"numero": "linha:9", "chamado": f"{B} e {C}"},
+                   {"numero": "linha:11", "chamado": "Sem chamado"}]
+        self.assertEqual(fila.resolver_chaves([C, "linha:7", "linha:9", "linha:11", "linha:99"], abertos), [C, A, B, C])
 
     def test_forcar_so_com_true_e_a_auditoria_nao_tem_dado_pessoal_nem_vai_a_tela(self):
         self.gravar_fila([A])

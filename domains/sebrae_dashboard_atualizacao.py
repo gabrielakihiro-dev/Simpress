@@ -49,6 +49,7 @@ def gravar_atualizacao(
     nomes_pessoas: Callable[[], List[Any]], *, aceita_vazio: bool = False, exigir_encerramento: bool = False,
     confirmados: Optional[Mapping[str, str]] = None,
     adiar: Optional[Callable[[Mapping[str, Mapping[str, Any]]], Collection[str]]] = None, forcar: bool = False,
+    sem_dados: Collection[str] = (),
 ) -> Optional[Tuple[Dict[str, Any], sebrae_dashboard_gravacao.Resultado, bytes, bool, Dict[str, Dict[str, str]]]]:
     """Monta a cópia atualizada e a grava em ``sebrae_dashboard_saida``; devolve (importado, resultado, conteudo, gravada, edicoes validadas).
 
@@ -64,7 +65,8 @@ def gravar_atualizacao(
     ``fechar``; eles vão à cópia sem D e R, que a ``fechar`` grava só depois do ``ok`` (portal com erro = Dashboard sem FINALIZADO).
     O D=FINALIZADO que fica na cópia e os ``confirmados`` que não vão à ``fechar`` passam por ``sebrae_fila_aberta.exigir_fora_da_fila``
     (409 sem ``forcar``); o confirmado adiado fica com a ``fechar``, que só o registra como outro técnico se não o achar na central.
-    A auditoria do forçado é gravada antes da cópia e do download; se falhar, nada é gravado (revisão de 04/12/2026)."""
+    A auditoria do forçado é gravada antes da cópia e do download; se falhar, nada é gravado (revisão de 04/12/2026).
+    ``sem_dados``: UTICs que ``adiar`` pulou por falta de descrição ou R; lido depois de ``adiar`` e devolvido no 409 (``sem_dados``)."""
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     if importado is None:
@@ -107,7 +109,8 @@ def gravar_atualizacao(
         gravar = {n: ({**v, "D": "", "R": ""} if _canon(n) in adiados else v) for n, v in gravar.items()}  # em branco: fica o D/R importado
         finalizados = {_canon(n) for n, v in marcados.items() if str(v.get("D") or "").strip().upper() == sebrae_novos.STATUS_FINALIZADO}
         checar = (finalizados | {_canon(n) for n in confirmados or ()}) - adiados  # o adiado (inclusive outro técnico) fica com a fechar
-        liberacao = sebrae_fila_aberta.exigir_fora_da_fila(tela.pasta_estado(services), checar, forcar)
+        checar_utic = sebrae_fila_aberta.resolver_chaves(checar, abertos)  # ``linha:<n>`` vira os UTICs da coluna C da linha
+        liberacao = sebrae_fila_aberta.exigir_fora_da_fila(tela.pasta_estado(services), checar_utic, forcar, sem_dados)
         if confirmados is not None:  # em branco não apaga: fica o D e o R da cópia importada
             perdidos = tela.nao_encontrados(services, antigos) - set(confirmados)
             gravar = {
