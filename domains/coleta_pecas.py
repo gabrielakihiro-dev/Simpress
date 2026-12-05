@@ -464,7 +464,8 @@ def gerar_planilha(caminho_modelo: Path, payload: ColetaPayload) -> Tuple[str, b
     try:
         dados = _montar(modelo, valores, payload.estado)
     except (_ModeloDiferente, UnicodeDecodeError, KeyError, ValueError, AttributeError, IndexError, StopIteration) as erro:
-        logger.warning("Coleta de peças: modelo diferente do esperado (etapa=%s)", type(erro).__name__)
+        logger.warning("Coleta de peças: modelo diferente do esperado (etapa=%s)",
+                       erro if isinstance(erro, _ModeloDiferente) else type(erro).__name__)
         raise ErroColeta(409, MSG_MODELO_DIFERENTE, codigo="modelo_diferente") from None
     return f"Solicitacao_Coleta_NF{nf}_{data_arquivo}.xlsx", dados
 

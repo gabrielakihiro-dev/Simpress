@@ -639,6 +639,7 @@ class ModeloTest(Base):
                 )
                 self.assertNotIn(SENTINELA, str(erro.exception) + "".join(logs.output))
                 self.assertNotIn("Valor nome", "".join(logs.output))
+                self.assertRegex("".join(logs.output), r"etapa=[a-z_]+\)$")
 
     def test_modelo_ilegivel_503_com_mensagem_propria(self) -> None:
         with patch.object(Path, "read_bytes", side_effect=PermissionError("bloqueado")), \
