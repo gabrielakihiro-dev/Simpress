@@ -372,11 +372,19 @@ class RotasSebraeTest(RotasBase):
 
     def test_aviso_aberto_no_softexpert_ausente_no_dashboard_so_traz_numero_titulo_e_data(self):
         self.importar(montar())  # UTIC-2026-0001 is an open old row of this Dashboard
-        ausente = {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}
+        ausente = {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "status_dashboard": ""}
         ja_aberto = {"numero": "UTIC-2026-0001", "titulo": "x", "habilitada_em": ""}
         sebrae_novos.salvar_novos(self.caminhos.novos, [CHAMADO], [], 0, {}, ausentes_dashboard=[{**ausente, "texto": "Ana Souza"}, ja_aberto])
         novos = self.cliente.get("/api/sebrae/novos").json()["novos"]
         self.assertEqual(novos["ausentes_dashboard"], [ausente])
+
+    def test_aviso_marca_finalizado_quando_o_dashboard_importado_tem_d_finalizado(self):
+        self.importar(montar())  # UTIC-2026-0002 is FINALIZADO in this Dashboard
+        finalizado = {"numero": "UTIC-2026-0002", "titulo": "x", "habilitada_em": ""}
+        outro = {"numero": "UTIC-2026-1099", "titulo": "y", "habilitada_em": ""}
+        sebrae_novos.salvar_novos(self.caminhos.novos, [CHAMADO], [], 0, {}, ausentes_dashboard=[finalizado, outro])
+        lido = self.cliente.get("/api/sebrae/novos").json()["novos"]["ausentes_dashboard"]
+        self.assertEqual([(a["numero"], a["status_dashboard"]) for a in lido], [("UTIC-2026-0002", "FINALIZADO"), ("UTIC-2026-1099", "")])
 
     def test_linha_aberta_de_chave_linha_n_tira_o_utic_do_aviso_ausente_no_dashboard(self):
         # UTIC repetido (linha 2 FINALIZADO, linha 3 EM ABERTO): a aberta tem chave linha:3, mas o UTIC dela está aberto no Dashboard

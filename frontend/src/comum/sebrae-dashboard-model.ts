@@ -436,9 +436,10 @@ export const ROTULOS_RESULTADO: Readonly<Record<string, string>> = Object.freeze
   sem_descricao: "Sem descrição para finalizar", sem_encerramento: "Sem DT ENCERRAMENTO (R)", nao_encontrado: "Não encontrado na central de tarefas", pronto: "Formulário conferido; Finalizar não foi clicado",
   // Finalizar clicado sem confirmação (26/11/2026): pedir de novo só confere a central de tarefas, nunca clica de novo
   incerto: "Finalizar clicado, resultado não confirmado",
+  sem_pdf: "Sem PDF",
 });
 export const MOTIVOS_PULADO: Readonly<Record<string, string>> = Object.freeze({
-  sem_descricao: "sem descrição para finalizar", sem_encerramento: "sem DT ENCERRAMENTO (R)", ja_finalizado: "já finalizado no SoftExpert", sem_numero: "sem número UTIC",
+  sem_descricao: "sem descrição para finalizar", sem_encerramento: "sem DT ENCERRAMENTO (R)", ja_finalizado: "já finalizado no SoftExpert", sem_numero: "sem número UTIC", sem_pdf: "PDF ausente; nada foi clicado.",
 });
 
 export function formatarTamanho(bytes: unknown): string {
@@ -614,7 +615,7 @@ function resumoSemCopiaLocal(resultado: ResultadoFinalizacaoLote | null | undefi
     [
       [contar("ok"), "finalizado(s)"], [contar(STATUS_OUTRO_TECNICO), "finalizado(s) por outro técnico"], [contar("ja_finalizado"), "já finalizado(s)"], [contar("erro"), "com erro"],
       [contar("incerto"), "incerto(s): confira no SoftExpert"], [contar("nao_encontrado"), "não encontrado(s)"],
-      [contar("sem_descricao"), "sem descrição"], [contar("sem_encerramento"), "sem DT ENCERRAMENTO (R)"], [contar("pronto"), "só conferido(s)"],
+      [contar("sem_descricao"), "sem descrição"], [contar("sem_encerramento"), "sem DT ENCERRAMENTO (R)"], [contar("sem_pdf"), "sem PDF"], [contar("pronto"), "só conferido(s)"],
     ] as const
   ).filter(([n]) => n > 0).map(([n, texto]) => `${n} ${texto}`);
   return `${resultado!.cancelado ? "Finalização cancelada" : "Finalização no SoftExpert terminada"}: ${partes.join(", ")}.`;

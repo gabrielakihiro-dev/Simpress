@@ -198,10 +198,11 @@ def guardar_importado(services: SebraeDashboardServices, conteudo: bytes, numero
     try:
         listas = sebrae_dashboard_gravacao.ler_listas(conteudo)
         abertos = [c.como_dict() for c in sebrae_dashboard_gravacao.chamados_para_editar(conteudo)]
+        finalizados = [n for n, item in ler_status_chamados(conteudo).items() if item.get("status") == "FINALIZADO"]
         sha256 = sebrae_novos.salvar_planilha(sebrae_novos.caminho_planilha(caminhos), conteudo)
     except DashboardInvalido:
-        listas, abertos, sha256 = {}, [], ""
-    sebrae_novos.salvar_existentes(caminhos.existentes, numeros, nome, sha256=sha256, listas=listas, abertos=abertos)
+        listas, abertos, sha256, finalizados = {}, [], "", []
+    sebrae_novos.salvar_existentes(caminhos.existentes, numeros, nome, sha256=sha256, listas=listas, abertos=abertos, finalizados=finalizados)
     if sha256:  # sem planilha legível não há o que aprender
         reindexar_categoria(services, conteudo, nomes_pessoas)
     return preservada

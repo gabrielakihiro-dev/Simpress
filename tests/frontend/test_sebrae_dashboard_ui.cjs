@@ -379,6 +379,10 @@ test("textos de resultado e de chamado pulado ficam em português", () => {
   assert.match(textoPulado({ numero: "linha:3", motivo: "sem_numero" }), /sem número UTIC/);
   assert.equal(textoPulado({ numero: "UTIC-2026-7", motivo: "sem_encerramento" }), "UTIC-2026-7: não será finalizado no SoftExpert (sem DT ENCERRAMENTO (R)).");
   assert.equal(textoResultado({ status: "sem_encerramento" }), "Sem DT ENCERRAMENTO (R). O Dashboard não foi marcado como finalizado.");
+  // sem_pdf: pulado sem clicar; rótulo, motivo e contagem no resumo
+  assert.equal(textoResultado({ status: "sem_pdf" }), "Sem PDF. O Dashboard não foi marcado como finalizado.");
+  assert.equal(textoPulado({ numero: "UTIC-2026-8", motivo: "sem_pdf" }), "UTIC-2026-8: não será finalizado no SoftExpert (PDF ausente; nada foi clicado.).");
+  assert.equal(resumoResultado({ resultados: [{ status: "sem_pdf" }, { status: "sem_pdf" }, { status: "ok" }] }), "Finalização no SoftExpert terminada: 1 finalizado(s), 2 sem PDF.");
 });
 
 test("resumos do início e do fim da finalização em massa contam cada resultado", () => {

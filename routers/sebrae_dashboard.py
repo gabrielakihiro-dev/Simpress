@@ -342,20 +342,30 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
         except ValueError:
             return ""
 
-    def _exigir_finalizavel(numero: str) -> str:
-        """Antigo EM ABERTO/sem status do Dashboard importado ou novo da última busca (ainda fora do Dashboard)."""
+    def _caminho_finalizavel(numero: str, *, finalizado_no_dashboard: bool = False) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """``(numero, None)``: antigo EM ABERTO/sem status do Dashboard importado ou novo da última busca (ainda fora do Dashboard).
+        ``(numero, dados)``: decisão do usuário (05/12/2026), FINALIZADO no Dashboard e ainda aberto na fila do SoftExpert
+        (``rotinas.finalizado_so_no_dashboard``); só com ``finalizado_no_dashboard``, fechado por padrão (revisão de 05/12/2026): só
+        PUT /finalizacao, PUT /ficha, POST /anexo, POST /finalizar-softexpert e DELETE /anexo (os dois de anexo decidem o caminho sob a
+        trava da base e só agem sem finalização pendente ou rodando) o ligam. Fora disso, o 422 de sempre."""
         numero = fin.validar_numero(numero)
         abertos = sebrae_novos.chamados_em_aberto(services.caminhos())
         if abertos is None:
             raise DomainValidationError("Importe o Dashboard antes.", status_code=422)
         if numero in abertos:
-            return numero
+            return numero, None
+        dados = rotinas.finalizado_so_no_dashboard(services, numero) if finalizado_no_dashboard else None
+        if dados is not None:
+            return numero, dados
         raise DomainValidationError(f"{numero} não é um chamado antigo EM ABERTO nem um chamado novo da busca.", status_code=422)
+
+    def _exigir_finalizavel(numero: str, *, finalizado_no_dashboard: bool = False) -> str:
+        return _caminho_finalizavel(numero, finalizado_no_dashboard=finalizado_no_dashboard)[0]
 
     @router.put("/api/sebrae/chamados/{numero}/finalizacao")
     def definir_descricao(numero: str, payload: DescricaoPayload):
         """Texto de "Detalhes do Atendimento Realizado" deste chamado; vazio apaga."""
-        numero = _exigir_finalizavel(numero)
+        numero = _exigir_finalizavel(numero, finalizado_no_dashboard=True)
         item = fin.definir_descricao(_pasta_estado(), numero, payload.descricao_finalizacao)
         return JSONResponse({"numero": numero, **fin.publico(item)}, headers={"Cache-Control": "no-store"})
 
@@ -364,7 +374,7 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
         """Lápis do cartão: texto do bloco "Descrição" editado neste site. Vai à coluna H da cópia do Dashboard no próximo "Atualizar"
         (linha nova ou antigo em aberto de chave UTIC); o SoftExpert e a rotina ``fechar`` nunca o recebem. Vazio restaura o original só
         no site: não apaga nem desfaz um H já enviado (o usuário corrige à mão no Dashboard)."""
-        numero = _exigir_finalizavel(numero)
+        numero = _exigir_finalizavel(numero)  # linha FINALIZADO não recebe H do site
         item = fin.definir_descricao_editada(_pasta_estado(), numero, sebrae_novos.descricao_segura(payload.descricao))
         # `descricao` = o que o cartão passa a mostrar; ao restaurar, o texto original lido do SoftExpert
         return JSONResponse(
@@ -386,7 +396,7 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
     @router.put("/api/sebrae/chamados/{numero}/ficha")
     def definir_ficha(numero: str, payload: FichaPayload):
         """Cartão do chamado como estava na tela ao finalizar; aparece de novo em "Chamados finalizados"."""
-        numero = _exigir_finalizavel(numero)
+        numero = _exigir_finalizavel(numero, finalizado_no_dashboard=True)
         fin.definir_ficha(_pasta_estado(), numero, payload.ficha)
         return JSONResponse({"numero": numero}, headers={"Cache-Control": "no-store"})
 
@@ -443,16 +453,38 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
     @router.post("/api/sebrae/chamados/{numero}/anexo")
     async def anexar_pdf(numero: str, file: UploadFile = File(...)):
         """Um PDF opcional por chamado (extensão, assinatura %PDF e tamanho conferidos); o novo substitui o anterior."""
-        numero = await asyncio.to_thread(_exigir_finalizavel, numero)
         limite = min(services.max_upload_bytes(), fin.MAX_PDF_BYTES)
         conteudo = await file.read(limite + 1)
-        item = await asyncio.to_thread(fin.anexar_pdf, _pasta_estado(), numero, file.filename, conteudo, limite)
+        numero, item = await asyncio.to_thread(_anexar_pdf, numero, file.filename, conteudo, limite)
         return JSONResponse({"numero": numero, **fin.publico(item)}, headers={"Cache-Control": "no-store"})
+
+    def _anexar_pdf(numero: str, nome: Any, conteudo: bytes, limite: int) -> Tuple[str, Dict[str, Any]]:
+        # Revisão (05/12/2026): caminho decidido sob a trava da base (uma reimportação não deixa a decisão velha); FINALIZADO no
+        # Dashboard e aberto na fila só troca o PDF sem pedido de finalização esperando nem fechar/enviar rodando.
+        with lock_paths([_base_guard()]):
+            numero, so_no_dashboard = _caminho_finalizavel(numero, finalizado_no_dashboard=True)
+            if so_no_dashboard is not None:
+                rotinas.exigir_sem_finalizacao(
+                    services, f"Aguarde a finalização ou o envio em andamento antes de trocar o PDF de {numero}. Nada foi alterado.",
+                )
+            return numero, fin.anexar_pdf(_pasta_estado(), numero, nome, conteudo, limite)
 
     @router.delete("/api/sebrae/chamados/{numero}/anexo")
     def remover_pdf(numero: str, somente_pendentes: bool = False):
-        numero = fin.validar_numero(numero) if somente_pendentes else _exigir_finalizavel(numero)
         pasta = _pasta_estado()
+        if somente_pendentes:
+            return _remover_pdf(pasta, fin.validar_numero(numero), somente_pendentes)
+        # Revisão (05/12/2026): caminho decidido sob a mesma trava da rota de finalizar (uma reimportação não deixa a decisão velha);
+        # FINALIZADO no Dashboard e aberto na fila só remove o PDF sem pedido de finalização esperando nem fechar/enviar rodando.
+        with lock_paths([_base_guard()]):
+            numero, so_no_dashboard = _caminho_finalizavel(numero, finalizado_no_dashboard=True)
+            if so_no_dashboard is not None:
+                rotinas.exigir_sem_finalizacao(
+                    services, f"Aguarde a finalização ou o envio em andamento antes de remover o PDF de {numero}. Nada foi removido.",
+                )
+            return _remover_pdf(pasta, numero, somente_pendentes)
+
+    def _remover_pdf(pasta: Path, numero: str, somente_pendentes: bool) -> JSONResponse:
         try:
             item = fin.remover_pdf(pasta, numero, somente_pendentes=somente_pendentes)
         except DomainBusyError as error:
@@ -464,19 +496,46 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
 
     @router.post("/api/sebrae/finalizar-softexpert", status_code=202)
     def finalizar_softexpert(payload: FinalizarPayload):
-        """Finaliza UM chamado no SoftExpert (botão por chamado). Irreversível: só antigos em aberto ou novos da busca, com descrição."""
+        """Finaliza UM chamado no SoftExpert. Irreversível: só antigos em aberto, novos da busca ou, só por esta rota (a tela não tem botão
+        para esse caso), FINALIZADO no Dashboard e aberto na fila do SoftExpert (05/12/2026), com descrição."""
         with lock_paths([_base_guard()]):
             _exigir_versao(payload.versao_importacao)
             if not payload.confirmado:
                 raise DomainValidationError("Confirme a finalização no SoftExpert antes de enviar.", status_code=422)
-            numero = _exigir_finalizavel(payload.numero)
+            numero, so_no_dashboard = _caminho_finalizavel(payload.numero, finalizado_no_dashboard=True)
+            if so_no_dashboard is not None and payload.confirmar_outro_tecnico:  # revisão de 05/12/2026: o D já é FINALIZADO
+                raise DomainValidationError(
+                    f"{numero} já está FINALIZADO no Dashboard; não use 'finalizado por outro técnico' aqui.", status_code=422,
+                )
             pasta = _pasta_estado()
             if fin.ja_finalizado(pasta, numero):
                 raise DomainConflictError(f"{numero} já está entre os chamados finalizados.")
-            if not fin.dados_para_finalizar(pasta, numero)[0]:
+            descricao, pdf = fin.dados_para_finalizar(pasta, numero)
+            if not descricao:
                 raise DomainValidationError("Preencha a descrição para finalizar o chamado antes de finalizar.", status_code=422)
+            # Decisão do usuário (05/12/2026): FINALIZADO no Dashboard e aberto na fila do SoftExpert só finaliza com o PDF anexado
+            # quando é remoção de acesso ou desligamento (regra DESLIGAMENTO de sebrae_categoria); o PDF é só para esses.
+            if so_no_dashboard is not None and so_no_dashboard["desligamento"] and pdf is None and not fin.pdf_ja_enviado(pasta, numero):
+                raise DomainValidationError(
+                    f"{numero} é de remoção de acesso ou desligamento: anexe o PDF no chamado antes de finalizar no SoftExpert.", status_code=422,
+                )
             # Regra de 24/11/2026: o R vem do usuário, nunca da hora atual; conferido antes de gravar a cópia (D=FINALIZADO sem SoftExpert não vai à saída).
             quando = rotinas.encerramento_do_pedido(services, numero, payload.encerramento, [(i.numero, i.R) for i in [*payload.edicoes, *payload.chamados]])
+            gravado = so_no_dashboard["encerramento"] if so_no_dashboard is not None else ""
+            if so_no_dashboard is not None and not gravado:
+                # Revisão (05/12/2026): R vazio ou só com a data na linha FINALIZADO; o R do corpo nunca a sobrescreve.
+                raise DomainValidationError(
+                    f"{numero} está FINALIZADO no Dashboard sem DT ENCERRAMENTO (coluna R) com data e hora; corrija a coluna R no Dashboard e importe de novo.",
+                    status_code=422,
+                )
+            if gravado:
+                # O R já gravado na linha FINALIZADO vale (05/12/2026): a fechar regrava o mesmo valor; outro R seria sobrescrita silenciosa.
+                if (quando or payload.encerramento.strip()) and quando != gravado:
+                    raise DomainValidationError(
+                        f"{numero} já tem DT ENCERRAMENTO {gravado} no Dashboard; finalize com essa data ou corrija a coluna R no Dashboard e importe de novo.",
+                        status_code=422,
+                    )
+                quando = gravado
             if not quando:
                 raise DomainValidationError(atualizacao.falta_encerramento(numero), status_code=422)
             # Decisão do usuário (25/11/2026): só com a confirmação explícita o R vira "finalizado por outro técnico" (se a leitura não achou o chamado).
@@ -496,7 +555,11 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
                 importado = sebrae_novos.ler_existentes(services.caminhos().existentes) or {}
                 guardado = next((a.get("valores") or {} for a in importado.get("abertos", []) if str(a.get("numero")) == numero), {})
                 atualizacao.exigir_outro_tecnico(numero, {**guardado, "R": quando})
-            rotinas.disparar(services, [numero], encerramentos_manuais=rotinas.encerramentos_manuais(services, confirmados), encerramentos={numero: quando})
+            rotinas.disparar(
+                services, [numero], encerramentos_manuais=rotinas.encerramentos_manuais(services, confirmados), encerramentos={numero: quando},
+                exige_pdf=[numero] if so_no_dashboard is not None and so_no_dashboard["desligamento"] else [],
+                finalizado_no_dashboard=[numero] if so_no_dashboard is not None else [],
+            )
             return JSONResponse({"iniciado": True, "numeros": [numero]}, status_code=202, headers={"Cache-Control": "no-store"})
 
     @router.post("/api/sebrae/finalizacao/desfazer-outro-tecnico")

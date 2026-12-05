@@ -2,8 +2,8 @@ const { test, expect } = require("@playwright/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 // The fixture answers /api/sebrae/* with fictional tickets; no Chrome, SoftExpert or Dashboard file is touched.
-async function abrirCartao(page, request, extra = "", antigos = "", consulta = "") {
-  await request.get(`/__fixture_automacao?quantidade=0&sebrae=padrao&run=${extra}&antigos=${antigos}${consulta}`);
+async function abrirCartao(page, request, extra = "", antigos = "", consulta = "", sebrae = "padrao") {
+  await request.get(`/__fixture_automacao?quantidade=0&sebrae=${sebrae}&run=${extra}&antigos=${antigos}${consulta}`);
   await page.goto("/");
   await page.locator("#tab-automacao").click();
   const cartao = page.locator("#sebrae-novos-painel");
@@ -46,7 +46,7 @@ async function abrirSecaoAntigos(painel) {
 }
 
 test("Chamados novos mostra o Dashboard importado, os formulários e os avisos de pendência e erro", async ({ page, request }) => {
-  const cartao = await abrirCartao(page, request);
+  const cartao = await abrirCartao(page, request, "", "", "", "finalizado");
   await expect(cartao.locator("#sebrae-dashboard-status")).toContainText("331 chamados já lançados");
   await expect(cartao.locator("#sebrae-novos-resumo")).toContainText("2 novo(s), 36 já no Dashboard, 1 pendente(s)");
   await expect(cartao.locator("#sebrae-novos-avisos")).toContainText("UTIC-2026-1387: pendente");
@@ -59,6 +59,13 @@ test("Chamados novos mostra o Dashboard importado, os formulários e os avisos d
   await expect(ausentes).toContainText("UTIC-2026-1099 · Impressora sem conexão · aberto em 26/10/2026, 09:15:00");
   await expect(ausentes).toContainText("Confira no SoftExpert.");
   await expect(ausentes.locator("button")).toHaveCount(0);
+  // Chamado com D=FINALIZADO no Dashboard vai para o aviso próprio; o título "ausente" não o inclui.
+  const finalizados = cartao.locator("#sebrae-finalizados-dashboard");
+  await expect(finalizados).toHaveAttribute("role", "status");
+  await expect(finalizados).toContainText("Aberto no SoftExpert, finalizado no Dashboard");
+  await expect(finalizados).toContainText("UTIC-2026-1098 · Teclado trocado · aberto em 25/10/2026, 10:00:00");
+  await expect(ausentes).not.toContainText("UTIC-2026-1098");
+  await expect(finalizados).not.toContainText("UTIC-2026-1099");
   // O cartão não lista mais os chamados: só o botão que abre o painel. Ler chamados antigos (botão, status e falhas) também mora no painel F5.
   await expect(cartao.locator("#sebrae-novos-lista, #btn-sebrae-atualizar, #btn-sebrae-ler-antigos, #sebrae-antigos-leitura-status, #sebrae-antigos-leitura-falhas")).toHaveCount(0);
   await expect(cartao.locator("#btn-sebrae-abrir-chamados")).toHaveText("Chamados");

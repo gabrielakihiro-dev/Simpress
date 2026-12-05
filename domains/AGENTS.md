@@ -5,11 +5,11 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 ## Sebrae e Chamados (F5) — doc `docs/operacao/sincronizar-chamados-sebrae.md`
 
 - Chamado novo = `UTIC-AAAA-N` ausente da coluna C do Dashboard; o Dashboard só é gravado no arquivo gerado, nunca no Excel Online nem no SharePoint (`sebrae_dashboard*.py`).
-- `Tabela3`: Q, T, U e V são fórmulas (nunca grave valor); W não se toca; C nunca é reescrita; campo em branco nunca apaga o existente; a E só muda por chave forte, vínculo manual, junta (`Manter as duas`, 04/12/2026) ou `limpar_e` (Remover numa OS sem relação, 18/11/2026) (`sebrae_dashboard_gravacao.py`; doc `docs/operacao/sincronizar-chamados-sebrae.md`).
+- `Tabela3`: Q, T, U e V são fórmulas (nunca grave valor); W não se toca; C nunca é reescrita; campo em branco nunca apaga o existente; a E só muda por chave forte, vínculo manual, junta (`Manter as duas`, 04/12/2026) ou `limpar_e` (Remover numa OS sem relação, 18/11/2026) (`sebrae_dashboard_gravacao.py`).
 - Senha do chamado (exceção de LGPD autorizada em 19/11/2026): só os valores omitidos, em `data/state/sebrae_credenciais.json`; tela só no clique em `Mostrar senha`, apagada ao finalizar ou quando a importação traz o chamado encerrado; nunca em log, Dashboard, histórico ou Assistente (`sebrae_credenciais.py`).
 - Observação e destaque só em `data/state/sebrae_observacoes.json`, nunca em planilha, SharePoint ou SoftExpert (`sebrae_observacoes.py`).
 - Finalizar é irreversível, só a pedido do usuário, um a um; descrição vazia é recusada antes de qualquer clique (`sebrae_finalizacao.py`).
-- D `FINALIZADO` de chamado na última leitura da fila do SoftExpert: 409 salvo `forcar_finalizacao: true` (registrado sem dado pessoal; o Assistente nunca força); só a `fechar` grava D/R após `ok` (03/12/2026, `sebrae_fila_aberta.py`).
+- D `FINALIZADO` de chamado na última leitura da fila do SoftExpert: 409 salvo `forcar_finalizacao: true` (registrado sem dado pessoal; o Assistente nunca força); só a `fechar` grava D/R após `ok` (03/12/2026, `sebrae_fila_aberta.py`). Já FINALIZADO no Dashboard e aberto na fila: a rota finaliza com o R da linha; desligamento só com PDF (05/12/2026).
 - Sugestão de A, B e J nunca é salva sozinha; IA opcional só com `SIMPRESS_SUGESTAO_IA=1` e texto mascarado (`sebrae_categoria*.py`).
 - Chamado encerrado vai para `data/state/sebrae_chamados_encerrados.json` sem texto nem nome; falha ao gravar bloqueia a importação (`sebrae_arquivo.py`).
 
@@ -48,7 +48,6 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 - Modelo genérico e arquivo local são só leitura; valores não vão ao log. Escrita: `data/state/outlook_email_modelos.json` (`outlook_mail.py`) e, só durante o envio, anexos em pasta temporária (autorizado em 04/12/2026).
 - Anexos (`outlook_anexos.py`, `routers/outlook_mail.py`): PDF, xlsx, xls, docx, doc, PNG e JPG; até 10 arquivos e 20 MB; valida extensão e conteúdo; recusa macro; nome sanitizado; pasta `%TEMP%\simpress_outlook_anexos\envio-<16 hex>` apagada em `finally` e, na subida do servidor, pastas com mais de 1 h (`core/limpeza_temporarios.py`); log só `anexos=<n> bytes=<total>` e códigos (sem nome nem caminho). Falha de anexo (`anexo_falhou`) não abre nem envia. Anexos não persistem ao fechar a tela; o Assistente não anexa nem envia.
 - Coleta de peças (F2) pode abrir o e-mail no Outlook, nunca enviar.
-- Detalhes: `docs/cockpit-prompts/03-home-split-view.md`.
 
 ## UX (chamado e ticket) — doc `docs/operacao/automacao-chrome.md`
 

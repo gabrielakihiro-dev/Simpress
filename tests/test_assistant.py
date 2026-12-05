@@ -3231,11 +3231,15 @@ class SugestaoCategoriaSebraeTest(unittest.TestCase):
 
     def test_ausentes_dashboard_chegam_so_com_numero_titulo_e_abertura(self) -> None:
         corpo = {"importado": {"abertos": []}, "novos": {"formulario": [], "ausentes_dashboard": [
-            {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "texto": "Ana"}]}}
+            {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "texto": "Ana", "status_dashboard": "FINALIZADO"},
+            {"numero": "UTIC-2026-1100", "titulo": "Outro", "habilitada_em": "", "status_dashboard": ""}]}}
         dados = SimpressApi(lambda metodo, caminho, params, dados: (200, corpo)).chamados_novos_sebrae()
-        self.assertEqual(dados["ausentes_dashboard_total"], 1)
-        self.assertEqual(dados["ausentes_dashboard"], [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}])
+        self.assertEqual(dados["ausentes_dashboard_total"], 2)
+        self.assertEqual(dados["ausentes_dashboard"], [
+            {"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "status_dashboard": "FINALIZADO"},
+            {"numero": "UTIC-2026-1100", "titulo": "Outro", "habilitada_em": "", "status_dashboard": ""}])
         self.assertIn("ausentes_dashboard", TOOLS["chamados_novos_sebrae"].description)
+        self.assertIn("Aberto no SoftExpert, finalizado no Dashboard", TOOLS["chamados_novos_sebrae"].description)
 
     def test_descricao_e_prompt_dizem_que_e_so_sugestao(self) -> None:
         descricao = TOOLS["chamados_novos_sebrae"].description

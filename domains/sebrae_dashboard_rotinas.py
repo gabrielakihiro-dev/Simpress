@@ -11,14 +11,16 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from core.errors import DomainBusyError, DomainConflictError, DomainError
+from core.errors import DomainBusyError, DomainConflictError, DomainError, DomainValidationError
 from core.integrity import lock_paths
-from domains import sebrae_finalizacao as fin, sebrae_novos
+from domains import sebrae_categoria, sebrae_finalizacao as fin, sebrae_novos
 from domains import sebrae_dashboard_importacao as importacao, sebrae_dashboard_tela as tela
-from domains.sebrae_chamados import chave_do_numero
+from domains.sebrae_chamados import chave_do_numero, extrair_numeros
+from domains.sebrae_dashboard_gravacao import COLUNAS_DE_DADO, valores_dos_chamados
 from domains.sebrae_dashboard_tela import SebraeDashboardServices
 
 logger = logging.getLogger("routers.sebrae_dashboard")  # mesmo logger do router: os testes usam assertLogs com esse nome e a saída de log não muda
+_REGRA_DESLIGAMENTO = dict(sebrae_categoria.REGRAS_B)["DESLIGAMENTO"]  # a mesma regra que sugere B = DESLIGAMENTO (remoção de acesso, desligamento)
 
 
 def base_guard(services: SebraeDashboardServices) -> Path:
@@ -37,6 +39,42 @@ def encerramento_do_pedido(services: SebraeDashboardServices, numero: str, encer
     importado = sebrae_novos.ler_existentes(services.caminhos().existentes) or {}
     guardado = next((str((a.get("valores") or {}).get("R") or "") for a in importado.get("abertos", []) if str(a.get("numero")) == numero), "")
     return fin.encerramento_valido(guardado)
+
+
+def finalizado_so_no_dashboard(services: SebraeDashboardServices, numero: str) -> Optional[Dict[str, Any]]:
+    """Decisão do usuário (05/12/2026): chamado com D=FINALIZADO no Dashboard importado e ainda aberto na fila do SoftExpert (item de
+    ``ausentes_dashboard`` com ``status_dashboard`` FINALIZADO, o aviso "Aberto no SoftExpert, finalizado no Dashboard") pode ser
+    finalizado no SoftExpert só pela rota POST /api/sebrae/finalizar-softexpert (a tela não tem botão). ``None`` fora desse caso (segue o 422
+    de hoje), inclusive quando a linha achada não tem D = FINALIZADO.
+
+    Devolve ``{"encerramento", "desligamento"}``: o R válido da linha (``""`` sem R com data e hora) e se o chamado exige o PDF. Para não
+    falhar aberto (revisão de 05/12/2026), exige o PDF quando B = DESLIGAMENTO, quando a regra DESLIGAMENTO de ``sebrae_categoria.REGRAS_B``
+    casa G, H ou o título, ou quando B está vazio ou fora das opções da lista B (aba LISTAS + ``CATEGORIAS_NOVAS``)."""
+    caminhos = services.caminhos()
+    importado = sebrae_novos.ler_existentes(caminhos.existentes)
+    if importado is None or numero not in importado["numeros_finalizados"]:
+        return None
+    lidos = sebrae_novos.ler_novos(caminhos.novos, importado["numeros"], tela.utics_dos_abertos(importado), importado["numeros_finalizados"])
+    ausente = next((a for a in (lidos or {}).get("ausentes_dashboard", [])
+                    if a["numero"] == numero and a["status_dashboard"] == sebrae_novos.STATUS_FINALIZADO), None)
+    if ausente is None:
+        return None
+    conteudo = sebrae_novos.ler_planilha(sebrae_novos.caminho_planilha(caminhos), importado["sha256"])
+    if conteudo is None:
+        raise DomainValidationError("A cópia do Dashboard importado não está disponível ou mudou; importe o Dashboard de novo.", status_code=422)
+    linhas = [v for v in valores_dos_chamados(conteudo).values() if numero in extrair_numeros(v[2])]
+    if len(linhas) != 1:  # a fechar só grava D/R com uma linha do UTIC; duas linhas finalizariam no SoftExpert sem gravar nada
+        raise DomainValidationError(f"{numero} está em mais de uma linha do Dashboard; corrija a coluna C e importe de novo.", status_code=422)
+    valores = dict(zip(COLUNAS_DE_DADO, linhas[0]))
+    if str(valores["D"] or "").upper() != sebrae_novos.STATUS_FINALIZADO:  # mesmo critério de registrar_encerramentos e da importação
+        return None
+    b = sebrae_categoria.normalizar(str(valores["B"] or ""))
+    opcoes_b = {sebrae_categoria.normalizar(o) for o in (*importado["listas"].get("B", []), *sebrae_categoria.CATEGORIAS_NOVAS)}
+    desligamento = not b or b not in opcoes_b or b == sebrae_categoria.normalizar("DESLIGAMENTO") or any(
+        _REGRA_DESLIGAMENTO.search(texto)
+        for texto in (sebrae_categoria.texto_normalizado(valores["G"], valores["H"], ""), sebrae_categoria.texto_normalizado(ausente["titulo"], "", ""))
+    )
+    return {"encerramento": fin.encerramento_valido(valores["R"]), "desligamento": desligamento}
 
 
 def congelar_os_vinculada(services: SebraeDashboardServices, pasta: Path, numeros: Sequence[str]) -> None:
@@ -190,6 +228,7 @@ def exigir_rotina_livre(services: SebraeDashboardServices, pasta: Path) -> None:
 def disparar(
     services: SebraeDashboardServices, numeros: Sequence[str], pulados: Sequence[Mapping[str, str]] = (), acao: str = fin.ACAO_FINALIZAR, *,
     envio_id: str = "", sha256: str = "", encerramentos_manuais: Mapping[str, str] = {}, encerramentos: Mapping[str, str] = {},
+    exige_pdf: Sequence[str] = (), finalizado_no_dashboard: Sequence[str] = (),
 ) -> None:
     """Writes the one-shot job and starts ``fechar`` under one lock on the job file: two requests cannot overwrite each other's job.
 
@@ -213,7 +252,8 @@ def disparar(
         else:
             if acao == fin.ACAO_FINALIZAR:
                 congelar_os_vinculada(services, pasta, numeros)  # before the job: the link may change while the routine runs
-            fin.gravar_job(pasta, numeros, pulados=pulados, acao=acao, encerramentos_manuais=encerramentos_manuais, encerramentos=encerramentos)
+            fin.gravar_job(pasta, numeros, pulados=pulados, acao=acao, encerramentos_manuais=encerramentos_manuais, encerramentos=encerramentos,
+                           exige_pdf=exige_pdf, finalizado_no_dashboard=finalizado_no_dashboard)
         try:
             runner.start("fechar")
         except BaseException:

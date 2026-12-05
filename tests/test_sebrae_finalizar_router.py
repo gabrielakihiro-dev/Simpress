@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import tempfile
+import threading
 import unittest
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -14,13 +15,14 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from core.errors import DomainBusyError, DomainConflictError, DomainError
+from core.integrity import FileBusyError, lock_paths
 from domains import os_marcas_finalizacao as marcas
 from domains import sebrae_finalizacao as fin
 from domains import sebrae_dashboard_gravacao, sebrae_novos, sebrae_vinculos
 from domains.assistant_api import SimpressApi, asgi_transport
 from domains.sebrae_chamados import ChamadoSoftExpert
 from routers.sebrae_dashboard import FichaPayload, SebraeDashboardServices, create_sebrae_dashboard_router
-from tests.test_sebrae_dashboard_gravacao import _trocar_na_folha, linha_xml, montar, partes_de
+from tests.test_sebrae_dashboard_gravacao import _trocar_na_folha, linha_xml, montar, partes_de, texto
 
 A, B, C = "UTIC-2026-0001", "UTIC-2026-0002", "UTIC-2026-0003"
 PDF = b"%PDF-1.4\n%fake\n"
@@ -2014,6 +2016,447 @@ class ChamadoAbertoNoSoftExpertTest(AtualizarBase):
         self.assertNotIn("FINALIZADO", linha_xml(copia, 2))
         self.assertNotRegex(linha_xml(copia, 2), r'<c r="R2"')
         self.assertIn("FINALIZADO", linha_xml(copia, 3))
+
+
+R_DASHBOARD = "02/12/2026 10:25"
+
+
+def dashboard_com_c_finalizado(b="REDE", r=R_DASHBOARD, titulo="", r_so_data=False):
+    """A e B EM ABERTO; C (linha 4) FINALIZADO no Dashboard, com B, título (G) e R gravados (R serial, como o Excel guarda).
+
+    ``b=""``: sem B na linha. ``r_so_data``: R serial inteiro (só a data, ``dd/MM/aaaa`` sem hora)."""
+    conteudo = montar((A, B, C), ultima=9, status=("EM ABERTO", "EM ABERTO", "FINALIZADO"))
+    if b:
+        conteudo = _trocar_na_folha(conteudo, '<c r="C4"', texto("B4", b) + '<c r="C4"')
+    if r:
+        serial = sebrae_dashboard_gravacao._serial(r)
+        serial = str(int(float(serial))) if r_so_data else serial
+        conteudo = _trocar_na_folha(conteudo, '<c r="T4"', f'<c r="R4" s="5"><v>{serial}</v></c><c r="T4"')
+    if titulo:
+        conteudo = _trocar_na_folha(conteudo, f"titulo {C}", titulo)
+    return conteudo
+
+
+class FinalizadoNoDashboardAbertoNaFilaTest(FinalizarBase):
+    """Decisão do usuário (05/12/2026): chamado FINALIZADO no Dashboard e ainda aberto na fila do SoftExpert (aviso
+    "Aberto no SoftExpert, finalizado no Dashboard") pode ser finalizado no SoftExpert só pela rota (a tela não tem botão); remoção de acesso ou
+    desligamento só com o PDF anexado. O R gravado no Dashboard vale e não é trocado."""
+
+    LIDA_EM = "2026-12-05T09:00:00-03:00"
+
+    def setUp(self):
+        super().setUp()
+        self.importar(dashboard_com_c_finalizado())
+        self.ausentes()
+
+    def ausentes(self, *itens, fila=(C,)):
+        itens = itens or ({"numero": C, "titulo": "Sem rede", "habilitada_em": ""},)
+        sebrae_novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, ausentes_dashboard=list(itens), fila_aberta=list(fila), fila_lida_em=self.LIDA_EM)
+
+    def put(self, numero, texto_):
+        return self.cliente.put(f"/api/sebrae/chamados/{numero}/finalizacao", json={"descricao_finalizacao": texto_})
+
+    def anexo(self, numero=C, nome="laudo.pdf", dados=PDF):
+        return self.post(f"/api/sebrae/chamados/{numero}/anexo", files={"file": (nome, dados, "application/pdf")})
+
+    def pdf_salvo(self):
+        return fin.ler_estado(self.dir)[C]["pdf"]
+
+    def finalizar(self, **corpo):
+        return self.post(FINALIZAR, json={"numero": C, "confirmado": True, "encerramento": "", **corpo})
+
+    def assert_nada_disparado(self):
+        self.assertEqual(self.runner.iniciadas, [])
+        self.assertIsNone(self.job())
+
+    def test_descricao_pela_rota_e_finalizar_disparam_a_fechar_com_o_r_gravado_no_dashboard(self):
+        self.assertEqual(self.put(C, "Troquei o cabo").status_code, 200)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(resposta.json(), {"iniciado": True, "numeros": [C]})
+        self.assertEqual(self.runner.iniciadas, ["fechar"])
+        job = self.job()
+        self.assertEqual((job["numeros"], job["encerramentos"], job["encerramentos_manuais"]), ([C], {C: R_DASHBOARD}, {}))
+
+    def test_desligamento_com_pdf_anexado_dispara(self):
+        self.importar(dashboard_com_c_finalizado(b="DESLIGAMENTO"))
+        self.ausentes()
+        self.assertEqual(self.anexo().status_code, 200)
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(self.job()["numeros"], [C])
+
+    def test_desligamento_sem_pdf_responde_422_sem_disparar(self):
+        self.importar(dashboard_com_c_finalizado(b="DESLIGAMENTO"))
+        self.ausentes()
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} é de remoção de acesso ou desligamento: anexe o PDF no chamado antes de finalizar no SoftExpert.")
+        self.assert_nada_disparado()
+
+    def test_titulo_de_remocao_de_acesso_sem_pdf_responde_422(self):
+        for titulo_linha, titulo_fila in (("Remoção de acesso do colaborador", "Sem rede"), ("Sem rede", "Remoção de acesso do colaborador")):
+            with self.subTest(linha=titulo_linha, fila=titulo_fila):
+                self.importar(dashboard_com_c_finalizado(titulo=titulo_linha))
+                self.ausentes({"numero": C, "titulo": titulo_fila, "habilitada_em": ""})
+                self.descrever(C)
+                resposta = self.finalizar()
+                self.assertEqual(resposta.status_code, 422, resposta.text)
+                self.assertIn("remoção de acesso ou desligamento", resposta.json()["detail"])
+                self.assert_nada_disparado()
+
+    def test_finalizado_no_dashboard_fora_da_fila_continua_recusado(self):
+        self.ausentes({"numero": "UTIC-2026-0077", "titulo": "Outro", "habilitada_em": ""}, fila=("UTIC-2026-0077",))
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} não é um chamado antigo EM ABERTO nem um chamado novo da busca.")
+        self.assertEqual(self.put(C, "x").status_code, 422)
+        self.assertEqual(self.anexo().status_code, 422)
+        self.assert_nada_disparado()
+
+    def test_ausente_sem_status_finalizado_continua_recusado(self):
+        outro = "UTIC-2026-0077"  # na fila e fora das linhas abertas, mas sem D=FINALIZADO no Dashboard
+        self.ausentes({"numero": outro, "titulo": "Outro", "habilitada_em": ""}, fila=(outro,))
+        self.descrever(outro)
+        resposta = self.post(FINALIZAR, json={"numero": outro, "confirmado": True, "encerramento": R_USUARIO})
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(self.put(outro, "x").status_code, 422)
+        self.assert_nada_disparado()
+
+    def test_lapis_da_descricao_h_continua_recusado(self):
+        resposta = self.cliente.put(f"/api/sebrae/chamados/{C}/descricao", json={"descricao": "x"})
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+
+    def test_r_do_corpo_diferente_do_gravado_responde_422_e_o_mesmo_r_passa(self):
+        self.descrever(C)
+        resposta = self.finalizar(encerramento="03/12/2026 08:00")
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} já tem DT ENCERRAMENTO {R_DASHBOARD} no Dashboard; finalize com essa data ou corrija a coluna R no Dashboard e importe de novo.")
+        self.assert_nada_disparado()
+        resposta = self.finalizar(encerramento=R_DASHBOARD)
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(self.job()["encerramentos"], {C: R_DASHBOARD})
+
+    def test_linha_sem_r_ou_so_com_a_data_responde_422_e_o_r_do_corpo_nao_sobrescreve(self):
+        # Revisão (05/12/2026): o R do corpo nunca substitui o R da linha FINALIZADO; corrige-se no Dashboard e importa de novo.
+        esperado = (f"{C} está FINALIZADO no Dashboard sem DT ENCERRAMENTO (coluna R) com data e hora; "
+                    "corrija a coluna R no Dashboard e importe de novo.")
+        for nome, conteudo in (("sem R", dashboard_com_c_finalizado(r="")), ("só a data", dashboard_com_c_finalizado(r_so_data=True))):
+            with self.subTest(nome):
+                self.importar(conteudo)
+                self.ausentes()
+                self.descrever(C)
+                for corpo in ("", R_USUARIO):
+                    resposta = self.finalizar(encerramento=corpo)
+                    self.assertEqual(resposta.status_code, 422, resposta.text)
+                    self.assertEqual(resposta.json()["detail"], esperado)
+                    self.assert_nada_disparado()
+
+    def test_corpo_da_tela_com_edicoes_e_fila_nao_cai_no_409_e_nao_toca_a_linha_finalizada(self):
+        self.ausentes(fila=(A, C))
+        self.descrever(C)
+        edicao = {"numero": A, "A": "CLIENTE", "B": "REDE", "D": "EM ABERTO", "J": "INCIDENTE"}
+        resposta = self.finalizar(edicoes=[edicao])
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        saida = sebrae_novos.caminho_saida(self.caminhos, "Dashboard Operacional_SEBRAE.xlsx").read_bytes()
+        linhas = sebrae_dashboard_gravacao.valores_dos_chamados(saida)
+        self.assertEqual((linhas[4][3], linhas[4][16]), ("FINALIZADO", R_DASHBOARD))
+        self.assertEqual(self.job()["numeros"], [C])
+
+    def test_fechar_ok_mantem_o_r_e_uma_so_linha_e_depois_responde_409(self):
+        from tests.test_sebrae_fechar import Aba, Rotinas, modulo, ok
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)
+        rotinas = Rotinas()
+        rotinas.state_dir = self.dir
+        mod = modulo({C: ok()}, Aba())
+        from scripts import sebrae_fechar
+        with patch.object(sebrae_fechar, "_enviar_ao_sharepoint", return_value={}) as enviar:
+            codigo = sebrae_fechar.executar(None, rotinas, state_dir=self.dir, modulo=mod, agora=lambda: datetime(2026, 12, 5, 12, tzinfo=timezone.utc))
+        self.assertEqual(codigo, 0)
+        self.assertEqual([c["numero"] for c in mod.chamadas], [C])
+        resultado = {r["numero"]: r for r in fin.ler_resultado(self.dir)["resultados"]}
+        self.assertEqual((resultado[C]["status"], resultado[C]["encerrado_em"]), (fin.STATUS_OK, R_DASHBOARD))
+        # Revisão (05/12/2026): a linha já tinha D=FINALIZADO e o mesmo R: nada muda, então nada é gravado nem enviado ao SharePoint.
+        enviar.assert_not_called()
+        self.assertEqual(rotinas.enviadas, [])
+        self.assertFalse(sebrae_novos.caminho_saida(self.caminhos, fin.NOME_DASHBOARD).exists())
+        self.assertEqual(fin.ler_resultado(self.dir)["sharepoint"]["motivo"], "Nada novo para enviar ao SharePoint.")
+        importada = sebrae_novos.ler_planilha(sebrae_novos.caminho_planilha(self.caminhos), sebrae_novos.ler_existentes(self.caminhos.existentes)["sha256"])
+        com_c = [v for v in sebrae_dashboard_gravacao.valores_dos_chamados(importada).values() if C in v[2]]
+        self.assertEqual(len(com_c), 1)  # não duplica a linha
+        self.assertEqual((com_c[0][3], com_c[0][16]), ("FINALIZADO", R_DASHBOARD))  # R de 02/12/2026 10:25 intacto
+        self.assertEqual(resultado[C]["planilha"], sebrae_dashboard_gravacao.ENCERRAMENTO_MANTIDO)
+        self.assertTrue(fin.ja_finalizado(self.dir, C))
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} já está entre os chamados finalizados.")
+
+    def executar_fechar(self, mod):
+        from tests.test_sebrae_fechar import Rotinas
+        from scripts import sebrae_fechar
+        rotinas = Rotinas()
+        rotinas.state_dir = self.dir
+        with patch.object(sebrae_fechar, "_enviar_ao_sharepoint", return_value={}) as enviar:
+            codigo = sebrae_fechar.executar(None, rotinas, state_dir=self.dir, modulo=mod, agora=lambda: datetime(2026, 12, 5, 12, tzinfo=timezone.utc))
+        return codigo, enviar
+
+    def test_fechar_com_saida_ja_existente_e_linha_mantida_nao_envia_ao_sharepoint(self):
+        # Revisão (05/12/2026): só não envia quando a saída tem os mesmos valores da importação (nada diferente a levar ao SharePoint).
+        from tests.test_sebrae_fechar import Aba, modulo, ok
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)
+        saida = sebrae_novos.caminho_saida(self.caminhos, fin.NOME_DASHBOARD)
+        importada = sebrae_novos.ler_planilha(sebrae_novos.caminho_planilha(self.caminhos), sebrae_novos.ler_existentes(self.caminhos.existentes)["sha256"])
+        saida.parent.mkdir(parents=True, exist_ok=True)
+        saida.write_bytes(importada)  # saída anterior igual à importação
+        mod = modulo({C: ok()}, Aba())
+        codigo, enviar = self.executar_fechar(mod)
+        self.assertEqual(codigo, 0)
+        enviar.assert_not_called()
+        self.assertEqual(saida.read_bytes(), importada)  # a cópia não é regravada
+        self.assertTrue(fin.ja_finalizado(self.dir, C))
+        resultado = fin.ler_resultado(self.dir)
+        self.assertEqual(resultado["sharepoint"]["motivo"], "Nada novo para enviar ao SharePoint.")
+        self.assertNotIn("copia_local_sem_envio", resultado)
+
+    def test_fechar_com_edicao_de_outro_chamado_na_saida_envia_ao_sharepoint(self):
+        # Revisão (05/12/2026): a rota gravou a edição de A na saída antes do 202; a linha de C fica intacta, mas a saída difere da
+        # importação e segue o fluxo antigo de envio (nunca "Nada novo para enviar").
+        from tests.test_sebrae_fechar import Aba, modulo, ok
+        self.ausentes(fila=(A, C))
+        self.descrever(C)
+        edicao = {"numero": A, "A": "CLIENTE", "B": "REDE", "D": "EM ABERTO", "J": "INCIDENTE"}
+        self.assertEqual(self.finalizar(edicoes=[edicao]).status_code, 202)
+        saida = sebrae_novos.caminho_saida(self.caminhos, fin.NOME_DASHBOARD)
+        antes = saida.read_bytes()
+        mod = modulo({C: ok()}, Aba())
+        codigo, enviar = self.executar_fechar(mod)
+        self.assertEqual(codigo, 0)
+        enviar.assert_called_once()
+        self.assertEqual(enviar.call_args.args[3], saida)
+        self.assertEqual(enviar.call_args.args[4], [C])
+        self.assertEqual(saida.read_bytes(), antes)  # a linha de C não é regravada
+        self.assertNotIn("Nada novo", repr(fin.ler_resultado(self.dir).get("sharepoint")))
+        self.assertTrue(fin.ja_finalizado(self.dir, C))
+
+    def test_job_marca_exige_pdf_so_no_desligamento(self):
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)
+        job = self.job()
+        self.assertEqual((job["exige_pdf"], job["finalizado_no_dashboard"]), ([], [C]))
+        self.importar(dashboard_com_c_finalizado(b="DESLIGAMENTO"))
+        self.ausentes()
+        self.assertEqual(self.anexo().status_code, 200)
+        self.assertEqual(self.finalizar().status_code, 202)
+        job = self.job()
+        self.assertEqual((job["exige_pdf"], job["finalizado_no_dashboard"]), ([C], [C]))
+
+    def test_desligamento_com_pdf_apagado_depois_do_202_e_pulado_sem_clique(self):
+        from tests.test_sebrae_fechar import Aba, modulo, ok
+        self.importar(dashboard_com_c_finalizado(b="DESLIGAMENTO"))
+        self.ausentes()
+        self.assertEqual(self.anexo().status_code, 200)
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)
+        fin.dados_para_finalizar(self.dir, C)[1].unlink()  # o PDF some do disco entre o 202 e a rotina
+        mod = modulo({C: ok()}, Aba())
+        codigo, enviar = self.executar_fechar(mod)
+        self.assertEqual(mod.chamadas, [])  # finalizar_chamado nunca foi chamado: nenhum clique
+        resultado = {r["numero"]: r for r in fin.ler_resultado(self.dir)["resultados"]}
+        self.assertEqual(resultado[C]["status"], fin.STATUS_SEM_PDF)
+        self.assertEqual(resultado[C]["mensagem"], fin.MENSAGEM_SEM_PDF)
+        self.assertNotIn("laudo", repr(resultado))
+        enviar.assert_not_called()
+        self.assertFalse(fin.ja_finalizado(self.dir, C))
+        self.assertEqual(codigo, 0)
+
+    def definir_lista_b(self, *opcoes):
+        caminho = self.caminhos.existentes
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        dados["listas"] = {**dados.get("listas", {}), "B": list(opcoes)}
+        caminho.write_text(json.dumps(dados), encoding="utf-8")
+
+    def test_b_vazio_com_titulo_neutro_exige_pdf(self):
+        self.importar(dashboard_com_c_finalizado(b=""))
+        self.ausentes()
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertIn("remoção de acesso ou desligamento", resposta.json()["detail"])
+        self.assert_nada_disparado()
+
+    def test_b_fora_da_lista_exige_pdf(self):
+        self.importar(dashboard_com_c_finalizado(b="CATEGORIA INVENTADA"))
+        self.ausentes()
+        self.definir_lista_b("ACESSO", "OUTRO")
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertIn("remoção de acesso ou desligamento", resposta.json()["detail"])
+        self.assert_nada_disparado()
+
+    def _b_reconhecido_nao_exige_pdf(self, b):
+        self.importar(dashboard_com_c_finalizado(b=b))
+        self.ausentes()
+        self.definir_lista_b("ACESSO", "OUTRO")
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 202, resposta.text)
+        self.assertEqual(self.job()["exige_pdf"], [])
+
+    # Cada caso em teste próprio (setUp limpo): um 202 deixa pedido, rotina iniciada e cópia gravada para o caso seguinte.
+    def test_b_acesso_da_lista_nao_exige_pdf(self):
+        self._b_reconhecido_nao_exige_pdf("ACESSO")
+
+    def test_b_acesso_em_minusculas_da_lista_nao_exige_pdf(self):
+        self._b_reconhecido_nao_exige_pdf("acesso")  # a aba LISTAS não distingue maiúscula
+
+    def test_b_rede_das_categorias_novas_nao_exige_pdf(self):
+        self._b_reconhecido_nao_exige_pdf("REDE")
+
+    def test_delete_do_anexo_no_caminho_novo_remove_sem_pedido_pendente(self):
+        self.assertEqual(self.anexo().status_code, 200)
+        resposta = self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        self.assertIsNone(fin.dados_para_finalizar(self.dir, C)[1])
+
+    def test_delete_do_anexo_no_caminho_novo_com_pedido_pendente_ou_fechar_rodando_responde_409(self):
+        esperado = f"Aguarde a finalização ou o envio em andamento antes de remover o PDF de {C}. Nada foi removido."
+        self.assertEqual(self.anexo().status_code, 200)
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)  # pedido de finalização esperando a rotina
+        resposta = self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], esperado)
+        self.assertIsNotNone(fin.dados_para_finalizar(self.dir, C)[1])  # o PDF continua anexado
+        fin.caminho_job(self.dir).unlink()  # a fechar consumiu o pedido e está rodando
+        self.runner.estado = {"estado": "em_andamento", "rotina": "fechar"}
+        resposta = self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], esperado)
+        self.assertIsNotNone(fin.dados_para_finalizar(self.dir, C)[1])
+
+    def test_post_do_anexo_no_caminho_novo_sem_pedido_pendente_troca_o_pdf(self):
+        self.assertEqual(self.anexo().status_code, 200)
+        anterior = self.pdf_salvo()
+        resposta = self.anexo(nome="novo.pdf", dados=PDF + b"novo\n")
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        self.assertEqual(self.pdf_salvo()["nome"], "novo.pdf")
+        self.assertNotEqual(self.pdf_salvo()["versao"], anterior["versao"])
+
+    def test_post_do_anexo_no_caminho_novo_com_pedido_pendente_ou_fechar_rodando_responde_409(self):
+        # Revisão (05/12/2026): trocar o PDF com a finalização esperando ou rodando mudaria o arquivo que a fechar vai enviar.
+        esperado = f"Aguarde a finalização ou o envio em andamento antes de trocar o PDF de {C}. Nada foi alterado."
+        self.assertEqual(self.anexo().status_code, 200)
+        anterior = self.pdf_salvo()
+        self.descrever(C)
+        self.assertEqual(self.finalizar().status_code, 202)  # pedido de finalização esperando a rotina
+        resposta = self.anexo(nome="novo.pdf", dados=PDF + b"novo\n")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], esperado)
+        self.assertEqual(self.pdf_salvo(), anterior)  # o PDF antigo continua o mesmo
+        fin.caminho_job(self.dir).unlink()  # a fechar consumiu o pedido e está rodando
+        self.runner.estado = {"estado": "em_andamento", "rotina": "fechar"}
+        resposta = self.anexo(nome="novo.pdf", dados=PDF + b"novo\n")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], esperado)
+        self.assertEqual(self.pdf_salvo(), anterior)
+
+    def test_post_e_delete_do_anexo_decidem_o_caminho_sob_a_trava_da_base(self):
+        # Revisão (05/12/2026): uma reimportação entre decidir o caminho e conferir a finalização deixaria a decisão velha.
+        guarda = self.caminhos.existentes.parent / "sebrae_dashboard_base.guard"
+        original = sebrae_novos.chamados_em_aberto
+        ocupada = []
+
+        def conferindo_a_trava(caminhos):
+            def tentar():
+                try:
+                    with lock_paths([guarda], timeout=0.05):
+                        ocupada.append(False)
+                except FileBusyError:
+                    ocupada.append(True)
+
+            outra = threading.Thread(target=tentar)
+            outra.start()
+            outra.join()
+            return original(caminhos)
+
+        for metodo in ("POST", "DELETE"):
+            with self.subTest(metodo=metodo):
+                ocupada.clear()
+                with patch("domains.sebrae_novos.chamados_em_aberto", side_effect=conferindo_a_trava):
+                    resposta = self.anexo() if metodo == "POST" else self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
+                self.assertEqual(resposta.status_code, 200, resposta.text)
+                self.assertEqual(ocupada, [True])
+
+    def _d_com_pontuacao(self, d, rota, estado):
+        # Revisão (05/12/2026): D vale como FINALIZADO só com ``.upper() == "FINALIZADO"``, como em registrar_encerramentos.
+        self.descrever(C)
+        original = sebrae_dashboard_gravacao.valores_dos_chamados
+
+        def com_d(conteudo):
+            return {n: (v[:3] + (d,) + v[4:]) if C in v[2] else v for n, v in original(conteudo).items()}
+
+        with patch("domains.sebrae_dashboard_rotinas.valores_dos_chamados", side_effect=com_d):
+            resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, rota, resposta.text)
+        if rota == 422:
+            self.assertEqual(resposta.json()["detail"], f"{C} não é um chamado antigo EM ABERTO nem um chamado novo da busca.")
+            self.assert_nada_disparado()
+        base = dashboard_com_c_finalizado()
+        trocado = _trocar_na_folha(base, texto("D4", "FINALIZADO", 55), texto("D4", d, 55))
+        self.assertNotEqual(trocado, base)
+        _, estados = sebrae_dashboard_gravacao.registrar_encerramentos(trocado, {C: R_DASHBOARD}, manter_finalizados=True)
+        self.assertEqual(estados[C], estado)
+
+    def test_d_com_pontuacao_fica_fora_na_rota_e_na_gravacao(self):
+        self._d_com_pontuacao("Finalizado.", 422, sebrae_dashboard_gravacao.ENCERRAMENTO_GRAVADO)
+
+    def test_d_em_minusculas_vale_como_finalizado_na_rota_e_na_gravacao(self):
+        self._d_com_pontuacao("finalizado", 202, sebrae_dashboard_gravacao.ENCERRAMENTO_MANTIDO)
+
+    def test_confirmar_outro_tecnico_no_caminho_novo_responde_422(self):
+        self.ausentes(fila=(A, C))
+        self.descrever(C)
+        edicao = {"numero": A, "A": "CLIENTE", "B": "REDE", "D": "EM ABERTO", "J": "INCIDENTE"}
+        resposta = self.finalizar(confirmar_outro_tecnico=True, edicoes=[edicao])
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} já está FINALIZADO no Dashboard; não use 'finalizado por outro técnico' aqui.")
+        self.assert_nada_disparado()
+        self.assertFalse(sebrae_novos.caminho_saida(self.caminhos, fin.NOME_DASHBOARD).exists())
+
+    def test_linha_achada_sem_d_finalizado_continua_recusada(self):
+        self.descrever(C)
+        original = sebrae_dashboard_gravacao.valores_dos_chamados
+
+        def com_d_em_aberto(conteudo):
+            return {n: (v[:3] + ("EM ABERTO",) + v[4:]) if C in v[2] else v for n, v in original(conteudo).items()}
+
+        with patch("domains.sebrae_dashboard_rotinas.valores_dos_chamados", side_effect=com_d_em_aberto):
+            resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} não é um chamado antigo EM ABERTO nem um chamado novo da busca.")
+        self.assert_nada_disparado()
+
+    def test_assistente_continua_sem_finalizar_esse_chamado(self):
+        self.descrever(C)
+        api = SimpressApi(asgi_transport(lambda: self.app, 8000))
+        with self.assertRaisesRegex(ValueError, "não está entre os chamados antigos em aberto"):
+            api.chamado_para_finalizar(C, "feito", R_DASHBOARD)
+
+    def test_utic_em_duas_linhas_responde_422_sem_disparar(self):
+        self.importar(montar((A, B, C, C), ultima=9, status=("EM ABERTO", "EM ABERTO", "FINALIZADO", "FINALIZADO")))
+        self.ausentes()
+        self.descrever(C)
+        resposta = self.finalizar()
+        self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"{C} está em mais de uma linha do Dashboard; corrija a coluna C e importe de novo.")
+        self.assert_nada_disparado()
+
 
 if __name__ == "__main__":
     unittest.main()

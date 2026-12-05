@@ -255,9 +255,14 @@ def sugestoes_categoria(
         return {"sugestao_responsavel": None, "sugestao_categoria": None, "sugestao_tipo": None}
 
 
-def novos(services: SebraeDashboardServices, caminhos: sebrae_novos.Caminhos, lancados: Iterable[str], abertos: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
+def utics_dos_abertos(importado: Mapping[str, Any]) -> List[str]:
+    """UTICs da coluna C de cada linha aberta do Dashboard importado (inclusive as de chave ``linha:<n>``): saem do aviso "ausente no Dashboard"."""
+    return [n for a in importado["abertos"] for n in extrair_numeros(f"{a.get('numero') or ''} {a.get('chamado') or ''}")]
+
+
+def novos(services: SebraeDashboardServices, caminhos: sebrae_novos.Caminhos, lancados: Iterable[str], abertos: Iterable[str] = (), finalizados: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
     """Chamados novos da última busca já com a descrição que o usuário editou no site (lápis do cartão)."""
-    novos = sebrae_novos.ler_novos(caminhos.novos, lancados, abertos)
+    novos = sebrae_novos.ler_novos(caminhos.novos, lancados, abertos, finalizados)
     if novos is not None:
         novos["chamados"] = sebrae_novos.aplicar_descricoes_novos(novos["chamados"], fin.descricoes_editadas(pasta_estado(services)))
     return novos
@@ -293,9 +298,8 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
     caminhos = services.caminhos()
     importado = sebrae_novos.ler_existentes(caminhos.existentes)
     lancados = importado["numeros"] if importado else frozenset()
-    # UTICs da coluna C de cada linha aberta (inclusive as de chave ``linha:<n>``): saem do aviso "ausente no Dashboard"
-    abertos_utic = [n for a in importado["abertos"] for n in extrair_numeros(f"{a.get('numero') or ''} {a.get('chamado') or ''}")] if importado else []
-    novos_lidos = novos(services, caminhos, lancados, abertos_utic) if importado else None
+    abertos_utic = utics_dos_abertos(importado) if importado else []
+    novos_lidos = novos(services, caminhos, lancados, abertos_utic, importado["numeros_finalizados"]) if importado else None
     pasta = pasta_estado(services)
     finalizacao = fin.ler_estado(pasta) if (novos_lidos or importado) else {}
     observacoes = obs.ler_observacoes(pasta) if (novos_lidos or importado) else {}
