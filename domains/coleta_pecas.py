@@ -4,7 +4,8 @@ openpyxl não serve aqui: ao salvar, perde as caixas de texto, o VML dos botões
 textos. O motor copia as partes do modelo byte a byte e reescreve só workbook, rels, ``[Content_Types].xml``, a tabela de
 textos, a aba, o desenho, o VML, os ctrlProps e ``docProps``; nenhuma parte passa por ElementTree (ele renomeia prefixos
 citados em ``mc:Ignorable`` e o Excel pediria reparo). O arquivo gerado sai só com a aba APOIO_013, sem ``customXml``,
-``docProps/custom.xml``, autor nem caminho de pasta do modelo.
+``docProps/custom.xml``, autor, caminho de pasta, cabeçalho/rodapé, ``printerSettings`` nem ``descr``/``title`` das formas
+do modelo.
 
 LGPD: nome, matrícula e telefone nunca vão a log nem ao histórico (que guarda só data, NF, quantidade, estado e horário).
 Mensagens e log nunca repetem conteúdo do modelo: só códigos fixos. Plano: ``docs/planos/coleta-pecas-e-anexos-outlook.md``.
@@ -68,19 +69,17 @@ ROTULOS_FIXOS: Dict[str, str] = {
 }
 
 MSG_MODELO_AUSENTE = (
-    "Modelo da coleta de peças não encontrado. Copie o arquivo do modelo para "
-    "data/planilhas_entrada/_modelos/coleta_pecas.xlsx e tente de novo."
+    "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
 )
 MSG_MODELO_DIFERENTE = (
-    "O modelo da coleta de peças não tem o formato esperado (aba APOIO_013, 6 caixas de texto, botões NOVAS/USADAS e "
-    "rótulos). Copie de novo o modelo original para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
+    "O modelo da planilha não é o esperado. Confira o arquivo em data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
 )
 MSG_MODELO_ILEGIVEL = (
     "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. "
     "Feche-o se estiver aberto em outro programa e tente de novo."
 )
 MSG_OCUPADO = "O arquivo da coleta de peças está ocupado no momento. Tente novamente em instantes."
-MSG_GRAVACAO = "Não foi possível gravar os dados padrão da coleta. Nada foi alterado; tente de novo."
+MSG_GRAVACAO = "Não foi possível salvar os dados padrão."
 
 _TIPO = "http://schemas.openxmlformats.org/"
 _ILEGAL_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -494,6 +493,9 @@ def _montar_aba(modelo: _Modelo, valores: Dict[str, str]) -> Tuple[str, Optional
         return re.sub(r"<v>\s*[0-9]+\s*</v>", f"<v>{novo}</v>", achado.group(0), count=1)
 
     texto = _CELULA.sub(trocar, texto)
+    # LGPD: cabeçalho/rodapé podem ter nome de pessoa; printerSettings sai do pacote, então o r:id dele também.
+    texto = re.sub(r"<headerFooter\b[^>]*/>|<headerFooter\b.*?</headerFooter>", "", texto, flags=re.S)
+    texto = re.sub(r"<pageSetup\b[^>]*>", lambda achado: re.sub(r'\s[\w.-]+:id="[^"]*"', "", achado.group(0)), texto)
     if modelo.sst_parte is None:
         return texto, None
     original = modelo.partes[modelo.sst_parte].decode("utf-8")
@@ -531,7 +533,12 @@ def _montar_desenho(modelo: _Modelo, valores: Dict[str, str]) -> str:
         trocas.append((ancora.start(), ancora.end(), novo))
     for inicio, fim_trecho, novo in sorted(trocas, reverse=True):
         texto = texto[:inicio] + novo + texto[fim_trecho:]
-    return texto
+    # LGPD: texto alternativo (descr/title) das formas pode trazer nome de pessoa; o resto da forma fica igual.
+    return re.sub(
+        r"<(?:[\w.-]+:)?cNvPr\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>",
+        lambda achado: re.sub(r"""\s(?:descr|title)\s*=\s*(?:"[^"]*"|'[^']*')""", "", achado.group(0)),
+        texto,
+    )
 
 
 def _montar_radios(modelo: _Modelo, estado: str) -> Dict[str, str]:
@@ -629,6 +636,10 @@ def _montar(modelo: _Modelo, valores: Dict[str, str], estado: str) -> bytes:
 
     aba, sst = _montar_aba(modelo, valores)
     novas[modelo.aba] = aba.encode("utf-8")
+    # printerSettings (pode ter nome da impressora ou de quem imprimiu) não vai para o arquivo gerado.
+    rels_aba = [rel for rel in _ler_rels(partes, modelo.aba) if not rel.tipo.endswith("/printerSettings")]
+    novas[_rels_de(modelo.aba)] = _reescrever_rels(partes, modelo.aba, rels_aba)
+    filtradas = {livro: rels_livro, modelo.aba: rels_aba}
     if sst is not None and modelo.sst_parte is not None:
         novas[modelo.sst_parte] = sst.encode("utf-8")
     novas[modelo.desenho] = _montar_desenho(modelo, valores).encode("utf-8")
@@ -644,15 +655,18 @@ def _montar(modelo: _Modelo, valores: Dict[str, str], estado: str) -> bytes:
         mantidas.add(parte)
         if _rels_de(parte) in partes:
             mantidas.add(_rels_de(parte))
-            ligadas = rels_livro if parte == livro else _ler_rels(partes, parte)
+            ligadas = filtradas[parte] if parte in filtradas else _ler_rels(partes, parte)
             pendentes += [str(rel.alvo) for rel in ligadas if rel.alvo is not None]
 
     tipos = partes["[Content_Types].xml"].decode("utf-8")
-    novas["[Content_Types].xml"] = re.sub(
+    minusculas = {nome.lower() for nome in mantidas}  # PartName não diferencia maiúsculas (OPC)
+    tipos = re.sub(
         r"<Override\b[^>]*?/>",
-        lambda achado: achado.group(0) if _attrs(achado.group(0)).get("PartName", "").lstrip("/") in mantidas else "",
+        lambda achado: achado.group(0) if _attrs(achado.group(0)).get("PartName", "").lstrip("/").lower() in minusculas else "",
         tipos,
-    ).encode("utf-8")
+    )
+    tipos = re.sub(r"<Default\b[^>]*?printerSettings[^>]*?/>", "", tipos)
+    novas["[Content_Types].xml"] = tipos.encode("utf-8")
 
     for nome, conteudo in novas.items():
         if nome in mantidas and nome.endswith((".xml", ".rels", ".vml")):

@@ -89,6 +89,8 @@ def _aba_apoio(indices: Dict[str, int]) -> str:
         '<sheetProtection sheet="1" objects="1" scenarios="1"/>'
         '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
         '<pageSetup paperSize="9" orientation="portrait" r:id="rId1"/>'
+        f'<headerFooter><oddHeader>&amp;L{SENTINELA}_CABECALHO</oddHeader><oddFooter>{SENTINELA}_RODAPE</oddFooter>'
+        '</headerFooter>'
         '<drawing r:id="rId2"/><legacyDrawing r:id="rId3"/>'
         '<mc:AlternateContent><mc:Choice Requires="x14"><controls>'
         '<control shapeId="2167" r:id="rId4" name="Option Button 1"/>'
@@ -112,11 +114,13 @@ def _desenho() -> str:
     for numero, ((col, linha), trechos) in enumerate(CAIXAS_MODELO.items(), start=1):
         runs = "".join(f'<a:r><a:rPr lang="pt-BR" sz="1000"/><a:t>{t}</a:t></a:r>' for t in trechos)
         extra = '<a:p><a:endParaRPr lang="pt-BR" sz="1000"/></a:p>' if numero == 1 else ""
+        # Texto alternativo da forma (pode ter nome de pessoa no modelo real): não pode sair no arquivo gerado.
+        alt = f' descr="a > b {SENTINELA}_DESCR" title=\'{SENTINELA}_TITULO\'' if numero == 1 else ""
         ancoras.append(
             f'<xdr:twoCellAnchor><xdr:from><xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{linha}</xdr:row>'
             f'<xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{col + 1}</xdr:col><xdr:colOff>0</xdr:colOff>'
             f'<xdr:row>{linha + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink="">'
-            f'<xdr:nvSpPr><xdr:cNvPr id="{numero + 1}" name="CaixaDeTexto {numero}"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr>'
+            f'<xdr:nvSpPr><xdr:cNvPr id="{numero + 1}" name="CaixaDeTexto {numero}"{alt}/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr>'
             '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
             '</a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" wrap="square" rtlCol="0" anchor="t"/>'
             f'<a:lstStyle/><a:p><a:pPr algn="l"/>{runs}<a:endParaRPr lang="pt-BR" sz="1000"/></a:p>{extra}'
@@ -230,7 +234,7 @@ def modelo_sintetico(tres_abas: bool = True) -> bytes:
             ("rId4", R + "ctrlProp", "../ctrlProps/ctrlProp1.xml"),
             ("rId5", R + "ctrlProp", "../ctrlProps/ctrlProp2.xml"),
         ]),
-        "xl/printerSettings/printerSettings1.bin": b"\x00impressora\x00",
+        "xl/printerSettings/printerSettings1.bin": f"\x00{SENTINELA}_IMPRESSORA\x00".encode("utf-16-le"),
         "xl/drawings/drawing1.xml": _desenho(),
         "xl/drawings/_rels/drawing1.xml.rels": _rels([("rId1", R + "image", "../media/image1.png")]),
         "xl/media/image1.png": b"\x89PNG\r\n\x1a\nsintetico",
@@ -445,7 +449,35 @@ class MotorTest(Base):
             self.assertIn(override, partes)
         self.assertEqual(nome, "Solicitacao_Coleta_NFNF77-A1_05-12-2026.xlsx")
         self.assertIn("xl/media/image1.png", partes)
-        self.assertIn("xl/printerSettings/printerSettings1.bin", partes)
+        self.assertNotIn("xl/printerSettings/printerSettings1.bin", partes)
+
+    def test_sem_cabecalho_rodape_impressora_nem_texto_alternativo(self) -> None:
+        modelo = partes_de(self.modelo.read_bytes())
+        self.assertIn(b"<headerFooter>", modelo["xl/worksheets/sheet1.xml"])
+        self.assertIn(b"descr=", modelo["xl/drawings/drawing1.xml"])
+        _, dados = self.gerar()
+        partes = partes_de(dados)
+        aba = partes["xl/worksheets/sheet1.xml"].decode("utf-8")
+        desenho = partes["xl/drawings/drawing1.xml"].decode("utf-8")
+        self.assertNotIn("headerFooter", aba)
+        self.assertIn('<pageSetup paperSize="9" orientation="portrait"/>', aba)  # só o r:id da impressora sai
+        self.assertNotIn("descr=", desenho)
+        self.assertNotIn("title=", desenho)
+        # Layout igual: mesmas formas, com id e nome.
+        self.assertEqual(re.findall(r'<xdr:cNvPr id="(\d+)" name="([^"]*)"', desenho),
+                         re.findall(r'<xdr:cNvPr id="(\d+)" name="([^"]*)"', modelo["xl/drawings/drawing1.xml"].decode("utf-8")))
+        self.assertFalse([p for p in partes if "printersettings" in p.lower()])
+        rels_aba = partes["xl/worksheets/_rels/sheet1.xml.rels"].decode("utf-8")
+        self.assertNotIn("printerSettings", rels_aba + partes["[Content_Types].xml"].decode("utf-8"))
+        # Todo r:id da aba gerada tem ligação (senão o Excel pede reparo).
+        ids = set(re.findall(r'Id="([^"]+)"', rels_aba))
+        self.assertTrue(set(re.findall(r'\sr:id="([^"]+)"', aba)) <= ids)
+        self.assertEqual(ids, {"rId2", "rId3", "rId4", "rId5"})
+
+    def test_part_name_do_content_types_sem_diferenciar_maiusculas(self) -> None:
+        trocar_no_modelo(self.modelo, "[Content_Types].xml", 'PartName="/xl/styles.xml"', 'PartName="/XL/Styles.xml"')
+        _, dados = self.gerar()
+        self.assertIn('PartName="/XL/Styles.xml"', partes_de(dados)["[Content_Types].xml"].decode("utf-8"))
 
     def test_tabela_de_textos_renumerada_e_contagens_certas(self) -> None:
         _, dados = self.gerar()
@@ -508,7 +540,10 @@ class ModeloTest(Base):
         with self.assertRaises(ErroColeta) as erro:
             self.gerar()
         self.assertEqual((erro.exception.status, erro.exception.codigo), (503, "modelo_ausente"))
-        self.assertIn("data/planilhas_entrada/_modelos/coleta_pecas.xlsx", str(erro.exception))
+        self.assertEqual(
+            str(erro.exception),
+            "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx.",
+        )
 
     def _trocar(self, parte: str, antes: str, depois: str) -> None:
         trocar_no_modelo(self.modelo, parte, antes, depois)
@@ -536,6 +571,10 @@ class ModeloTest(Base):
                         self.assertRaises(ErroColeta) as erro:
                     self.gerar()
                 self.assertEqual((erro.exception.status, erro.exception.codigo), (409, "modelo_diferente"))
+                self.assertEqual(
+                    str(erro.exception),
+                    "O modelo da planilha não é o esperado. Confira o arquivo em data/planilhas_entrada/_modelos/coleta_pecas.xlsx.",
+                )
                 self.assertNotIn(SENTINELA, str(erro.exception) + "".join(logs.output))
                 self.assertNotIn("Valor nome", "".join(logs.output))
 
@@ -544,7 +583,11 @@ class ModeloTest(Base):
                 self.assertRaises(ErroColeta) as erro:
             self.gerar()
         self.assertEqual((erro.exception.status, erro.exception.codigo), (503, "modelo_ilegivel"))
-        self.assertEqual(str(erro.exception), coleta_pecas.MSG_MODELO_ILEGIVEL)
+        self.assertEqual(
+            str(erro.exception),
+            "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. "
+            "Feche-o se estiver aberto em outro programa e tente de novo.",
+        )
 
     def test_vml_com_o_spid_e_id_de_outro_formato(self) -> None:
         for numero, nome in (("2167", "Option Button 1"), ("2168", "Option Button 2")):
@@ -600,6 +643,14 @@ class PadroesHistoricoTest(Base):
         self.assertEqual((resposta["origem"], resposta["padroes"]["nome"]), ("arquivo", "Nome Novo"))
         self.assertEqual(json.loads(self.padroes.read_text(encoding="utf-8"))["cidade"], "Cidade Nova")
         self.assertTrue([p for p in self.dir.iterdir() if "corromp" in p.name.lower() or "corrupt" in p.name.lower()])
+
+    def test_falha_ao_salvar_padroes_500_com_texto_aprovado(self) -> None:
+        with patch.object(coleta_pecas, "atomic_write_json", side_effect=OSError("disco")), \
+                self.assertRaises(ErroColeta) as erro:
+            coleta_pecas.salvar_padroes(self.padroes, self.modelo, coleta_pecas.ColetaPadroes(nome="Nome Novo"))
+        self.assertEqual((erro.exception.status, erro.exception.codigo), (500, "gravacao"))
+        self.assertEqual(str(erro.exception), "Não foi possível salvar os dados padrão.")
+        self.assertFalse(self.padroes.exists())
 
     def test_caixa_com_atributos_no_texto_e_lida(self) -> None:
         trocar_no_modelo(self.modelo, "xl/drawings/drawing1.xml", f"<a:t>{MODELO_}Matricula</a:t>",
