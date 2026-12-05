@@ -38,10 +38,13 @@ export interface Conta { id: string; rotulo?: string; email?: string }
 export interface ConfigEmail { contas: Conta[]; modelos: Modelo[]; conta_coleta?: string | null }
 export const lerConfigEmail = () => apiFetch<ConfigEmail>("/api/outlook/email/configuracao");
 
+export const salvarModeloEmail = (para: string, cc: string) =>
+  apiFetch<Modelo>("/api/outlook/email/coleta", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ para, cc }), errorMessage: "Não foi possível salvar o modelo do e-mail." });
+
 const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, () => nf);
 
-// Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
-export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string): Promise<void> {
+// Para/Cc são os digitados na tela (validados no servidor por origem "coleta"). Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
+export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string, para: string, cc: string): Promise<void> {
   const config = await lerConfigEmail();
   // Conta: a escolhida na tela ou a do servidor (conta_coleta); a Home F1 continua com a sua escolha.
   const conta = config.contas.find(c => c.id === contaId);
@@ -59,9 +62,9 @@ export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string
   }
   const formulario = new FormData();
   const campos: Record<string, string> = {
-    conta: conta.id, para: modelo?.para || "", cc: modelo?.cc || "",
+    conta: conta.id, para, cc,
     assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(modelo?.corpo || "", nf),
-    nome: "", setor: "", modo: "abrir", confirmado: "false",
+    nome: "", setor: "", modo: "abrir", confirmado: "false", origem: "coleta",
   };
   for (const [chave, valor] of Object.entries(campos)) formulario.append(chave, valor);
   formulario.append("anexos", new File([blob], nome, { type: XLSX }), nome);

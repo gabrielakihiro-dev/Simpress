@@ -41,7 +41,7 @@ MAX_CORPO_FORMULARIO = MAX_BYTES_ANEXOS + MARGEM_FORMULARIO
 MAX_BYTES_CAMPO = 16 * 1024  # o maior campo (Mensagem) tem 4000 caracteres: até 16 000 bytes em UTF-8
 MAX_NOME = 100
 CAMPO_ARQUIVO = "anexos"
-CAMPOS_TEXTO = ("conta", "para", "cc", "assunto", "corpo", "nome", "setor", "modo", "confirmado")
+CAMPOS_TEXTO = ("conta", "para", "cc", "assunto", "corpo", "nome", "setor", "modo", "confirmado", "origem")
 CAMPOS_OBRIGATORIOS = ("conta", "modo")
 
 # Extensão (minúscula, sem ponto) -> tipo conferido pelo conteúdo.

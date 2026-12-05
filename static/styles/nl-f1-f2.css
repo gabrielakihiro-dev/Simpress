@@ -582,7 +582,7 @@
 .coleta__papel-grade[data-colunas="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .coleta__papel-grade > span { overflow-wrap: anywhere; }
 .coleta__papel-grade > .coleta__papel-larga { grid-column: 1 / -1; min-height: 28px; }
-.coleta__nota { margin: 0; font: 400 11.5px/1.4 var(--fonte-corpo); color: var(--nl-mut); }
+.coleta__nota, .coleta__dica { margin: 0; font: 400 11.5px/1.4 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__nota code { font-size: 11px; }
 .coleta__rodape { display: flex; flex-direction: column; gap: 10px; }
 .coleta__contagem { margin: 0; font: 400 11.5px/1.3 var(--fonte-corpo); color: var(--nl-atx); }

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { abrirEmailComPlanilha, baixar, gerarPlanilha, lerConfigEmail, lerPadroes, salvarPadroes, type Conta, type Planilha } from "./acoes";
+import { abrirEmailComPlanilha, baixar, gerarPlanilha, lerConfigEmail, lerPadroes, salvarModeloEmail, salvarPadroes, type Conta, type Planilha } from "./acoes";
 import {
-  CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
+  CAMPOS_FIXOS, LOCAL, MAX_OBS, MODELO_EMAIL, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
   type CampoFixo, type Valores,
 } from "./regras-puro";
 
@@ -97,6 +97,9 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [baixadas, setBaixadas] = useState<string[]>([]);
   const [falhaEmail, setFalhaEmail] = useState("");
+  const [para, setPara] = useState("");
+  const [cc, setCc] = useState("");
+  const enderecosCarregados = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeiraVista = useRef(true);
   const planilha = useRef<{ arquivo: Planilha; nf: string } | null>(null); // só na memória da tela; o servidor não guarda a planilha
@@ -123,7 +126,17 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   useEffect(() => {
     if (!ativo) return;
     let vivo = true;
-    lerConfigEmail().then(c => { if (vivo) { setContas(c.contas); setContaServidor(c.conta_coleta ?? null); } }).catch(() => undefined);
+    lerConfigEmail().then(c => {
+      if (!vivo) return;
+      setContas(c.contas);
+      setContaServidor(c.conta_coleta ?? null);
+      if (!enderecosCarregados.current) { // só na primeira leitura: não sobrescreve o que o usuário já digitou
+        enderecosCarregados.current = true;
+        const m = c.modelos.find(x => x.nome === MODELO_EMAIL);
+        setPara(m?.para ?? "");
+        setCc(m?.cc ?? "");
+      }
+    }).catch(() => undefined);
     return () => { vivo = false; };
   }, [ativo]);
   // Ao trocar de vista o botão clicado some: o foco vai para o título da nova vista.
@@ -152,6 +165,22 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     }
   }
 
+  async function salvarEmail() {
+    if (ocupado) return;
+    setOcupado(true);
+    setAviso(null);
+    try {
+      const m = await salvarModeloEmail(para, cc);
+      setPara(m.para ?? "");
+      setCc(m.cc ?? "");
+      setAviso({ texto: TEXTO.modeloSalvo, tipo: "ok" });
+    } catch (e) {
+      setAviso({ texto: mensagem(e, "Não foi possível salvar o modelo do e-mail."), tipo: "erro" });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function gerar() {
     if (ocupado || !carregado) return;
     if (faltando.length) { setFalhaEmail(""); setAviso({ texto: falta(faltando), tipo: "erro" }); return; }
@@ -174,7 +203,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     let aberto = false;
     let motivo = "";
     if (abrirEmail) {
-      try { await abrirEmailComPlanilha(gerada, nf.trim(), contaId); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
+      try { await abrirEmailComPlanilha(gerada, nf.trim(), contaId, para, cc); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
     }
     // A planilha continua baixada mesmo se o Outlook falhar; a tela diz o motivo.
     setAviso({ texto: TEXTO.sucesso, tipo: "ok" });
@@ -188,7 +217,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     const g = planilha.current;
     if (!g || ocupado) return;
     setOcupado(true);
-    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId); setFalhaEmail(""); } catch (e) { setFalhaEmail(textoFalhaEmail(mensagem(e, "O Outlook não abriu o e-mail."))); }
+    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId, para, cc); setFalhaEmail(""); } catch (e) { setFalhaEmail(textoFalhaEmail(mensagem(e, "O Outlook não abriu o e-mail."))); }
     setOcupado(false);
   }
 
@@ -344,6 +373,18 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                     </select>
                     {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
                   </div>
+                )}
+                {abrirEmail && (
+                  <>
+                    {([["para", "Para", para, setPara], ["cc", "Cc", cc, setCc]] as const).map(([id, rotulo, valor, mudar]) => (
+                      <div className="ck-campo coleta__campo" key={id}>
+                        <label className="ck-campo__rotulo coleta__rotulo" htmlFor={`coleta-${id}`}>{rotulo}</label>
+                        <input id={`coleta-${id}`} type="text" className="ck-entrada" inputMode="email" autoComplete="off" maxLength={1000} aria-describedby="coleta-dica-enderecos" value={valor} onChange={e => mudar(e.target.value)} />
+                      </div>
+                    ))}
+                    <p className="coleta__dica" id="coleta-dica-enderecos">{TEXTO.dicaEnderecos}</p>
+                    <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-email" disabled={ocupado} onClick={() => void salvarEmail()}>{TEXTO.salvarModelo}</button>
+                  </>
                 )}
                 <label className="coleta__email">
                   <input type="checkbox" id="coleta-abrir-email" checked={abrirEmail} onChange={e => setAbrirEmail(e.target.checked)} />

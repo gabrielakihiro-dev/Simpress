@@ -498,6 +498,7 @@ export type EnviarEmailPayload = {
   "setor"?: string;
   "modo": "abrir" | "enviar";
   "confirmado"?: boolean;
+  "origem"?: "coleta" | null;
 };
 
 export type EnviarPayload = {
@@ -1052,6 +1053,11 @@ export type RevPayload = {
 export type RotinaPayload = {
   "rotina": "os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos";
   "confirmado"?: boolean;
+};
+
+export type SalvarColetaPayload = {
+  "para": string;
+  "cc": string;
 };
 
 export type SalvarModeloPayload = {
@@ -1934,8 +1940,14 @@ export interface Rotas {
   "setor"?: string;
   "modo": "abrir" | "enviar";
   "confirmado"?: "true" | "false";
+  "origem"?: "coleta";
   "anexos"?: Blob[];
 };
+    resposta: unknown;
+  };
+  "PUT /api/outlook/email/coleta": {
+    consulta: never;
+    corpo: SalvarColetaPayload;
     resposta: unknown;
   };
   "GET /api/outlook/email/configuracao": {
