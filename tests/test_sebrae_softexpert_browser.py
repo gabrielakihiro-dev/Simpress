@@ -1374,7 +1374,7 @@ class SoftExpertNaBancadaTests(unittest.TestCase):
         page = self.abrir_lista()
         resultado = se.finalizar_chamado(page, "UTIC-2026-0001", self.DESCRICAO_FINAL, pdf=pdf)
         self.assertEqual(resultado["status"], "ok", resultado)
-        self.assertEqual(resultado["detalhes"]["pdf"], "evidencia.pdf")
+        self.assertIs(resultado["detalhes"]["pdf"], True)  # sem o nome do arquivo (LGPD, 05/12/2026)
         self.assertEqual(self.bancada.eventos, ["anexo:UTIC-2026-0001:evidencia.pdf", "finalizar:UTIC-2026-0001"])
         # Os campos continuam preenchidos depois de ir ao Anexo e voltar.
         self.assertAtendimentoPadrao(self.bancada.finalizados[0], email=False)
@@ -1433,7 +1433,7 @@ class SoftExpertNaBancadaTests(unittest.TestCase):
             )
         self.assertEqual(resultado["status"], "pronto", resultado)
         self.assertEqual(resultado["detalhes"]["escritas"], [])
-        self.assertEqual(resultado["detalhes"]["pdf"], "evidencia.pdf")
+        self.assertIs(resultado["detalhes"]["pdf"], True)  # sem o nome do arquivo (LGPD, 05/12/2026)
         self.assertTrue(resultado["detalhes"]["anexo_pendente"])
         self.assertFalse([r for r in rotulos if "anexo" in r.lower() or r in ("Enviar", "Finalizar")], rotulos)
         self.assertEqual(self.bancada.eventos, [])

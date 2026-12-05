@@ -3,8 +3,12 @@
 Única escrita no SoftExpert fora a confirmação de associar o chamado (``sebrae_softexpert.finalizar_chamado``).
 Entrada: o arquivo de pedido ``data/state/sebrae_fechar_job.json`` (números UTIC; o texto e o PDF de cada chamado
 são lidos do estado no momento da execução). Saída: ``data/state/sebrae_fechar_resultado.json`` com um resultado por
-chamado (``ok``, ``nao_encontrado``, ``finalizado_outro_tecnico``, ``erro``, ``incerto``, ``sem_descricao``, ``sem_encerramento`` e
-``pronto`` no modo ``--sem-finalizar``).
+chamado (``ok``, ``nao_encontrado``, ``finalizado_outro_tecnico``, ``erro``, ``incerto``, ``sem_descricao``, ``sem_encerramento``,
+``sem_pdf`` e ``pronto`` no modo ``--sem-finalizar``).
+``sem_pdf`` (revisão de 05/12/2026): chamado do campo ``exige_pdf`` do pedido (remoção de acesso ou desligamento) cujo PDF sumiu depois do
+pedido; pulado antes de qualquer clique. Pedido antigo sem o campo: comportamento de antes.
+``finalizado_no_dashboard`` (05/12/2026): chamados já FINALIZADO no Dashboard importado; a linha é mantida e, se nenhuma linha muda, nada é
+gravado nem enviado ao SharePoint (o registro local da finalização continua).
 ``incerto`` (26/11/2026): Finalizar foi clicado e o resultado não foi confirmado. Fica no estado do chamado; o próximo pedido nunca
 clica de novo: só confere se o cartão saiu da central de tarefas (fora = ``ok`` com o R do usuário; dentro = continua ``incerto``).
 Regra do usuário (24/11/2026, substitui a escolha de 31/10/2026 de usar o horário do SoftExpert): todo chamado do pedido precisa da DT
@@ -105,8 +109,15 @@ MSG_INTERROMPIDA_SEM_ENVIO = "Rotina interrompida: D e R dos chamados já finali
 MSG_COPIA_LOCAL_SEM_ENVIO = "A cópia local já tem o FINALIZADO dos chamados finalizados; falta Enviar ao SharePoint."
 
 
-def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tuple[Optional[Path], Dict[str, str], str]":
-    """Coluna R na cópia de saída (ou, se ainda não há, na cópia importada). Devolve (arquivo, estado por chamado, erro)."""
+def _gravar_encerramentos(
+    state_dir: Path, encerramentos: Dict[str, str], mantidos: "frozenset[str]" = frozenset(),
+) -> "tuple[Optional[Path], Dict[str, str], str]":
+    """Coluna R na cópia de saída (ou, se ainda não há, na cópia importada). Devolve (arquivo, estado por chamado, erro).
+
+    ``mantidos``: chamados já FINALIZADO no Dashboard importado (05/12/2026), gravados com ``manter_finalizados`` (linha com D e R
+    válidos fica intacta). Se só há desses e nenhuma linha mudou, devolve arquivo ``None`` (nada a enviar) só quando a saída não existia
+    ou tem os mesmos valores da importação (``gravacao.mesmos_valores``); saída com outras diferenças (edições de outros chamados gravadas
+    pela rota antes do 202, saída anterior não enviada) segue o fluxo antigo de envio (revisão de 05/12/2026)."""
     caminhos = sebrae_novos.caminhos_padrao(state_dir)
     saida = sebrae_novos.caminho_saida(caminhos, fin.NOME_DASHBOARD)
     with lock_paths([saida]):
@@ -120,7 +131,13 @@ def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tu
         if base is None:
             return None, {}, "Não há Dashboard importado utilizável; a coluna R não foi gravada."
         try:
-            resultado, estados = gravacao.registrar_encerramentos(base, encerramentos)
+            normais = {n: q for n, q in encerramentos.items() if n not in mantidos}
+            novos = {n: q for n, q in encerramentos.items() if n in mantidos}
+            resultado, estados = gravacao.registrar_encerramentos(base, normais) if normais or not novos else (gravacao.Resultado(base), {})
+            if novos:
+                seguinte, estados_novos = gravacao.registrar_encerramentos(resultado.conteudo, novos, manter_finalizados=True)
+                resultado = gravacao.Resultado(seguinte.conteudo, (*resultado.linhas, *seguinte.linhas))
+                estados = {**estados, **estados_novos}
             _validar_xlsx(resultado.conteudo)
         except Exception as erro:  # noqa: BLE001 - a mensagem da gravação é para o usuário
             return None, {}, f"A coluna R não foi gravada: {erro}"
@@ -131,14 +148,27 @@ def _gravar_encerramentos(state_dir: Path, encerramentos: Dict[str, str]) -> "tu
                     fin.gravar_origem_saida(saida, origem)  # sem isto o envio não sabe de que importação a saída veio e não mescla
                 except (OSError, FileBusyError, FileTransactionError):
                     pass  # só desliga o merge deste envio: ele aborta como antes se o SharePoint mudou
+        elif encerramentos and all(n in mantidos for n in encerramentos) and (origem is not None or _igual_a_importada(caminhos, base)):
+            return None, estados, ""  # linha FINALIZADO mantida e saída igual à importação: nada novo vai ao SharePoint
         return (saida if saida.is_file() else None), estados, ""
+
+
+def _igual_a_importada(caminhos: Any, saida: bytes) -> bool:
+    """A saída tem os mesmos valores da cópia importada; importação ausente, mudada ou ilegível: ``False`` (o envio segue como antes)."""
+    try:
+        existentes = sebrae_novos.ler_existentes(caminhos.existentes)
+        importada = sebrae_novos.ler_planilha(sebrae_novos.caminho_planilha(caminhos), existentes["sha256"]) if existentes else None
+        return importada is not None and gravacao.mesmos_valores(saida, importada)
+    except Exception:  # noqa: BLE001 - na dúvida, envia
+        return False
 
 
 def _gravar_r_no_resultado(
     state_dir: Path, encerramentos: Dict[str, str], resultado: Dict[str, Any], log: Callable[[str], None],
+    mantidos: "frozenset[str]" = frozenset(),
 ) -> Optional[Path]:
     """D/R dos chamados ``ok``/outro técnico na cópia de saída; anota o estado por chamado no resultado."""
-    saida, estados, erro_r = _gravar_encerramentos(state_dir, encerramentos)
+    saida, estados, erro_r = _gravar_encerramentos(state_dir, encerramentos, mantidos)
     for item in resultado["resultados"]:
         if item["numero"] in estados:
             item["planilha"] = estados[item["numero"]]
@@ -150,13 +180,14 @@ def _gravar_r_no_resultado(
 
 def _gravar_ao_interromper(
     state_dir: Path, encerramentos: Dict[str, str], resultado: Dict[str, Any], log: Callable[[str], None],
+    mantidos: "frozenset[str]" = frozenset(),
 ) -> None:
     """Cancelada ou com erro no meio do lote: os já confirmados no SoftExpert ganham D/R na cópia local (sem enviar ao
     SharePoint). Uma falha aqui só vai ao log; a interrupção original segue."""
     if not encerramentos:
         return
     try:
-        if _gravar_r_no_resultado(state_dir, encerramentos, resultado, log) is not None:
+        if _gravar_r_no_resultado(state_dir, encerramentos, resultado, log, mantidos) is not None:
             log(MSG_INTERROMPIDA_SEM_ENVIO)  # fora de ``sharepoint``: a tela não pode ler isso como envio feito
             # Só se algum chamado ganhou D/R agora: a cópia existe desde o "Atualizar Dashboard" mesmo sem linha gravada.
             if any(item.get("planilha") == "gravado" for item in resultado["resultados"]):
@@ -395,17 +426,19 @@ def executar(
     abas: List[Any] = []  # a aba do SoftExpert; fica aqui para fechar também quando a rotina é cancelada
     encerramentos: Dict[str, str] = {}
     propagando = False  # True when an exception is leaving ``executar``; the final save must not replace it
+    mantidos = frozenset(job.get("finalizado_no_dashboard") or ())  # pedido antigo sem o campo: vazio (comportamento de antes)
     try:
         try:
             _processar(context, rotinas, modulo, state_dir, job["numeros"], confirmar, resultado, encerramentos, salvar, agora, abas,
-                       job.get("encerramentos_manuais") or {}, job.get("encerramentos") or {}, set(pendentes))
+                       job.get("encerramentos_manuais") or {}, job.get("encerramentos") or {}, set(pendentes),
+                       set(job.get("exige_pdf") or ()))
         except BaseException as interrupcao:
             if isinstance(interrupcao, rotinas.RotinaCancelada):
                 resultado["cancelado"] = True
-            _gravar_ao_interromper(state_dir, encerramentos, resultado, log)
+            _gravar_ao_interromper(state_dir, encerramentos, resultado, log, mantidos)
             raise
         if encerramentos:
-            saida = _gravar_r_no_resultado(state_dir, encerramentos, resultado, log)
+            saida = _gravar_r_no_resultado(state_dir, encerramentos, resultado, log, mantidos)
             if saida is None:
                 resultado["sharepoint"] = fin.aviso_sharepoint(False, resultado["planilha"] or "Nada novo para enviar ao SharePoint.")
             else:
@@ -435,13 +468,14 @@ def _processar(
     context: "BrowserContext", rotinas: Any, modulo: Any, state_dir: Path, numeros: List[str], confirmar: bool,
     resultado: Dict[str, Any], encerramentos: Dict[str, str], salvar: Callable[[], None], agora: Callable[[], datetime],
     abas: List[Any], manuais: Optional[Dict[str, str]] = None, datas: Optional[Dict[str, str]] = None,
-    pendentes: Optional[set] = None,
+    pendentes: Optional[set] = None, exige_pdf: Optional[set] = None,
 ) -> None:
     """Um chamado por vez; a falha de um nunca interrompe os outros. A aba aberta entra em ``abas``.
 
     ``datas`` = DT ENCERRAMENTO (R) digitada pelo usuário para cada chamado (obrigatória; vai à coluna R no ``ok``).
     ``manuais`` = o mesmo R, só dos que a leitura não achou; só vale para ``nao_encontrado`` e nunca no modo sem finalizar.
-    ``pendentes`` = ``incerto`` do resultado anterior sem registro no estado (``_incertos_pendentes``): tratados como ``incerto``."""
+    ``pendentes`` = ``incerto`` do resultado anterior sem registro no estado (``_incertos_pendentes``): tratados como ``incerto``.
+    ``exige_pdf`` = chamados de remoção de acesso ou desligamento: sem o PDF (nem enviado antes), viram ``sem_pdf`` sem nenhum clique."""
     log = lambda texto: rotinas.log(ORIGEM, texto)  # noqa: E731
     pagina: Optional["Page"] = None
     parada = ""  # preenchido quando o SoftExpert fica indisponível: os que faltam viram erro com esse motivo
@@ -557,6 +591,11 @@ def _processar(
                 incerto(numero, mensagem=fin.MENSAGEM_INCERTO_NA_CENTRAL)
             else:
                 finalizado(numero, data_usuario, mensagem="Fora da central de tarefas: o Finalizar clicado antes foi registrado.")
+            continue
+        if numero in (exige_pdf or set()) and pdf is None and not fin.pdf_ja_enviado(state_dir, numero):
+            # Revisão (05/12/2026): o PDF é conferido de novo na hora do clique; sumiu depois do pedido, nada é aberto no SoftExpert.
+            log(f"{numero}: remoção de acesso ou desligamento sem o PDF anexado; pulado sem abrir o SoftExpert.")
+            anotar(numero, fin.STATUS_SEM_PDF, mensagem=fin.MENSAGEM_SEM_PDF)
             continue
         try:
             if pagina is None:

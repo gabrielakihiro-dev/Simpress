@@ -479,7 +479,9 @@ SEBRAE_ULTIMA = {
     "inicio": "2026-10-20T16:45:02-03:00", "fim": "2026-10-20T16:49:40-03:00", "situacao": "concluido",
     "incluidos": 2, "ignorados": 31, "pendentes": 3, "detalhes": "",
 }
-SEBRAE_SCENARIOS = ("padrao", "vazio", "pronta", "login")
+SEBRAE_SCENARIOS = ("padrao", "vazio", "pronta", "login", "finalizado")
+# Variante `finalizado`: acrescenta um chamado com D=FINALIZADO no Dashboard (aviso próprio); `padrao` fica com 1 ausente.
+SEBRAE_FINALIZADO_NO_DASHBOARD = {"numero": "UTIC-2026-1098", "titulo": "Teclado trocado", "habilitada_em": "25/10/2026, 10:00:00", "status_dashboard": "FINALIZADO"}
 sebrae_state = {"scenario": "padrao", "ativo": False}
 
 SEBRAE_NOVOS_FIXTURE = {
@@ -494,7 +496,7 @@ SEBRAE_NOVOS_FIXTURE = {
         "lidos_em": "2026-10-28T10:05:00-03:00", "ignorados": 36,
         "pendentes": [{"numero": "UTIC-2026-1387", "motivo": "Alerta automático do Endpoint; fica pendente até o usuário classificar."}],
         "erros": {"UTIC-2026-1457": "o formulário do Registro de Chamados não abriu em 60 s."},
-        "ausentes_dashboard": [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}],
+        "ausentes_dashboard": [{"numero": "UTIC-2026-1099", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "status_dashboard": ""}],
         "formulario": [
             {"numero": "UTIC-2026-1378", "habilitada_em": "26/10/2026, 12:42:09", "cruzamento": {"status": "unico", "candidatos": 1}, "linha": {
                 "C": "UTIC-2026-1378", "E": "7303022", "F": "Chamado sendo direcionado.", "G": "Verificar por que o computador está travando",
@@ -607,6 +609,8 @@ SENHA_NUMERO, SENHA_FICTICIA = "UTIC-2026-1378", "Ficticia#2026"
 
 def sebrae_novos_payload():
     dados = json.loads(json.dumps(SEBRAE_NOVOS_FIXTURE))
+    if sebrae_state["scenario"] == "finalizado":
+        dados["novos"]["ausentes_dashboard"].append(dict(SEBRAE_FINALIZADO_NO_DASHBOARD))
     for item in dados["novos"]["formulario"]:
         item["tem_credencial"] = item["numero"] == SENHA_NUMERO  # só o sinal; o valor vem de .../credenciais
     if antigos_state["cenario"] == "leitura":

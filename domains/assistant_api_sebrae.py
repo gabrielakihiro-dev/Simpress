@@ -91,7 +91,7 @@ def _aviso_pendente_seguro(aviso: Any) -> Optional[Dict[str, Any]]:
 
 
 _STATUS_FINALIZACAO = frozenset({fin.STATUS_OK, fin.STATUS_OUTRO_TECNICO, fin.STATUS_JA_FINALIZADO, fin.STATUS_NAO_ENCONTRADO, fin.STATUS_ERRO,
-                                 fin.STATUS_INCERTO, fin.STATUS_SEM_DESCRICAO, fin.STATUS_SEM_ENCERRAMENTO, fin.STATUS_PRONTO})
+                                 fin.STATUS_INCERTO, fin.STATUS_SEM_DESCRICAO, fin.STATUS_SEM_ENCERRAMENTO, fin.STATUS_SEM_PDF, fin.STATUS_PRONTO})
 
 
 # Codes `sebrae_fechar`/`sebrae_softexpert` write in `motivo` (scripts/sebrae_softexpert.py MOTIVO_*); anything else is matched as text.
@@ -191,9 +191,10 @@ class SebraeMixin:
             "pendentes": [{"numero": str(p.get("numero") or ""), "motivo": str(p.get("motivo") or "")}
                           for p in pendentes[:MAX_ITENS_LISTA]],
             "erros": [{"numero": str(n), "erro": str(m)} for n, m in list(erros.items())[:MAX_ITENS_LISTA]],
-            # Aberto no SoftExpert, ausente no Dashboard: só número, título e abertura (só leitura; conferir no SoftExpert).
+            # Aberto no SoftExpert, ausente (ou finalizado) no Dashboard: só número, título, abertura e status_dashboard (só leitura; conferir no SoftExpert).
             "ausentes_dashboard_total": len(ausentes),
-            "ausentes_dashboard": [{"numero": str(a.get("numero") or ""), "titulo": texto(a.get("titulo")), "habilitada_em": str(a.get("habilitada_em") or "")}
+            "ausentes_dashboard": [{"numero": str(a.get("numero") or ""), "titulo": texto(a.get("titulo")), "habilitada_em": str(a.get("habilitada_em") or ""),
+                                    "status_dashboard": "FINALIZADO" if a.get("status_dashboard") == "FINALIZADO" else ""}
                                    for a in ausentes[:MAX_ITENS_LISTA]],
         })
 

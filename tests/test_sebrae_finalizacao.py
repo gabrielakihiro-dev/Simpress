@@ -442,9 +442,26 @@ class JobTest(unittest.TestCase):
         self.assertEqual(job, {
             "acao": fin.ACAO_FINALIZAR, "numeros": [UTIC], "confirmar_final": False,
             "pulados": [{"numero": "linha:2", "motivo": "sem_numero"}], "encerramentos_manuais": {}, "encerramentos": {},
+            "exige_pdf": [], "finalizado_no_dashboard": [],
         })
         self.assertIsNone(fin.consumir_job(self.dir))
         self.assertFalse(fin.job_pendente(self.dir))
+
+    def test_exige_pdf_e_finalizado_no_dashboard_so_com_numeros_do_pedido(self):
+        # Revisão (05/12/2026): número fora do pedido ou que não é texto é descartado; pedido antigo sem as chaves dá [].
+        fin.gravar_job(self.dir, [UTIC], exige_pdf=[UTIC, "UTIC-2026-999"], finalizado_no_dashboard=[UTIC])
+        caminho = fin.caminho_job(self.dir)
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        dados["exige_pdf"].append(7)
+        caminho.write_text(json.dumps(dados), encoding="utf-8")
+        job = fin.consumir_job(self.dir)
+        self.assertEqual((job["exige_pdf"], job["finalizado_no_dashboard"]), ([UTIC], [UTIC]))
+        fin.gravar_job(self.dir, [UTIC])
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        del dados["exige_pdf"], dados["finalizado_no_dashboard"]
+        caminho.write_text(json.dumps(dados), encoding="utf-8")
+        job = fin.consumir_job(self.dir)
+        self.assertEqual((job["exige_pdf"], job["finalizado_no_dashboard"]), ([], []))
 
     def test_job_leva_o_r_manual_e_descarta_r_fora_do_formato_e_numero_fora_do_pedido(self):
         fin.gravar_job(self.dir, [UTIC, "UTIC-2026-0002"], encerramentos_manuais={

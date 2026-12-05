@@ -379,6 +379,13 @@ test("textos de resultado e de chamado pulado ficam em português", () => {
   assert.match(textoPulado({ numero: "linha:3", motivo: "sem_numero" }), /sem número UTIC/);
   assert.equal(textoPulado({ numero: "UTIC-2026-7", motivo: "sem_encerramento" }), "UTIC-2026-7: não será finalizado no SoftExpert (sem DT ENCERRAMENTO (R)).");
   assert.equal(textoResultado({ status: "sem_encerramento" }), "Sem DT ENCERRAMENTO (R). O Dashboard não foi marcado como finalizado.");
+  // sem_pdf: pulado sem clicar; rótulo, mensagem do backend (MENSAGEM_SEM_PDF) e contagem no resumo. Sem o aviso "Dashboard não
+  // foi marcado como finalizado": sem_pdf só existe com o D já FINALIZADO no Dashboard.
+  const MENSAGEM_SEM_PDF = "Remoção de acesso ou desligamento sem o PDF anexado: anexe o PDF no chamado e peça de novo; nada foi aberto no SoftExpert.";
+  assert.equal(textoResultado({ status: "sem_pdf", mensagem: MENSAGEM_SEM_PDF }), `Sem PDF: ${MENSAGEM_SEM_PDF}`);
+  assert.equal(textoResultado({ status: "sem_pdf" }), "Sem PDF");
+  assert.equal(sebraeDashboardModel.MOTIVOS_PULADO.sem_pdf, undefined);
+  assert.equal(resumoResultado({ resultados: [{ status: "sem_pdf" }, { status: "sem_pdf" }, { status: "ok" }] }), "Finalização no SoftExpert terminada: 1 finalizado(s), 2 sem PDF.");
 });
 
 test("resumos do início e do fim da finalização em massa contam cada resultado", () => {

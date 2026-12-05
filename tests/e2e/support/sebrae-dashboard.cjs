@@ -3,8 +3,8 @@ const { expect } = require("@playwright/test");
 // Helpers e constantes compartilhados pelos specs do painel Chamados (F5): sebrae-dashboard.spec.cjs e
 // sebrae-dashboard-destaques-finalizados.spec.cjs (um só arquivo levava ~14 min e dominava o shard da CI).
 // The fixture answers /api/sebrae/* with fictional tickets; no Chrome, SoftExpert or Dashboard file is touched.
-async function abrirCartao(page, request, extra = "", antigos = "", consulta = "") {
-  await request.get(`/__fixture_automacao?quantidade=0&sebrae=padrao&run=${extra}&antigos=${antigos}${consulta}`);
+async function abrirCartao(page, request, extra = "", antigos = "", consulta = "", sebrae = "padrao") {
+  await request.get(`/__fixture_automacao?quantidade=0&sebrae=${sebrae}&run=${extra}&antigos=${antigos}${consulta}`);
   await page.goto("/");
   await page.locator("#tab-automacao").click();
   const cartao = page.locator("#sebrae-novos-painel");

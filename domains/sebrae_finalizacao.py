@@ -60,6 +60,9 @@ STATUS_FINALIZADOS = frozenset({STATUS_OK, STATUS_OUTRO_TECNICO})  # os dois sae
 # Finalizar foi clicado, mas o resultado não foi confirmado (sessão caiu, cancelamento, cartão ainda na central). Não conta como
 # finalizado; o próximo pedido nunca clica de novo: só confere a central (fora = ok com o R do usuário; dentro = continua incerto).
 STATUS_INCERTO = "incerto"
+# Revisão (05/12/2026): remoção de acesso/desligamento cujo PDF sumiu entre o 202 e a rotina; pulado antes de qualquer clique.
+STATUS_SEM_PDF = "sem_pdf"
+MENSAGEM_SEM_PDF = "Remoção de acesso ou desligamento sem o PDF anexado: anexe o PDF no chamado e peça de novo; nada foi aberto no SoftExpert."
 MENSAGEM_INCERTO = "Finalizar foi clicado, mas o resultado não foi confirmado. Confira no SoftExpert; o site não clica de novo."
 MENSAGEM_INCERTO_NA_CENTRAL = "Ainda na central de tarefas: finalize à mão no SoftExpert e peça de novo para o site registrar."
 
@@ -575,14 +578,17 @@ def publico(item: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
 def gravar_job(
     state_dir: Path, numeros: Sequence[str], *, confirmar_final: bool = True, pulados: Sequence[Mapping[str, str]] = (),
     acao: str = ACAO_FINALIZAR, envio_id: str = "", sha256: str = "", encerramentos_manuais: Mapping[str, str] = {},
-    encerramentos: Mapping[str, str] = {},
+    encerramentos: Mapping[str, str] = {}, exige_pdf: Sequence[str] = (), finalizado_no_dashboard: Sequence[str] = (),
 ) -> None:
     """Request for the next ``fechar`` run; the routine consumes it. ``--sem-finalizar`` can still force a dry run.
 
     ``encerramentos`` = ``{UTIC: "dd/MM/aaaa HH:mm"}``: the DT ENCERRAMENTO (R) the user typed for every ticket of the job (rule of
     24/11/2026); ``fechar`` skips a ticket without it and writes exactly this value to column R, never the current time.
     ``encerramentos_manuais`` = ``{UTIC: "dd/MM/aaaa HH:mm"}`` of old tickets the user marked FINALIZADO with an Encerramento (R) and
-    that the last SoftExpert read did not find: if ``fechar`` also does not find them, they count as finalized by another technician."""
+    that the last SoftExpert read did not find: if ``fechar`` also does not find them, they count as finalized by another technician.
+    ``exige_pdf``: tickets that need the attached PDF (access removal/dismissal); ``fechar`` skips them with ``sem_pdf`` before any click
+    when the PDF is gone. ``finalizado_no_dashboard``: tickets already FINALIZADO in the imported Dashboard (05/12/2026); ``fechar`` keeps
+    their row and, when nothing changes, writes no copy and sends nothing to SharePoint."""
     with lock_paths([state_dir / "sebrae_dashboard_base.guard", caminho_envio(state_dir), caminho_job(state_dir)]):
         if acao == ACAO_REENVIAR:
             exigir_envio_livre(state_dir)
@@ -593,7 +599,8 @@ def gravar_job(
         atomic_write_json(caminho_job(state_dir), {
             "criado_em": agora_iso(), "acao": acao, "numeros": list(numeros), "confirmar_final": bool(confirmar_final),
             "pulados": [dict(p) for p in pulados], "encerramentos_manuais": dict(encerramentos_manuais),
-            "encerramentos": dict(encerramentos),
+            "encerramentos": dict(encerramentos), "exige_pdf": list(exige_pdf),
+            "finalizado_no_dashboard": list(finalizado_no_dashboard),
             **({"envio_id": envio_id, "sha256": sha256} if acao == ACAO_REENVIAR_SNAPSHOT else {}),
         })
 
@@ -626,6 +633,13 @@ def _encerramentos_validos(bruto: Any, numeros: Sequence[str]) -> Dict[str, str]
     return validos
 
 
+def _numeros_do_pedido(bruto: Any, numeros: Sequence[str]) -> List[str]:
+    """Só números (texto) do próprio pedido; o resto do arquivo é descartado."""
+    if not isinstance(bruto, list):
+        return []
+    return [n for n in bruto if isinstance(n, str) and n in numeros]
+
+
 def consumir_job(state_dir: Path, agora: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
     """The job, deleted on reading; ``None`` when there is none, it is unreadable or older than ``JOB_VALIDADE``."""
     caminho = caminho_job(state_dir)
@@ -643,6 +657,8 @@ def consumir_job(state_dir: Path, agora: Optional[datetime] = None) -> Optional[
         "pulados": [p for p in job.get("pulados") or [] if isinstance(p, dict)],
         "encerramentos_manuais": _encerramentos_validos(job.get("encerramentos_manuais"), lista),
         "encerramentos": _encerramentos_validos(job.get("encerramentos"), lista),
+        "exige_pdf": _numeros_do_pedido(job.get("exige_pdf"), lista),  # pedido antigo sem a chave: [] (comportamento de antes)
+        "finalizado_no_dashboard": _numeros_do_pedido(job.get("finalizado_no_dashboard"), lista),
         **({"envio_id": str(job.get("envio_id") or ""), "sha256": str(job.get("sha256") or "")} if job["acao"] == ACAO_REENVIAR_SNAPSHOT else {}),
     }
 

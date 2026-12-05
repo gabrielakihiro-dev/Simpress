@@ -139,8 +139,10 @@ def salvar_existentes(
     sha256: str = "",
     listas: Optional[Mapping[str, Sequence[str]]] = None,
     abertos: Sequence[Mapping[str, Any]] = (),
+    finalizados: Iterable[str] = (),
 ) -> int:
-    """``sha256``/``listas``/``abertos`` describe the stored copy (see ``salvar_planilha``): the hash guards the
+    """``finalizados``: UTIC with D=FINALIZADO in the imported Dashboard (only numbers; tells the "ausente" warning apart).
+    ``sha256``/``listas``/``abertos`` describe the stored copy (see ``salvar_planilha``): the hash guards the
     copy, ``listas`` feeds the A and B selects, ``abertos`` are the old tickets that can still be edited."""
     ordenados = sorted(set(numeros))
     # names stay (the match by name needs them); CPF and passwords never reach the file
@@ -151,6 +153,7 @@ def salvar_existentes(
     _gravar(caminho, {
         "versao": str(anterior["versao"]) if igual else uuid.uuid4().hex, "arquivo": arquivo[:200], "importado_em": importado_em or agora_iso(), "numeros": ordenados,
         "sha256": sha256, "listas": {k: list(v) for k, v in (listas or {}).items()}, "abertos": seguros,
+        "numeros_finalizados": sorted({str(n) for n in finalizados if n}),
     })
     return len(ordenados)
 
@@ -214,8 +217,10 @@ def ler_existentes(caminho: Path, estrito: bool = False) -> Optional[Dict[str, A
     abertos = dados.get("abertos")
     listas = listas if isinstance(listas, dict) else {}
     abertos = abertos if isinstance(abertos, list) else []
+    finalizados = dados.get("numeros_finalizados")  # ausente em arquivo antigo: vazio, o aviso mantém o texto "ausente"
     return {"versao": str(dados.get("versao") or dados.get("sha256") or ""), "arquivo": str(dados.get("arquivo") or ""), "importado_em": str(dados.get("importado_em") or ""),
             "numeros": frozenset(str(n) for n in dados["numeros"]), "sha256": str(dados.get("sha256") or ""),
+            "numeros_finalizados": frozenset(str(n) for n in finalizados if isinstance(n, str)) if isinstance(finalizados, list) else frozenset(),
             "listas": {str(k): [str(i) for i in v] for k, v in listas.items() if isinstance(v, list)},
             # sorted on read, so a file stored before this order existed shows it without a new import
             "abertos": ordenar_pela_coluna_c((a for a in abertos if isinstance(a, dict)), lambda a: str(a.get("chamado") or ""))}
@@ -296,10 +301,12 @@ def ler_fila_aberta(caminho: Path) -> Optional[Tuple[str, FrozenSet[str]]]:
     return str(dados["fila_lida_em"]), frozenset(str(n) for n in dados["fila_aberta"] if isinstance(n, str) and n)
 
 
-def ler_novos(caminho: Path, ja_lancados: Iterable[str] = (), abertos: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
+def ler_novos(caminho: Path, ja_lancados: Iterable[str] = (), abertos: Iterable[str] = (), finalizados: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
     """New tickets minus those the Dashboard already has (a re-import hides what the user pasted).
 
-    ``abertos``: UTIC keys of the old open rows of the imported Dashboard; they leave ``ausentes_dashboard`` (re-import)."""
+    ``abertos``: UTIC keys of the old open rows of the imported Dashboard; they leave ``ausentes_dashboard`` (re-import).
+    ``finalizados``: UTIC with D=FINALIZADO in the imported Dashboard; their warning item gets ``status_dashboard`` ``FINALIZADO``
+    (else ``""``), computed on every read so a re-import is followed."""
     dados = _ler(caminho)
     if dados is None or not isinstance(dados.get("chamados"), list):
         return None
@@ -317,8 +324,10 @@ def ler_novos(caminho: Path, ja_lancados: Iterable[str] = (), abertos: Iterable[
     chamados = ordenar_pela_coluna_c(chamados, lambda c: c.numero)  # the order the Dashboard will have, column C ascending
     pendentes = [p for p in dados.get("pendentes") or [] if isinstance(p, dict) and p.get("numero") not in lancados]
     em_aberto = set(abertos)
+    finalizados_no_dashboard = set(finalizados)
     ausentes = [
-        {"numero": str(a.get("numero") or ""), "titulo": str(a.get("titulo") or ""), "habilitada_em": str(a.get("habilitada_em") or "")}
+        {"numero": str(a.get("numero") or ""), "titulo": str(a.get("titulo") or ""), "habilitada_em": str(a.get("habilitada_em") or ""),
+         "status_dashboard": "FINALIZADO" if str(a.get("numero") or "") in finalizados_no_dashboard else ""}
         for a in dados.get("ausentes_dashboard") or []
         if isinstance(a, dict) and a.get("numero") and str(a["numero"]) not in em_aberto
     ]
