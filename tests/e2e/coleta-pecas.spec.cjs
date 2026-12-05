@@ -13,7 +13,7 @@ const PADROES = {
 const DO_MODELO = { ...PADROES, cidade: "Cidade do Modelo", nome: "Nome do Modelo" };
 const NOME_ARQUIVO = "Solicitacao_Coleta_NF123456_04-12-2026.xlsx";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { id: "simpress", rotulo: "Simpress", email: "b@exemplo.test" }];
+const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { id: "simpress", rotulo: "Simpress", email: "b@exemplo.test" }, { id: "vazia", rotulo: "Sem e-mail", email: "" }];
 
 // Fuso de Brasília: 23h50 de 04/12 aqui já é 05/12 em UTC; a tela tem de mostrar a data local.
 test.use({ timezoneId: "America/Sao_Paulo" });
@@ -217,6 +217,7 @@ test("sem conta do domínio: pede a escolha e usa a conta escolhida; reabrir nã
   await preencher(page);
   if (isMobile) await page.locator("#coleta-abrir-email").check();
   await expect(page.locator("#coleta-conta")).toBeVisible();
+  await expect(page.locator("#coleta-conta option")).toHaveCount(3);
   await expect(page.locator(".coleta__previa .coleta__nota").last()).toHaveText("Escolha a conta do Outlook para o e-mail da coleta.");
   await page.locator("#coleta-conta").selectOption("sebrae");
   await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
@@ -341,4 +342,16 @@ test("trocar de vista leva o foco ao título da nova vista", async ({ page }) =>
   await expect(page.locator("#coleta-titulo")).toBeFocused();
   await page.locator("#coleta-alternar").click();
   await expect(page.locator("#coleta-titulo")).toBeFocused();
+});
+
+test("reabrir o e-mail com falha mostra o texto aprovado inteiro", async ({ page, isMobile }) => {
+  await preparar(page);
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-reabrir-email")).toBeVisible();
+  await page.route("**/api/outlook/email", route => route.fulfill({ status: 503, json: { detail: "Outlook indisponível." } }));
+  await page.locator("#coleta-reabrir-email").click();
+  await expect(page.locator("#coleta-falha-email")).toHaveText("E-mail não aberto no Outlook: Outlook indisponível. A planilha continua baixada.");
 });

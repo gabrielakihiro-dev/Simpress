@@ -21,6 +21,7 @@ const colunas = (n: number) => ({ "--col": n }) as CSSProperties;
 
 const ehCelular = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse) and (hover: none)").matches;
 const mensagem = (erro: unknown, reserva: string) => (erro as Error | null)?.message || reserva;
+const textoFalhaEmail = (motivo: string) => `E-mail não aberto no Outlook: ${motivo} A planilha continua baixada.`;
 
 function Entrada({ id, rotulo, valor, aoMudar, etiqueta, col, ...resto }: {
   id: string; rotulo: string; valor: string; aoMudar: (v: string) => void; etiqueta?: ReactNode; col?: number;
@@ -177,7 +178,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     }
     // A planilha continua baixada mesmo se o Outlook falhar; a tela diz o motivo.
     setAviso({ texto: TEXTO.sucesso, tipo: "ok" });
-    setFalhaEmail(motivo ? `E-mail não aberto no Outlook: ${motivo} A planilha continua baixada.` : "");
+    setFalhaEmail(motivo ? textoFalhaEmail(motivo) : "");
     setBaixadas(celular ? [aberto ? TEXTO.celularEmail : TEXTO.celular] : [baixada(gerada.nome), ...(aberto ? [TEXTO.emailAberto] : [])]);
     setOcupado(false);
   }
@@ -187,10 +188,11 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     const g = planilha.current;
     if (!g || ocupado) return;
     setOcupado(true);
-    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId); setFalhaEmail(""); } catch (e) { setFalhaEmail(`E-mail não aberto no Outlook: ${mensagem(e, "O Outlook não abriu o e-mail.")}`); }
+    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId); setFalhaEmail(""); } catch (e) { setFalhaEmail(textoFalhaEmail(mensagem(e, "O Outlook não abriu o e-mail."))); }
     setOcupado(false);
   }
 
+  const contasComEmail = contas.filter(c => c.email);
   const avisoModelo = situacaoModelo === "ausente"
     ? "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
     : situacaoModelo === "ilegivel" ? "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo."
@@ -306,8 +308,8 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                 </div>
                 <div className="coleta__grade">
                   <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} inputMode="numeric" maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                  <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} maxLength={10} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                  <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} maxLength={20} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} maxLength={60} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} maxLength={60} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
                   <div className="ck-campo coleta__campo" style={colunas(6)}>
                     <div className="ck-campo__rotulo coleta__rotulo"><label htmlFor="coleta-observacao">Observação</label><span className="coleta__contador">{observacao.length}/{MAX_OBS}</span></div>
                     <textarea id="coleta-observacao" className="ck-entrada" rows={3} maxLength={MAX_OBS} value={observacao} onChange={e => setObservacao(e.target.value)} />
@@ -333,12 +335,12 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                 <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
                 {falhaEmail && <p className="coleta__aviso" role="alert" id="coleta-falha-email" data-tipo="aviso">{falhaEmail}</p>}
                 <p className="coleta__baixada" role="status" id="coleta-baixada">{baixadas.map(l => <span key={l}>{l}<br /></span>)}</p>
-                {abrirEmail && !contaServidor && contas.length > 0 && (
+                {abrirEmail && !contaServidor && contasComEmail.length > 0 && (
                   <div className="ck-campo coleta__campo">
                     <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
                     <select id="coleta-conta" className="ck-entrada" value={contaEscolhida} onChange={e => setContaEscolhida(e.target.value)}>
                       <option value="">Escolher conta</option>
-                      {contas.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
+                      {contasComEmail.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
                     </select>
                     {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
                   </div>
