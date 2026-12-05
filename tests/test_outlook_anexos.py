@@ -554,6 +554,26 @@ class RotaAnexosTests(SemRede):
         self.assertGreater(opcoes["timeout"], 60)
         self.assertEqual(self.sobras(), [])  # pasta apagada depois
 
+    def test_multipart_corpo_com_crlf_chega_ao_outlook_so_com_lf(self):
+        runner = RunnerAnexos()
+        c = self.client(runner)
+        r = self.enviar(c, [("rel.pdf", PDF)], corpo="Olá\r\n\r\nSegunda linha\rTerceira")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(runner.pedido()["corpo"], "Olá\n\nSegunda linha\nTerceira")
+        # perto do limite: 4000 caracteres depois da normalização, acentuados e com CRLF em cada linha
+        linha = "é" * 39
+        corpo = "\r\n".join([linha] * 100)  # 100 * 39 + 99 quebras = 3999 caracteres
+        corpo += "é"
+        runner = RunnerAnexos()
+        r = self.enviar(self.client(runner), [("rel.pdf", PDF)], corpo=corpo)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(len(runner.pedido()["corpo"]), 4000)
+        self.assertNotIn("\r", runner.pedido()["corpo"])
+
+    def test_multipart_assunto_com_cr_continua_recusado(self):
+        r = self.enviar(self.client(RunnerAnexos()), [("rel.pdf", PDF)], assunto="a\rb")
+        self.assertEqual(r.status_code, 422, r.text)
+
     def test_nome_com_dois_pontos_e_ponto_final_na_rota(self):
         runner = RunnerAnexos()
         r = self.enviar(self.client(runner), [("a:b.pdf.", PDF)])
