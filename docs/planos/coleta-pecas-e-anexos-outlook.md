@@ -7,6 +7,8 @@ Desenho: https://claude.ai/artifact/WY2S1AXYTDGqg5vVwjGLpB
 **Aprovado pelo usuário em 04/12/2026** (decisões 1 a 7 da seção 9, com os acréscimos abaixo).
 
 > **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) implementado, aguardando revisão.
+>
+> **Status do PR 2 (05/12/2026, conferido no código):** fora deste PR, sem tela: `Coletas geradas` (a tela de histórico; o arquivo `data/state/coleta_pecas_historico.json` já é gravado a cada geração, mas não há tela para vê-lo), o seletor `Modelo de e-mail` e `Editar modelos de e-mail`. O modelo de e-mail "Coleta de peças" é criado de novo se for excluído e o localStorage for limpo (sinalizador `simpress_coleta_modelo_email_criado`). O assunto `Solicitação de Coleta - NF {nf}` aparece com `{nf}` literal se o modelo for aberto na Home F1, porque só a Coleta troca o `{nf}` pelo número da NF.
 
 ## Registro da aprovação (04/12/2026)
 

@@ -206,6 +206,16 @@ No celular, a caixa **Ao gerar, abrir o e-mail no Outlook do computador com a pl
 
 **Se o Outlook não abrir:** a planilha continua baixada e a tela mostra o motivo.
 
+**Campo Conta (05/12/2026):** o campo aparece só com a caixa **Ao gerar, abrir o e-mail no Outlook…** marcada (no celular ela vem desmarcada). A conta do e-mail vem sozinha quando o computador tem uma conta do Outlook do domínio configurado. O domínio fica em `outlook_dominio_coleta` em `config/contas_automacao.json`, ou na variável `SIMPRESS_OUTLOOK_DOMINIO_COLETA`; a tela de configuração não o edita. Sem domínio configurado, ou sem conta desse domínio, aparece o campo **Conta** com o seletor **Escolher conta**; enquanto nada for escolhido, a tela mostra `Escolha a conta do Outlook para o e-mail da coleta.`. Se você clicar em **Gerar planilha** sem escolher, a planilha é baixada e a tela avisa que o e-mail não abriu.
+
+**Abrir o e-mail de novo:** depois de gerar, o botão aparece embaixo da tela. Ele abre o e-mail de novo com a mesma planilha, sem gerar outra nem registrar outra coleta. Vale enquanto a página estiver aberta.
+
+**Dados padrão:** se os dados padrão não puderem ser lidos, a tela mostra o botão **Tentar ler os dados padrão de novo** e a mensagem do servidor; sem mensagem, mostra `Não foi possível ler os dados padrão.`. Ao salvar sem conseguir, a tela mostra a mensagem do servidor; sem ela, `Não foi possível salvar os dados padrão.`
+
+**Modelo da planilha:** se o modelo `data/planilhas_entrada/_modelos/coleta_pecas.xlsx` estiver ausente, a tela pede para copiá-lo; se ele estiver em outro formato, pede para conferir o arquivo. Se estiver aberto em outro programa e não puder ser lido, a tela mostra `O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.`
+
+**Assistente (F9):** pode explicar a coleta de peças e abrir a tela para você. Não gera a planilha, não anexa arquivo, não envia e não lê os dados padrão.
+
 ## 7. Importar OS (tela ou pasta `entrada_chamados`)
 
 Esta rotina relaciona o Excel **Acompanhamento de Pedidos** (Simpress) com o Excel **Gestão de Solicitações** (Oracle) pelo número de série. Há dois caminhos: o **formulário na tela** (mais simples para uso manual) e a **pasta local** (usada na rotina automatizada de OS). Os dois chegam ao mesmo histórico.
