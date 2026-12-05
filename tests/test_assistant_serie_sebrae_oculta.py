@@ -5,6 +5,8 @@ from types import MappingProxyType
 from unittest import mock
 
 from domains.assistant_api import SimpressApi
+from domains.assistant_api_comum import serie_oculta
+from domains.equipment_search import situacao_sebrae_do_cadastro
 from domains.assistant_tools import (
     _describe_anotar_linha_do_tempo, _describe_apelido, _describe_controle_remoto, _describe_nome_pessoa, _describe_pendencia,
     _describe_remover_hostname, _describe_restaurar_hostname, _describe_transferencia, _describe_usuario, _describe_vincular_os,
@@ -109,10 +111,21 @@ class AcoesEConsultasOcultasTests(unittest.TestCase):
         self.api.linha_do_tempo_chamados("NBG11-001")
         self.assertEqual([c[1] for c in self.fake.calls], ["/api/endpoint/consultar", "/api/operacoes/chamados/linha-do-tempo/NBG11-001"])
 
-    def test_macbook_do_endpoint_sem_s_inicial_e_oculto(self, _):
-        with mock.patch("domains.inventory_state.cadastro_sebrae", return_value=MappingProxyType({"SXYZ789": True})):
-            self._nao_encontrado(self.api.consultar_endpoint("XYZ789"))
-            self.assertEqual(self.fake.calls, [])
+    def test_macbook_do_endpoint_sem_s_inicial_segue_o_mapa_oficial(self, _):
+        cadastro = {  # mapa pelo caminho real (situacao_sebrae_do_cadastro), com o alias do MacBook único
+            "XYZ789": {"serial": "XYZ789", "tipo": "Notebook", "modelo": "HP ZBook G11"},  # Simpress
+            "SXYZ789": {"serial": "SXYZ789", "tipo": "Notebook", "modelo": "Modelo Teste"},  # Sebrae, não é MacBook
+            "SMAC123": {"serial": "SMAC123", "tipo": "Notebook", "modelo": "MacBook Pro 16"},  # MacBook do Sebrae
+            "SABC123": {"serial": "SABC123", "tipo": "Notebook", "modelo": "Modelo Teste"},  # Sebrae, S inicial não-MacBook
+        }
+        with mock.patch("domains.inventory_state.cadastro_sebrae", return_value=situacao_sebrae_do_cadastro(cadastro)):
+            self.assertFalse(serie_oculta("XYZ789"))  # a: Simpress não some por haver SXYZ789 do Sebrae
+            self.api.consultar_endpoint("XYZ789")
+            self.assertEqual([c[1] for c in self.fake.calls], ["/api/endpoint/consultar"])
+            self.assertTrue(serie_oculta("MAC123"))  # b: alias único do MacBook do Sebrae
+            self._nao_encontrado(self.api.consultar_endpoint("MAC123"))
+            self.assertFalse(serie_oculta("ABC123"))  # c: sem S, não-MacBook
+        self.assertEqual(len(self.fake.calls), 1)
 
     def test_vinculos_os_escondem_a_serie_do_sebrae_com_e_sem_filtro(self, _):
         with mock.patch.object(SimpressApi, "_vinculos_os", return_value=(True, [

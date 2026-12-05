@@ -23,7 +23,7 @@ from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
 from domains.assistant_api_automacao import MOTIVOS_AUTOMACAO, ROTINAS_VALIDAS, AutomacaoMixin  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_comum import (  # noqa: F401  (re-exported: callers and tests import these names from here)
     _ID_ROTA, _MOTIVOS, MAX_ITENS_LISTA, MAX_TEXTO_CHAMADO, _aparar, _marcas_de, _motivo_codigo, _observacao_de,
-    e_macbook, nao_encontrado, predicado_serie_oculta, sanitizar_equipamento, serie_oculta, serie_oculta_do_endpoint,
+    e_macbook, nao_encontrado, predicado_serie_oculta, sanitizar_equipamento, serie_oculta,
 )
 from domains.assistant_api_historico import HistoricoMixin, _exemplo_comparacao, _rotular_item  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_regionais import RegionaisMixin
@@ -177,7 +177,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean = serial.strip().upper()
         if not clean:
             return {"erro": "Número de série não informado."}
-        if serie_oculta_do_endpoint(clean):  # Sebrae: antes de abrir o Chrome
+        if serie_oculta(clean):  # Sebrae: antes de abrir o Chrome
             return {"encontrado": False, "mensagem": nao_encontrado(serial)}
         ok, dados = self._chamar("POST", "/api/endpoint/consultar", corpo={"serial": clean})
         if not ok:
@@ -191,7 +191,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean = serial.strip().upper()
         if not clean:
             return {"sucesso": False, "erro": "Número de série não informado."}
-        if serie_oculta_do_endpoint(clean):  # Sebrae: antes de abrir o Chrome
+        if serie_oculta(clean):  # Sebrae: antes de abrir o Chrome
             return {"sucesso": False, "erro": nao_encontrado(serial)}
         ok, dados = self._chamar("POST", "/api/endpoint/controle-remoto", corpo={"serial": clean})
         if not ok:
@@ -761,7 +761,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serie, hostname = str(serie or "").strip(), str(hostname or "").strip()
         if not serie or not hostname:
             return {"sucesso": False, "erro": "Informe a série e o hostname."}
-        if serie_oculta_do_endpoint(serie):  # Sebrae: antes de gravar
+        if serie_oculta(serie):  # Sebrae: antes de gravar
             return {"sucesso": False, "erro": nao_encontrado(serie)}
         return self._evento_simples("POST", caminho, {"serie": serie, "hostname": hostname}, sucesso)
 

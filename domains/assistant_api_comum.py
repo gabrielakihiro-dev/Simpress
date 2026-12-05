@@ -148,11 +148,5 @@ def predicado_serie_oculta() -> Callable[[Any], bool]:
     return lambda serie: do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()))
 
 
-def serie_oculta_do_endpoint(serie: Any) -> bool:
-    """Série vinda do Endpoint: MacBook sem o `S` inicial vale o cadastro com `S` (mesma regra de `consultar_equipamento`)."""
-    limpa = re.sub(r"[^A-Z0-9]", "", str(serie or "").upper())
-    return serie_oculta(limpa) or (bool(limpa) and not limpa.startswith("S") and serie_oculta("S" + limpa))
-
-
 def nao_encontrado(serie: Any) -> str:
     return f"O equipamento com número de série '{serie}' não foi encontrado no cadastro oficial."

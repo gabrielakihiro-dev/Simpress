@@ -18,7 +18,7 @@ from domains.assistant_api import (
     validar_anotacao, validar_transferencia, validar_vinculo_os,
 )
 from domains.assistant_api import MSG_PENDENCIA_INEXISTENTE
-from domains.assistant_api_comum import nao_encontrado, serie_oculta, serie_oculta_do_endpoint
+from domains.assistant_api_comum import nao_encontrado, serie_oculta
 from domains.assistant_busca_web import LIMITE_CONSULTA
 from domains.assistant_lgpd import limpar_texto_sensivel
 from domains.assistant_notas import LIMITE_TEXTO, NotasStore, formatar_prazo
@@ -104,12 +104,6 @@ def _atual(valor: Any) -> str:
 def _recusar_sebrae(serial: str) -> None:
     """Série do Sebrae: mesma resposta de `consultar_equipamento`, antes de qualquer cartão."""
     if serie_oculta(serial):
-        raise ValueError(nao_encontrado(serial))
-
-
-def _recusar_sebrae_endpoint(serial: str) -> None:
-    """Como `_recusar_sebrae`, para série vinda do Endpoint (MacBook sem o `S` inicial)."""
-    if serie_oculta_do_endpoint(serial):
         raise ValueError(nao_encontrado(serial))
 
 
@@ -451,7 +445,7 @@ def _describe_controle_remoto(args: Args) -> str:
     serial = limpar_texto_sensivel(_serial(args))
     if not serial:
         raise ValueError("Informe o número de série.")
-    _recusar_sebrae_endpoint(serial)
+    _recusar_sebrae(serial)
     return (
         f"Abrir o controle remoto do equipamento {serial} no Endpoint, pelo Chrome de automação: busca a série, clica no monitor, "
         "escolhe Controle remoto, escreve o motivo 'acesso' e clica em Conectar. Inicia uma conexão real com o computador "
@@ -499,7 +493,7 @@ def _describe_powershell(args: Args) -> str:
 
 def _describe_remover_hostname(api: SimpressApi, args: Args) -> str:
     serie, hostname = _par_hostname(args)
-    _recusar_sebrae_endpoint(serie)
+    _recusar_sebrae(serie)
     if api.hostname_removido(serie, hostname):
         raise ValueError("Esse hostname já está na lista de removidos. Nada a alterar.")
     return (
@@ -511,7 +505,7 @@ def _describe_remover_hostname(api: SimpressApi, args: Args) -> str:
 
 def _describe_restaurar_hostname(api: SimpressApi, args: Args) -> str:
     serie, hostname = _par_hostname(args)
-    _recusar_sebrae_endpoint(serie)
+    _recusar_sebrae(serie)
     if not api.hostname_removido(serie, hostname):
         raise ValueError("Esse par série/hostname não está na lista de removidos. Use listar_hostnames_removidos.")
     return (
