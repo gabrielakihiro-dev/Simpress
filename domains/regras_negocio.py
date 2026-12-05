@@ -52,6 +52,12 @@ def predicado_serie_sebrae() -> Callable[[Any], bool]:
     return lambda serie: normalize_reference_value(serie) in proprias
 
 
+def predicado_serie_do_sebrae(cadastro: Optional[Mapping[str, bool]] = None) -> Callable[[Any], bool]:
+    """Mesma regra de `serie_do_sebrae`, com a lista do config resolvida uma vez (um `stat` por laço, não por linha)."""
+    propria = predicado_serie_sebrae()
+    return lambda serie: (cadastro is not None and bool(cadastro) and serie_fora_pela_regra(serie, cadastro)) or propria(serie)
+
+
 # Sufixo após `PRNOTE` dos hostnames instalados em Curitiba, sem divergência de localidade.
 PREFIXOS_HOSTNAME_CURITIBA = ("SJP", "RL", "ARC")
 

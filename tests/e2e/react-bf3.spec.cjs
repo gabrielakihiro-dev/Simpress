@@ -94,7 +94,7 @@ const SEM_USUARIO = [
   { serial: "BRJ300CCCC", apelido: "PRSEMUSU003", retirada_cidade: "Maringá", modelo: "Modelo de teste C" },
 ];
 
-const STATS_BASE = { total_equipamentos: 1250, total_unidades: 5, exportacao_disponivel: true, total_alteracoes_exportaveis: 3 };
+const STATS_BASE = { base_importada: true, total_equipamentos: 1250, total_unidades: 5, exportacao_disponivel: true, total_alteracoes_exportaveis: 3 };
 
 const ARQUIVOS_PRONTIDAO = ["inventario_equipamentos", "inventario_detalhes_atualizacao", "inventario_endpoint", "modelo_exportacao", "historico_chamados"];
 // `faltando`: chaves de arquivo que não estão disponíveis; `extra`: campos soltos no corpo (gravacao_bloqueada etc.).
@@ -938,6 +938,12 @@ test.describe("comportamento (só no desktop)", () => {
     await alternarHostname(page, ambiente);
     await expect(page.locator("#stat-equipamentos")).toHaveText("1.300");
     await expect(page.locator("#stat-unidades")).toHaveText("5");
+    await expect(page.locator("#stat-base-dot")).toHaveAttribute("data-state", "ready");
+
+    // Base só com notebooks/Macs do Sebrae: o total visível é 0, mas há base importada (ponto verde).
+    ambiente.stats = { status: 200, json: { ...STATS_BASE, total_equipamentos: 0 } };
+    await alternarHostname(page, ambiente);
+    await expect(page.locator("#stat-equipamentos")).toHaveText("0");
     await expect(page.locator("#stat-base-dot")).toHaveAttribute("data-state", "ready");
   });
 

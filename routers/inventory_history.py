@@ -102,6 +102,7 @@ class InventoryHistoryRouteExports:
     exportar_historico_comparacoes_excel: Callable[..., Any]
     get_comparacao_historica: Callable[..., Any]
     get_historico_comparacoes: Callable[..., Any]
+    get_historico_comparacoes_painel: Callable[..., Any]
     salvar_anotacao_comparacao: Callable[..., Any]
     salvar_anotacao_comparacao_historica: Callable[..., Any]
     resolver_divergencia_apelido_manual: Callable[..., Any]
@@ -115,11 +116,14 @@ def create_inventory_history_router(services: InventoryHistoryServices) -> Tuple
     annotation_cache: Dict[str, Any] = {"key": None, "records": None}
     annotation_cache_lock = threading.Lock()
 
-    @router.get("/api/historico-comparacoes")
-    def get_historico_comparacoes():
+    def listar(resumir_so_o_primeiro: bool):
         history = services.load_comparison_history()
         annotations = history_comparisons.listing_annotation_records(services, annotation_cache, annotation_cache_lock)
-        return history_comparisons.history_listing(services, history, annotations)
+        return history_comparisons.history_listing(services, history, annotations, resumir_so_o_primeiro)
+
+    @router.get("/api/historico-comparacoes")
+    def get_historico_comparacoes():
+        return listar(False)
 
     @router.get("/api/historico-comparacoes/exportar/excel")
     def exportar_historico_comparacoes_excel(data: str = Query(..., min_length=10, max_length=10, pattern=r"^\d{4}-\d{2}-\d{2}$")):
@@ -240,6 +244,7 @@ def create_inventory_history_router(services: InventoryHistoryServices) -> Tuple
         exportar_historico_comparacoes_excel=exportar_historico_comparacoes_excel,
         get_comparacao_historica=get_comparacao_historica,
         get_historico_comparacoes=get_historico_comparacoes,
+        get_historico_comparacoes_painel=lambda: listar(True),
         salvar_anotacao_comparacao=salvar_anotacao_comparacao_historica,
         salvar_anotacao_comparacao_historica=salvar_anotacao_comparacao_historica,
         resolver_divergencia_apelido_manual=resolver_divergencia_apelido_manual,

@@ -138,3 +138,7 @@ def serie_oculta(serie: Any) -> bool:
     from domains import inventory_state  # local: este módulo é folha e o estado importa muita coisa
 
     return serie_do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()), inventory_state.cadastro_sebrae())
+
+
+def nao_encontrado(serie: Any) -> str:
+    return f"O equipamento com número de série '{serie}' não foi encontrado no cadastro oficial."

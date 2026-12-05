@@ -32,7 +32,7 @@ class DashboardHistoryCacheTests(unittest.TestCase):
             patch.object(main, "COMPARISON_HISTORY_FILE", self.history),
             patch.object(main, "_read_json_history", counting_read),
             patch.object(main, "_DASHBOARD_DETAILS_CACHE", None),
-            patch.object(main, "get_historico_comparacoes", lambda: {"eventos": [{"id": "evento-1", "resumo": {}}]}),
+            patch.object(main, "get_historico_comparacoes_painel", lambda: {"eventos": [{"id": "evento-1", "resumo": {}}]}),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

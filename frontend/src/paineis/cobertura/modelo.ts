@@ -23,6 +23,7 @@ export const SITUACAO: Readonly<Record<string, { texto: string; status: string }
   condicionada: { texto: "Condicionada", status: "alerta" },
   sem_cobertura: { texto: "Sem cobertura", status: "erro" },
   entregue: { texto: "Entregue", status: "ok" },
+  excedente: { texto: "Excedente", status: "alerta" },
 });
 
 export const SELO_STATUS: Readonly<Record<string, string>> = Object.freeze({

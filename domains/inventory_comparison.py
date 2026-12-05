@@ -362,6 +362,72 @@ def sem_servidor_da_lista(campo: str, items: Any, cadastro: Optional[Mapping[str
     return sem_servidor(items, cadastro, so_endpoint=campo in ("ausentes_em_detalhes", "sem_acesso_7_dias"))
 
 
+def separar_duplicidades(
+    ambiguities: List[Dict[str, Any]], records: List[Dict[str, Any]], cadastro_sebrae: Optional[Mapping[str, bool]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Fórmula única do total de ambiguidades (detalhe e listagem do histórico): ambiguidades que não são
+    duplicidade de série, mais os registros (os do evento e os criados a partir das duplicidades sem registro), estes
+    já sem Sebrae/servidor. Total = len(retidas) + len(registros). Só anexa anotação quando o item a traz."""
+    retained: List[Dict[str, Any]] = []
+    duplicate_serial_type = normalize_reference_value("Número de série duplicado")
+    # First record per normalized serial, in list order; records appended below are indexed too.
+    records_by_serial: Dict[str, Dict[str, Any]] = {}
+    displayed_ambiguous_records = records
+
+    def index_record(record: Dict[str, Any]) -> None:
+        for serial in re.split(r"\s*/\s*", str(record.get("serie") or "")):
+            serial_key = normalize_reference_value(serial)
+            if serial_key:
+                records_by_serial.setdefault(serial_key, record)
+
+    for record in displayed_ambiguous_records:
+        index_record(record)
+    for issue in ambiguities:
+        if normalize_reference_value(issue.get("tipo")) != duplicate_serial_type:
+            retained.append(issue)
+            continue
+
+        duplicate_serial = normalize_reference_value(issue.get("chave"))
+        matching_record = records_by_serial.get(duplicate_serial) if duplicate_serial else None
+        annotated = "anotacao_id" in issue
+        if matching_record is None:
+            ambiguous_sources = {
+                str(source.get("fonte")): "ambíguo"
+                for source in (issue.get("fontes") or [])
+                if isinstance(source, dict) and str(source.get("fonte") or "").strip()
+            }
+            appended_record = {
+                "computador": "Sem hostname/Apelido",
+                "serie": str(issue.get("chave") or ""),
+                "fontes": ambiguous_sources,
+                "motivo": issue.get("mensagem") or "A série aparece em mais de uma linha na mesma fonte.",
+            }
+            if annotated:
+                appended_record.update({"anotacao_id": issue["anotacao_id"], "anotacao": issue.get("anotacao", "")})
+            displayed_ambiguous_records.append(appended_record)
+            index_record(appended_record)
+            continue
+
+        if annotated:
+            associated_annotations = matching_record.get("anotacoes_associadas")
+            if not isinstance(associated_annotations, list):
+                associated_annotations = []
+                matching_record["anotacoes_associadas"] = associated_annotations
+            associated_annotations.append({"anotacao_id": issue["anotacao_id"], "anotacao": issue.get("anotacao", "")})
+
+    return retained, sem_servidor_da_lista("registros_ambiguos", displayed_ambiguous_records, cadastro_sebrae)
+
+
+def total_ambiguidades(ambiguities: Any, records: Any, cadastro_sebrae: Optional[Mapping[str, bool]]) -> Optional[int]:
+    """Total do detalhe sobre as listas gravadas; ``None`` se o evento não guardou as duas listas (use o valor bruto)."""
+    if not isinstance(ambiguities, list) or not isinstance(records, list):
+        return None
+    retidas, registros = separar_duplicidades(
+        [i for i in ambiguities if isinstance(i, dict)], [dict(r) for r in records if isinstance(r, dict)], cadastro_sebrae,
+    )
+    return len(retidas) + len(registros)
+
+
 def _series_sem_servidor(grupos: List[Any]) -> List[Any]:
     """Tira os exemplos `PRNOTETREIN*`/`PRSRV*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
     saida = []
@@ -753,54 +819,9 @@ def comparison_history_for_display(
     else:
         displayed_ambiguous_records = []
 
-    retained_ambiguities = []
-    duplicate_serial_type = normalize_reference_value("Número de série duplicado")
-    # First record per normalized serial, in list order; records appended below are indexed too.
-    records_by_serial: Dict[str, Dict[str, Any]] = {}
-
-    def index_record(record: Dict[str, Any]) -> None:
-        for serial in re.split(r"\s*/\s*", str(record.get("serie") or "")):
-            serial_key = normalize_reference_value(serial)
-            if serial_key:
-                records_by_serial.setdefault(serial_key, record)
-
-    for record in displayed_ambiguous_records:
-        index_record(record)
-    for issue in displayed_ambiguities:
-        if normalize_reference_value(issue.get("tipo")) != duplicate_serial_type:
-            retained_ambiguities.append(issue)
-            continue
-
-        duplicate_serial = normalize_reference_value(issue.get("chave"))
-        matching_record = records_by_serial.get(duplicate_serial) if duplicate_serial else None
-        if matching_record is None:
-            ambiguous_sources = {
-                str(source.get("fonte")): "ambíguo"
-                for source in (issue.get("fontes") or [])
-                if isinstance(source, dict) and str(source.get("fonte") or "").strip()
-            }
-            appended_record = {
-                "computador": "Sem hostname/Apelido",
-                "serie": str(issue.get("chave") or ""),
-                "fontes": ambiguous_sources,
-                "motivo": issue.get("mensagem") or "A série aparece em mais de uma linha na mesma fonte.",
-                "anotacao_id": issue["anotacao_id"],
-                "anotacao": issue.get("anotacao", ""),
-            }
-            displayed_ambiguous_records.append(appended_record)
-            index_record(appended_record)
-            continue
-
-        associated_annotations = matching_record.get("anotacoes_associadas")
-        if not isinstance(associated_annotations, list):
-            associated_annotations = []
-            matching_record["anotacoes_associadas"] = associated_annotations
-        associated_annotations.append({
-            "anotacao_id": issue["anotacao_id"],
-            "anotacao": issue.get("anotacao", ""),
-        })
-
-    displayed_ambiguous_records = sem_servidor_da_lista("registros_ambiguos", displayed_ambiguous_records, cadastro_sebrae)
+    retained_ambiguities, displayed_ambiguous_records = separar_duplicidades(
+        displayed_ambiguities, displayed_ambiguous_records, cadastro_sebrae
+    )
     if isinstance(ambiguity_items, list):
         comparison_view["correspondencias_ambiguas"] = retained_ambiguities
     if isinstance(ambiguous_records, list) or isinstance(ambiguity_items, list):

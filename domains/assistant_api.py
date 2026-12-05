@@ -23,7 +23,7 @@ from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
 from domains.assistant_api_automacao import MOTIVOS_AUTOMACAO, ROTINAS_VALIDAS, AutomacaoMixin  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_comum import (  # noqa: F401  (re-exported: callers and tests import these names from here)
     _ID_ROTA, _MOTIVOS, MAX_ITENS_LISTA, MAX_TEXTO_CHAMADO, _aparar, _marcas_de, _motivo_codigo, _observacao_de,
-    e_macbook, sanitizar_equipamento, serie_oculta,
+    e_macbook, nao_encontrado, sanitizar_equipamento, serie_oculta,
 )
 from domains.assistant_api_historico import HistoricoMixin, _exemplo_comparacao, _rotular_item  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_regionais import RegionaisMixin
@@ -244,11 +244,11 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         if not clean_serial:
             return {"erro": "Número de série não informado."}
         if serie_oculta(clean_serial):
-            return {"encontrado": False, "mensagem": f"O equipamento com número de série '{serial}' não foi encontrado no cadastro oficial."}
+            return {"encontrado": False, "mensagem": nao_encontrado(serial)}
         ok, dados = self._chamar("GET", f"/api/equipamento/{clean_serial}")
         if ok and isinstance(dados, dict):
             return {"encontrado": True, "equipamento": sanitizar_equipamento(dados)}
-        if not clean_serial.startswith("S"):
+        if not clean_serial.startswith("S") and not serie_oculta("S" + clean_serial):  # MacBook do Sebrae com S também some
             ok, dados = self._chamar("GET", f"/api/equipamento/S{clean_serial}")
             if ok and isinstance(dados, dict) and e_macbook(dados):
                 resultado = sanitizar_equipamento(dados)
@@ -261,7 +261,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
                 "observacao": "Série exata não localizada, mas encontramos correspondências aproximadas:",
                 "correspondencias": [sanitizar_equipamento(item) for item in itens[:3]],
             }
-        return {"encontrado": False, "mensagem": f"O equipamento com número de série '{serial}' não foi encontrado no cadastro oficial."}
+        return {"encontrado": False, "mensagem": nao_encontrado(serial)}
 
     def pesquisar_catalogo(
         self, termo: str = "", cidade: Optional[str] = None, categoria: Optional[str] = None, usuario: Optional[str] = None,
@@ -558,6 +558,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serial, apelido = serial.strip().upper(), apelido.strip()
         if not serial:
             return {"sucesso": False, "erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         if len(apelido) > MAX_APELIDO:
             return {"sucesso": False, "erro": f"O apelido pode ter no máximo {MAX_APELIDO} caracteres."}
         return self._acao(
@@ -569,6 +571,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serial, usuario = serial.strip().upper(), usuario.strip()
         if not serial:
             return {"sucesso": False, "erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         return self._acao(
             "/api/equipamento/atualizar-usuario", {"serial": serial, "usuario": usuario},
             f"Usuário do serial {serial} atualizado.",
@@ -743,7 +747,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def pessoa_da_serie(self, serial: str) -> Optional[Dict[str, Any]]:
         """Raw answer of the logged-user lookup for one serial (names stay on the confirmation card, never go to the model)."""
         serial = str(serial or "").strip().upper()
-        if not serial:
+        if not serial or serie_oculta(serial):
             return None
         ok, dados = self._chamar("POST", "/api/equipamentos/usuarios-logados", corpo={"series": [serial]})
         item = _dict(_dict(dados).get("usuarios")).get(serial) if ok else None
@@ -752,9 +756,12 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def usuarios_logados(self, series: Any) -> Dict[str, Any]:
         """Logged user and person name of up to MAX_ITENS_LISTA serials. Only fields the privacy mask knows go out."""
         lista = series if isinstance(series, list) else [series]
-        pedidas = list(dict.fromkeys(str(s).strip().upper() for s in lista if str(s or "").strip()))[:MAX_ITENS_LISTA]
-        if not pedidas:
+        todas = list(dict.fromkeys(str(s).strip().upper() for s in lista if str(s or "").strip()))
+        if not todas:
             return {"erro": "Informe ao menos uma série."}
+        pedidas = [s for s in todas if not serie_oculta(s)][:MAX_ITENS_LISTA]
+        if not pedidas:
+            return {"total": 0, "itens": []}  # tudo Sebrae: vazio, sem chamar a rota
         ok, dados = self._chamar("POST", "/api/equipamentos/usuarios-logados", corpo={"series": pedidas})
         if not ok:
             return {"erro": dados}
@@ -776,7 +783,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def equipamento_atual(self, serial: str) -> Optional[Dict[str, Any]]:
         """The row the write will hit, exactly by serial; None when it cannot be read."""
         serial = str(serial or "").strip().upper()
-        if not _ID_ROTA.match(serial) or serie_oculta(serial):
+        if not _ID_ROTA.match(serial) or serie_oculta(serial):  # Sebrae: o Assistente não lê nem edita
             return None
         ok, dados = self._chamar("GET", f"/api/equipamento/{serial}")
         return dados if ok and isinstance(dados, dict) else None

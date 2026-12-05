@@ -22,12 +22,16 @@ def _evento():
         "id": "ev1", "horario": "2026-12-05T10:00:00-03:00",
         "resumo": {
             "total_endpoint": 7, "apelidos_sem_atualizacao": 4, "divergencias_local": 4, "ausentes_em_detalhes": 2,
-            "sem_acesso_7_dias": 4, "ausentes_no_endpoint": 9,
+            "sem_acesso_7_dias": 4, "ausentes_no_endpoint": 2, "apelidos_atualizados": 4,
+            "divergencias_apelidos_manuais": 4,
         },
         "comparacao": {
-            "apelidos_sem_atualizacao": [dict(item) for item in linhas],
+            "apelidos_sem_atualizacao": [{**item, "motivo": "Série duplicada"} for item in linhas],
             "divergencias_local": [dict(item) for item in linhas],
             "sem_acesso_7_dias": [dict(item) for item in linhas],
+            "apelidos_atualizados": [dict(item) for item in linhas],
+            "divergencias_apelidos_manuais": [{**item, "resolucao": "pendente"} for item in linhas],
+            "ausentes_no_endpoint": [{"serie": "NBSEBRAE01", "computador": "PRNOTEAAA01"}, {"serie": "BRJ5512X01", "computador": "PRNOTEAAA03"}],
             "ausentes_em_detalhes": [
                 {"serie": "ZZNOVO0001", "computador": "PRMACAAA09", "ausente_em": ["EquipamentosDetalhes"]},
                 {"serie": "BRJ5512X02", "computador": "PRMACAAA10", "ausente_em": ["EquipamentosDetalhes"]},
@@ -59,7 +63,59 @@ class HistoricoListaTests(unittest.TestCase):
         for campo in ("divergencias_local", "sem_acesso_7_dias", "ausentes_em_detalhes"):
             self.assertEqual(listado[campo], detalhe[campo], campo)
         self.assertEqual(listado["total_endpoint"], 7)
-        self.assertEqual(listado["ausentes_no_endpoint"], 9)  # sem lista no evento: fica o gravado
+        self.assertEqual(listado["ausentes_no_endpoint"], 1)
+        # Todo campo que o chip da lista mostra (historico-puro.ts) ou que o detalhe conta bate com o detalhe.
+        # Por desenho a lista não repete o filtro de Backup/Administrador nem o de apelido manual já resolvido
+        # (`resolucao != "pendente"`): os dados deste teste não têm nenhum dos dois. `apelidos_sem_atualizacao` só bate
+        # aqui porque o motivo é "Série duplicada": o detalhe também descarta linhas por motivo e por cruzamento com
+        # ausentes_no_endpoint e ambiguidades (`filter_update_review_items`), que a lista não refaz.
+        for campo in ("apelidos_atualizados", "apelidos_sem_atualizacao", "divergencias_apelidos_manuais", "divergencias_local",
+                      "sem_acesso_7_dias", "ausentes_em_detalhes", "ausentes_no_endpoint", "correspondencias_ambiguas"):
+            self.assertEqual(listado.get(campo), detalhe.get(campo), campo)
+        self.assertEqual(listado["apelidos_atualizados"], 3)
+        self.assertEqual(listado["divergencias_apelidos_manuais"], 3)
+
+    def _ambiguo(self, ambiguas, registros, bruto):
+        evento = {
+            "id": "ev2", "horario": "2026-12-05T10:00:00-03:00", "resumo": {"correspondencias_ambiguas": bruto},
+            "comparacao": {"tipo_operacao": "atualizacao", "correspondencias_ambiguas": ambiguas, "registros_ambiguos": registros},
+        }
+        servicos = self._servicos()
+        return (
+            self._listar(servicos, evento)["resumo"]["correspondencias_ambiguas"],
+            servicos.comparison_history_for_display(evento)["resumo"]["correspondencias_ambiguas"],
+        )
+
+    def test_duplicidade_sebrae_sem_registro_conta_igual_na_lista_e_no_detalhe(self):
+        duplicidade = {"tipo": "Número de série duplicado", "chave": "NBSEBRAE01", "mensagem": "dup", "fontes": [{"fonte": "EquipamentosDetalhes"}]}
+        self.assertEqual(self._ambiguo([duplicidade], [], 1), (0, 0))  # antes: lista 1, detalhe 0
+        self.assertEqual(self._ambiguo([{**duplicidade, "chave": "NBG11OK001"}], [], 1), (1, 1))
+
+    def test_ambiguidade_simpress_nao_duplicidade_mais_registro_sebrae_conta_igual(self):
+        outra = {"tipo": "Apelido ambíguo", "chave": "PRNOTEAAA02", "mensagem": "x"}
+        registro = {"computador": "PRNOTEAAA01", "serie": "NBSEBRAE01", "fontes": {}, "motivo": "m"}
+        self.assertEqual(self._ambiguo([outra], [registro], 2), (1, 1))  # antes: lista 0, detalhe 1
+
+    def test_ambiguidade_sem_as_duas_listas_fica_bruta(self):
+        evento = {"id": "e3", "horario": "2026-12-05T10:00:00-03:00", "resumo": {"correspondencias_ambiguas": 5},
+                  "comparacao": {"correspondencias_ambiguas": [{"tipo": "Apelido ambíguo", "chave": "A"}]}}
+        self.assertEqual(self._listar(self._servicos(), evento)["resumo"]["correspondencias_ambiguas"], 5)
+
+    def test_painel_refaz_o_resumo_so_do_evento_mais_recente(self):
+        antigo = {**_evento(), "id": "ev0", "horario": "2026-12-01T10:00:00-03:00"}
+        chamadas = []
+        original = history_comparisons.history_listing_summary
+        def contando(evento, cadastro=None):
+            chamadas.append(evento["id"])
+            return original(evento, cadastro)
+        with patch.object(history_comparisons.history_restore, "event_has_restorable_backup", return_value=False), \
+                patch.object(history_comparisons, "history_listing_summary", contando):
+            lista = history_comparisons.history_listing(self._servicos(), [antigo, _evento()], {}, True)["eventos"]
+            completa = history_comparisons.history_listing(self._servicos(), [antigo, _evento()], {})["eventos"]
+        self.assertEqual(chamadas[:1], ["ev1"])  # painel: um só, o mais novo (mesmo vindo depois na lista gravada)
+        self.assertEqual(len(chamadas), 3)  # 1 do painel + 2 da listagem completa
+        self.assertEqual(lista[0]["resumo"], completa[0]["resumo"])
+        self.assertEqual(lista[1]["resumo"], antigo["resumo"])  # os demais ficam brutos: o painel não os lê
 
     def test_listagem_nao_chama_a_visao_de_detalhe(self):
         servicos = self._servicos()

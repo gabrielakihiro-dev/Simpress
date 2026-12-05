@@ -612,3 +612,22 @@ test("no celular Registrar necessidade vira barra fixa embaixo e continua à vis
   expect(depois.fundo).toBeLessThanOrEqual(altura);
   expect(depois.topo).toBeGreaterThanOrEqual(0);
 });
+
+test("série que volta a ser Simpress vira vaga excedente e Desfazer reserva a cancela", async ({ page }) => {
+  await cenario(page);
+  const demanda = await api(page, "/api/cobertura/demandas", { data: "2026-11-21", cidade: "Cidade A", quantidade: 1, perfil: "Padrão", observacao: "Uma vaga" });
+  const demandaId = demanda.id;
+  await api(page, "/api/cobertura/reservas", { demanda_id: demandaId, serie: "SINT-001" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=1");  // vira Sebrae: a reserva some da visão e a vaga reabre
+  await api(page, "/api/cobertura/reservas", { demanda_id: demandaId, serie: "SINT-002" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=0");  // volta a ser Simpress: 2 reservas para 1 vaga
+  await page.goto("/");
+  await abrirCobertura(page);
+  const lista = page.locator("#cobertura-lista-necessidades");
+  await chip(page, "Necessidades");
+  await expect(lista).toContainText("Excedente");
+  await expect(lista).toContainText("Mais reservas do que vagas: desfaça uma reserva.");
+  await lista.getByRole("button", { name: /^Desfazer reserva — SINT-00\d em Cidade A$/ }).click();
+  await confirmacao(page).getByRole("button", { name: "Cancelar reserva", exact: true }).click();
+  await expect(lista).not.toContainText("Excedente");
+});

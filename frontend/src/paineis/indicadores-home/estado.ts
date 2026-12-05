@@ -44,6 +44,7 @@ interface RelatorioProntidao {
 }
 interface Estatisticas {
   total_equipamentos?: unknown;
+  base_importada?: unknown;
   total_unidades?: unknown;
   exportacao_disponivel?: boolean;
   total_alteracoes_exportaveis?: unknown;
@@ -158,10 +159,10 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
     if (element) element.textContent = formatarContagemEstatistica(value);
   }
 
-  // Green dot only while the base holds equipment; amber when it is empty or unreadable.
-  function definirEstadoBase(total: unknown): void {
+  // Green dot only while a base is imported (`base_importada`, which counts the Sebrae rows hidden from the total); amber when empty or unreadable.
+  function definirEstadoBase(baseImportada: unknown): void {
     const dot = elemento("stat-base-dot");
-    if (dot) dot.dataset.state = Number(total) > 0 ? "ready" : "empty";
+    if (dot) dot.dataset.state = baseImportada === true ? "ready" : "empty";
   }
 
   // Load statistics from API
@@ -174,7 +175,7 @@ export function criarIndicadoresHome(context: ContextoIndicadoresHome) {
       });
       if (!statsRequestGate.isCurrent(request.id)) return;
       definirEstatistica("stat-equipamentos", stats.total_equipamentos);
-      definirEstadoBase(stats.total_equipamentos);
+      definirEstadoBase(stats.base_importada);
       const rotuloEquipamentos = elemento("stat-equipamentos-rotulo");
       if (rotuloEquipamentos) rotuloEquipamentos.textContent = pluralize(stats.total_equipamentos as number, "equipamento");
       definirEstatistica("stat-unidades", stats.total_unidades);

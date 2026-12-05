@@ -45,7 +45,7 @@ const criar = (apiFetch, extra = {}) => criarIndicadoresHome({
 const erroApi = status => Object.assign(new Error(`HTTP ${status}`), { status });
 
 test("estatísticas: 409 de importação em andamento mantém os últimos números", comPagina(async ({ nos, avisos }) => {
-  const respostas = [{ total_equipamentos: 20, total_unidades: 3 }, erroApi(409)];
+  const respostas = [{ total_equipamentos: 20, total_unidades: 3, base_importada: true }, erroApi(409)];
   const chamadas = [];
   const acoes = criar(async (url, opcoes) => {
     chamadas.push({ url, signal: opcoes.signal });

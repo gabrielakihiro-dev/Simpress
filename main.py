@@ -125,7 +125,7 @@ from routers.pacote_local import create_pacote_local_router
 from domains import pacote_local as pacote_local_domain
 from domains.pacote_local import PacoteLocalServices
 from domains.monthly_report import sebrae_sources_from_state
-from domains.regras_negocio import serie_do_sebrae, sem_servidor
+from domains.regras_negocio import predicado_serie_do_sebrae, serie_do_sebrae, sem_servidor
 from routers.monthly_report import (
     MonthlyReportServices,
     create_monthly_report_router,
@@ -300,8 +300,8 @@ def _serie_fora_da_simpress(serie: Any, fora: Optional[Mapping[str, bool]] = Non
 
 def _equipamentos_simpress() -> List[Dict[str, Any]]:
     """Cadastro publicado sem os notebooks/Macs do Sebrae (regra e lista); cache e planilha não mudam. Chame com STATE_LOCK."""
-    fora = inventory_state.cadastro_sebrae()
-    return [item for item in inventory_state.equipamentos_cache.values() if not _serie_fora_da_simpress(item.get("serial"), fora)]
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())  # lista do config lida uma vez
+    return [item for item in inventory_state.equipamentos_cache.values() if not fora_da_simpress(item.get("serial"))]
 
 
 def _filtro_backup_kwargs() -> Dict[str, Any]:
@@ -1856,8 +1856,8 @@ def _buscar_equipamentos_por_termo(q: str) -> List[Dict[str, Any]]:
 
 
     current_index = inventory_state.current_search_index(_inventory_state_services)
-    fora = inventory_state.cadastro_sebrae()
-    return [item for item in search_normalized_equipment_index(current_index, term) if not _serie_fora_da_simpress(item.get("serial"), fora)]
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return [item for item in search_normalized_equipment_index(current_index, term) if not fora_da_simpress(item.get("serial"))]
 
 
 def _sugerir_usuario_busca(q: str) -> str:
@@ -1865,8 +1865,8 @@ def _sugerir_usuario_busca(q: str) -> str:
     term = _normalizar_termo_busca(q)
     if not term:
         return ""
-    fora = inventory_state.cadastro_sebrae()
-    visiveis = [e for e in inventory_state.current_search_index(_inventory_state_services) if not _serie_fora_da_simpress(e[2].get("serial"), fora)]
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    visiveis = [e for e in inventory_state.current_search_index(_inventory_state_services) if not fora_da_simpress(e[2].get("serial"))]
     return suggest_user_term(visiveis, term, _normalizar_termo_busca)
 
 
@@ -1877,8 +1877,8 @@ def _listar_equipamentos_indexados() -> List[Dict[str, Any]]:
 
 def _listar_equipamentos_simpress_indexados() -> List[Dict[str, Any]]:
     """Mesma lista sem os notebooks/Macs do Sebrae, para a busca e a listagem da Home."""
-    fora = inventory_state.cadastro_sebrae()
-    return [item for item in _listar_equipamentos_indexados() if not _serie_fora_da_simpress(item.get("serial"), fora)]
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return [item for item in _listar_equipamentos_indexados() if not fora_da_simpress(item.get("serial"))]
 
 
 def _get_stats_snapshot() -> Dict[str, Any]:
@@ -2108,7 +2108,7 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
 
 
 def _dashboard_comparison_events() -> List[Dict[str, Any]]:
-    eventos = get_historico_comparacoes()["eventos"]
+    eventos = get_historico_comparacoes_painel()["eventos"]  # resumo só do mais recente: o painel lê só ele
     if not eventos:
         return eventos
     # The list endpoint omits the detailed comparison; the panel only reads the newest event,
@@ -2298,6 +2298,7 @@ excluir_comparacao_historica = _inventory_history_exports.excluir_comparacao_his
 exportar_historico_comparacoes_excel = _inventory_history_exports.exportar_historico_comparacoes_excel
 get_comparacao_historica = _inventory_history_exports.get_comparacao_historica
 get_historico_comparacoes = _inventory_history_exports.get_historico_comparacoes
+get_historico_comparacoes_painel = _inventory_history_exports.get_historico_comparacoes_painel
 salvar_anotacao_comparacao = _inventory_history_exports.salvar_anotacao_comparacao
 salvar_anotacao_comparacao_historica = _inventory_history_exports.salvar_anotacao_comparacao_historica
 resolver_divergencia_apelido_manual = _inventory_history_exports.resolver_divergencia_apelido_manual

@@ -527,5 +527,67 @@ class CoberturaStoreTests(unittest.TestCase):
         self.assertEqual(self.store.ler()["disponibilidade"]["SINT001"]["cidade"], "Cidade A")
 
 
+class CoberturaVisaoSebraeTests(unittest.TestCase):
+    """Uma entrega escondida (série que virou Sebrae) não ocupa vaga nem fecha a necessidade; nada é apagado."""
+
+    def test_entrega_escondida_nao_fecha_a_necessidade(self):
+        def c(mapa):
+            return Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
+
+        def entregar(estado, serie, mapa, demanda_id):
+            estado, _ = cov.registrar_disponibilidade(estado, c(mapa), serie=serie, situacao="disponivel", cidade="Cidade A")
+            estado, reserva = cov.reservar(estado, c(mapa), demanda_id=demanda_id, serie=serie)
+            return estado, reserva
+
+        def receber(estado, reserva, mapa):
+            estado, reserva = kit_completo(estado, reserva)
+            estado, mov = cov.preparar_movimentacao(estado, c(mapa), reserva["id"], reserva["rev"], tipo="local")
+            return cov.mudar_estado_movimentacao(
+                estado, c(mapa), mov["id"], mov["rev"], "recebida", recebido_por="Pessoa Sintética", data="2026-11-06",
+            )[0]
+
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c({}), data="2026-11-20", cidade="Cidade A", quantidade=2)
+        estado, reserva = entregar(estado, "NBG10-001", {}, demanda["id"])
+        estado = receber(estado, reserva, {})  # entregue quando ainda era Simpress
+        mapa = {"NBG10001": True, "NBG11001": False, "NBG11002": False}  # depois o G10 passa a ser do Sebrae
+        estado, r1 = entregar(estado, "NBG11-001", mapa, demanda["id"])
+        estado, r2 = entregar(estado, "NBG11-002", mapa, demanda["id"])
+        estado = receber(estado, r1, mapa)
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")  # 1 entrega visível de 2
+        vagas = cov.build_coverage(cov.sem_sebrae(estado, mapa), HOJE)["vagas"]
+        self.assertEqual([(v["situacao"], v["serie"]) for v in vagas], [("entregue", "NBG11-001"), ("atendivel", "NBG11-002")])
+        estado = receber(estado, estado["reservas"][r2["id"]], mapa)
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+        self.assertEqual(sum(1 for m in estado["movimentacoes"].values() if m["serie"] == "NBG10-001"), 1)  # nada se perdeu
+
+    def test_cancelar_demanda_ignora_movimentacao_escondida_e_cancela_reserva_escondida(self):
+        mapa = {"NBG10001": True}
+        contexto = Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), ctx(), data="2026-11-20", cidade="Cidade A", quantidade=1)
+        estado, _ = cov.registrar_disponibilidade(estado, ctx(), serie="NBG10-001", situacao="disponivel", cidade="Cidade A")
+        estado, reserva = cov.reservar(estado, ctx(), demanda_id=demanda["id"], serie="NBG10-001")
+        estado, _ = cov.cancelar_demanda(estado, contexto, demanda["id"], demanda["rev"])
+        self.assertEqual(estado["reservas"][reserva["id"]]["estado"], "cancelada")
+
+    def test_serie_que_volta_a_ser_simpress_vira_excedente_sem_apagar_nada(self):
+        def c(mapa):
+            return Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
+
+        escondida = {"NBG10001": True, "NBG11001": False}
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c({}), data="2026-11-20", cidade="Cidade A", quantidade=1)
+        for serie in ("NBG10-001", "NBG11-001"):
+            estado, _ = cov.registrar_disponibilidade(estado, c({}), serie=serie, situacao="disponivel", cidade="Cidade A")
+        estado, _ = cov.reservar(estado, c({}), demanda_id=demanda["id"], serie="NBG10-001")
+        estado, segunda = cov.reservar(estado, c(escondida), demanda_id=demanda["id"], serie="NBG11-001")  # G10 virou Sebrae: a vaga está livre
+        agora = cov.build_coverage(cov.sem_sebrae(estado, {}), HOJE)  # cadastro corrigido: G10 volta a ser Simpress
+        self.assertEqual([(v["situacao"], v["serie"]) for v in agora["vagas"]], [("atendivel", "NBG10-001"), ("excedente", "NBG11-001")])
+        self.assertEqual(agora["vagas"][1]["motivo"], cov.AVISO_EXCEDENTE)
+        self.assertEqual(agora["vagas"][1]["reserva_id"], segunda["id"])
+        self.assertEqual(agora["contagens"], {"atendivel": 1, "condicionada": 0, "sem_cobertura": 0, "entregue": 0})
+        estado, _ = cov.cancelar_reserva(estado, c({}), segunda["id"], segunda["rev"])
+        depois = cov.build_coverage(cov.sem_sebrae(estado, {}), HOJE)["vagas"]
+        self.assertEqual([v["situacao"] for v in depois], ["atendivel"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -343,7 +343,7 @@ class HistoricoMixin:
         if oculta:
             registro = None  # Sebrae: responde como "não encontrado", sem dado do cadastro nem do histórico
         com_s: Optional[Dict[str, Any]] = None
-        if not serie.startswith("S") and not oculta:
+        if not serie.startswith("S") and not oculta and not serie_oculta("S" + serie):
             ok_s, dados_s = self._chamar("GET", f"/api/equipamento/S{serie}")
             if ok_s and isinstance(dados_s, dict) and e_macbook(dados_s):
                 com_s = dados_s  # Endpoint serial without the leading S equals the Simpress one with it (MacBook).
@@ -352,8 +352,6 @@ class HistoricoMixin:
             registro = com_s
 
         causas: Dict[str, str] = {}
-        if is_sebrae_owned_notebook_serial(serie):
-            causas["serie_sebrae_ignorada"] = "A série é de notebook do Sebrae e é ignorada nas comparações."
         if is_curitiba_hostname_exception(host) or (registro is not None and is_curitiba_hostname_exception(str(registro.get("apelido") or ""))):
             causas["hostname_curitiba_sem_divergencia_local"] = (
                 "Hostnames PRNOTESJP*, PRNOTERL* e PRNOTEARC* são de Curitiba e não geram divergência de localidade."

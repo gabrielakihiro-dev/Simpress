@@ -139,17 +139,19 @@ function ItemNecessidade({ vaga, visao, ctx }: { vaga: Vaga; visao: Visao; ctx: 
   const acao = modelo.acaoDaVaga(vaga);
   const espera = acao?.tipo === "reservar_espera" ? acao : null;
   const cancelavel = Boolean(demanda) && vaga.indice === 1 && demanda?.estado === "aberta";
+  const excedente = vaga.situacao === "excedente" ? modelo.reservasAbertas(ler().dados).find(r => r.id === vaga.reserva_id) : undefined;
   return (
     <li className="cob__item">
-      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k">{`${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>
+      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k">{vaga.situacao === "excedente" ? "extra" : `${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>
       <span className="cob__k">{`${modelo.formatarData(vaga.data)} · ${vaga.perfil || "—"}${vaga.monitor ? " + monitor" : ""}`}</span>
       <Grupo classe="cob__selos">
         {modelo.selosDaVaga(vaga).map((selo: { texto: string; status: string }, n: number) => <Selo key={n} {...selo} />)}
         {vaga.motivo ? <span className="cob__nota">{vaga.motivo}</span> : null}
       </Grupo>
       {vaga.serie ? <span className="cob__k">Série <span className="cob__serie">{vaga.serie}</span></span> : null}
-      {ctx.escrita && (espera || cancelavel) ? (
+      {ctx.escrita && (espera || cancelavel || excedente) ? (
         <Grupo classe="cob__acoes">
+          {excedente ? <Botao rotulo="Desfazer reserva" variante="perigo" aoClicar={() => cancelarReserva(excedente)} rotuloAcessivel={`Desfazer reserva — ${excedente.serie} em ${vaga.cidade}`} /> : null}
           {espera ? <Botao rotulo={espera.rotulo} variante="secundario" aoClicar={() => ctx.aoReservar(espera, vaga)} rotuloAcessivel={`${espera.rotulo} — ${vaga.serie || ""} para ${vaga.cidade}`} /> : null}
           {demanda && cancelavel ? <Botao rotulo="Cancelar necessidade" variante="perigo" aoClicar={() => cancelarNecessidade(demanda)} rotuloAcessivel={`Cancelar necessidade de ${demanda.cidade}`} /> : null}
         </Grupo>

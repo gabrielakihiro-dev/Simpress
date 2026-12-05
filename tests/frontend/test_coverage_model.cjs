@@ -30,6 +30,12 @@ test("selos usam os rótulos aprovados, situação primeiro", () => {
   assert.equal(m.selosDaVaga(dados.vagas[3])[1].texto, "Kit pronto");
 });
 
+test("vaga excedente tem selo próprio e não oferece reservar", () => {
+  const vaga = { demanda_id: "d", situacao: "excedente", serie: "S1", reserva_id: "r1", selos: [], motivo: "Mais reservas do que vagas: desfaça uma reserva." };
+  assert.deepEqual(m.selosDaVaga(vaga), [{ texto: "Excedente", status: "alerta" }]);
+  assert.equal(m.acaoDaVaga(vaga), null);
+});
+
 test("contagens das abas contam só registros abertos", () => {
   assert.deepEqual(m.contagensAbas(dados), { necessidades: 4, disponiveis: 2, reservas: 2, movimento: 2, devolucoes: 1 });
   assert.deepEqual(m.contagensAbas(null), { necessidades: 0, disponiveis: 0, reservas: 0, movimento: 0, devolucoes: 0 });
