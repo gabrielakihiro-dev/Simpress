@@ -9,6 +9,8 @@ Desenho: https://claude.ai/artifact/WY2S1AXYTDGqg5vVwjGLpB
 > **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) implementado, aguardando revisão.
 >
 > **Status do PR 2 (05/12/2026, conferido no código):** fora deste PR, sem tela: `Coletas geradas` (a tela de histórico; o arquivo `data/state/coleta_pecas_historico.json` já é gravado a cada geração, mas não há tela para vê-lo), o seletor `Modelo de e-mail` e `Editar modelos de e-mail`. O modelo de e-mail "Coleta de peças" é criado de novo se for excluído e o localStorage for limpo (sinalizador `simpress_coleta_modelo_email_criado`). O assunto `Solicitação de Coleta - NF {nf}` aparece com `{nf}` literal se o modelo for aberto na Home F1, porque só a Coleta troca o `{nf}` pelo número da NF.
+>
+> **Ajustes do PR 2 (05/12/2026):** Transporte (botão e tecla T) abre a Transferência; "Gerar planilha" fica desativado até os dados padrão carregarem (`Tentar ler os dados padrão de novo` libera); geração que falha invalida a planilha anterior; falha no modelo de e-mail abre o e-mail com o assunto padrão; "Voltar ao modelo da planilha" fica desativado sem modelo válido; Ctrl+Enter e campos da Coleta não tocam no rascunho da Transferência. Detalhes: `docs/cockpit-prompts/04-transporte-tres-colunas.md` e `docs/guias/manual_usuario.md` §6A.
 
 ## Registro da aprovação (04/12/2026)
 
