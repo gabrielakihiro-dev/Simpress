@@ -4,8 +4,8 @@ openpyxl não serve aqui: ao salvar, perde as caixas de texto, o VML dos botões
 textos. O motor copia as partes do modelo byte a byte e reescreve só workbook, rels, ``[Content_Types].xml``, a tabela de
 textos, a aba, o desenho, o VML, os ctrlProps e ``docProps``; nenhuma parte passa por ElementTree (ele renomeia prefixos
 citados em ``mc:Ignorable`` e o Excel pediria reparo). O arquivo gerado sai só com a aba APOIO_013, sem ``customXml``,
-``docProps/custom.xml``, autor, caminho de pasta, cabeçalho/rodapé, ``printerSettings`` nem ``descr``/``title`` das formas
-do modelo.
+``docProps/custom.xml``, autor, caminho de pasta, cabeçalho/rodapé, ``printerSettings``, texto alternativo
+(``descr``/``title`` das formas, ``alt``/``o:title`` do VML, ``altText`` dos controles) nem links das formas do modelo.
 
 LGPD: nome, matrícula e telefone nunca vão a log nem ao histórico (que guarda só data, NF, quantidade, estado e horário).
 Mensagens e log nunca repetem conteúdo do modelo: só códigos fixos. Plano: ``docs/planos/coleta-pecas-e-anexos-outlook.md``.
@@ -87,6 +87,7 @@ _ATRIBUTO = re.compile(r"""([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _CELULA = re.compile(r"<c\b(?P<attrs>[^>]*?)(?:/>|>(?P<inner>.*?)</c>)", re.S)
 _ANCORA = re.compile(r"<xdr:twoCellAnchor\b.*?</xdr:twoCellAnchor>", re.S)
 _DATA = re.compile(r"[0-9]{2}/[0-9]{2}/[0-9]{4}")
+_RESTO_TAG = r"""(?:[^>"']|"[^"]*"|'[^']*')*"""  # resto de uma tag; aceita ">" dentro de valor entre aspas
 
 
 class ErroColeta(Exception):
@@ -163,6 +164,12 @@ def _chave(texto: str) -> str:
 
 def _attrs(trecho: str) -> Dict[str, str]:
     return {nome: html.unescape(dupla if dupla is not None else simples) for nome, dupla, simples in _ATRIBUTO.findall(trecho)}
+
+
+def _sem_atributos(texto: str, tag: str, nomes: str) -> str:
+    """Tira os atributos ``nomes`` (regex) de cada tag ``tag`` (regex do nome); o resto da tag fica igual."""
+    atributo = re.compile(rf"""\s(?:{nomes})\s*=\s*(?:"[^"]*"|'[^']*')""")
+    return re.sub(rf"<{tag}\b{_RESTO_TAG}>", lambda achado: atributo.sub("", achado.group(0)), texto)
 
 
 def _attr_id(attrs: Dict[str, str]) -> Optional[str]:
@@ -493,9 +500,11 @@ def _montar_aba(modelo: _Modelo, valores: Dict[str, str]) -> Tuple[str, Optional
         return re.sub(r"<v>\s*[0-9]+\s*</v>", f"<v>{novo}</v>", achado.group(0), count=1)
 
     texto = _CELULA.sub(trocar, texto)
-    # LGPD: cabeçalho/rodapé podem ter nome de pessoa; printerSettings sai do pacote, então o r:id dele também.
+    # LGPD: cabeçalho/rodapé e texto alternativo dos controles podem ter nome de pessoa; printerSettings sai do pacote,
+    # então o r:id dele também.
     texto = re.sub(r"<headerFooter\b[^>]*/>|<headerFooter\b.*?</headerFooter>", "", texto, flags=re.S)
-    texto = re.sub(r"<pageSetup\b[^>]*>", lambda achado: re.sub(r'\s[\w.-]+:id="[^"]*"', "", achado.group(0)), texto)
+    texto = _sem_atributos(texto, "pageSetup", r"[\w.-]+:id")
+    texto = _sem_atributos(texto, r"(?:[\w.-]+:)?controlPr", "altText")
     if modelo.sst_parte is None:
         return texto, None
     original = modelo.partes[modelo.sst_parte].decode("utf-8")
@@ -533,12 +542,10 @@ def _montar_desenho(modelo: _Modelo, valores: Dict[str, str]) -> str:
         trocas.append((ancora.start(), ancora.end(), novo))
     for inicio, fim_trecho, novo in sorted(trocas, reverse=True):
         texto = texto[:inicio] + novo + texto[fim_trecho:]
-    # LGPD: texto alternativo (descr/title) das formas pode trazer nome de pessoa; o resto da forma fica igual.
-    return re.sub(
-        r"<(?:[\w.-]+:)?cNvPr\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>",
-        lambda achado: re.sub(r"""\s(?:descr|title)\s*=\s*(?:"[^"]*"|'[^']*')""", "", achado.group(0)),
-        texto,
-    )
+    # LGPD: texto alternativo (descr/title) e links (hlinkClick/hlinkHover, ex.: mailto) das formas podem trazer dado
+    # pessoal; a forma fica. A relação do link sai em _montar.
+    texto = re.sub(rf"<((?:[\w.-]+:)?hlink(?:Click|Hover))\b{_RESTO_TAG}?(?:/>|>.*?</\1>)", "", texto, flags=re.S)
+    return _sem_atributos(texto, r"(?:[\w.-]+:)?cNvPr", "descr|title")
 
 
 def _montar_radios(modelo: _Modelo, estado: str) -> Dict[str, str]:
@@ -559,7 +566,7 @@ def _montar_radios(modelo: _Modelo, estado: str) -> Dict[str, str]:
                 raise _ModeloDiferente("botoes")
             trecho = trecho[: alvo.start()] + "<x:Checked>1</x:Checked>\n   " + trecho[alvo.start():]
         vml = vml[: forma.start()] + trecho + vml[forma.end():]
-    saida[modelo.vml] = vml
+    saida[modelo.vml] = _sem_atributos(vml, "v:shape", "alt|o:title")  # LGPD: texto alternativo; NOVAS/USADAS ficam
     return saida
 
 
@@ -640,6 +647,9 @@ def _montar(modelo: _Modelo, valores: Dict[str, str], estado: str) -> bytes:
     rels_aba = [rel for rel in _ler_rels(partes, modelo.aba) if not rel.tipo.endswith("/printerSettings")]
     novas[_rels_de(modelo.aba)] = _reescrever_rels(partes, modelo.aba, rels_aba)
     filtradas = {livro: rels_livro, modelo.aba: rels_aba}
+    if _rels_de(modelo.desenho) in partes:  # links das formas (removidos em _montar_desenho) levam junto a relação
+        filtradas[modelo.desenho] = [r for r in _ler_rels(partes, modelo.desenho) if not r.tipo.endswith("/hyperlink")]
+        novas[_rels_de(modelo.desenho)] = _reescrever_rels(partes, modelo.desenho, filtradas[modelo.desenho])
     if sst is not None and modelo.sst_parte is not None:
         novas[modelo.sst_parte] = sst.encode("utf-8")
     novas[modelo.desenho] = _montar_desenho(modelo, valores).encode("utf-8")

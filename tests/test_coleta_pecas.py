@@ -93,7 +93,8 @@ def _aba_apoio(indices: Dict[str, int]) -> str:
         '</headerFooter>'
         '<drawing r:id="rId2"/><legacyDrawing r:id="rId3"/>'
         '<mc:AlternateContent><mc:Choice Requires="x14"><controls>'
-        '<control shapeId="2167" r:id="rId4" name="Option Button 1"/>'
+        '<control shapeId="2167" r:id="rId4" name="Option Button 1">'
+        f'<controlPr defaultSize="0" autoPict="0" altText="a &gt; {SENTINELA}_ALT_CONTROLE"/></control>'
         '<control shapeId="2168" r:id="rId5" name="Option Button 2"/>'
         "</controls></mc:Choice></mc:AlternateContent></worksheet>"
     )
@@ -116,11 +117,13 @@ def _desenho() -> str:
         extra = '<a:p><a:endParaRPr lang="pt-BR" sz="1000"/></a:p>' if numero == 1 else ""
         # Texto alternativo da forma (pode ter nome de pessoa no modelo real): não pode sair no arquivo gerado.
         alt = f' descr="a > b {SENTINELA}_DESCR" title=\'{SENTINELA}_TITULO\'' if numero == 1 else ""
+        # Link da forma (mailto com nome de pessoa): elemento e relação não podem sair.
+        link = f'><a:hlinkHover r:id="rId2" tooltip="{SENTINELA}_DICA"></a:hlinkHover></xdr:cNvPr>' if numero == 2 else "/>"
         ancoras.append(
             f'<xdr:twoCellAnchor><xdr:from><xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{linha}</xdr:row>'
             f'<xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{col + 1}</xdr:col><xdr:colOff>0</xdr:colOff>'
             f'<xdr:row>{linha + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink="">'
-            f'<xdr:nvSpPr><xdr:cNvPr id="{numero + 1}" name="CaixaDeTexto {numero}"{alt}/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr>'
+            f'<xdr:nvSpPr><xdr:cNvPr id="{numero + 1}" name="CaixaDeTexto {numero}"{alt}{link}<xdr:cNvSpPr txBox="1"/></xdr:nvSpPr>'
             '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
             '</a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr vertOverflow="clip" wrap="square" rtlCol="0" anchor="t"/>'
             f'<a:lstStyle/><a:p><a:pPr algn="l"/>{runs}<a:endParaRPr lang="pt-BR" sz="1000"/></a:p>{extra}'
@@ -134,7 +137,7 @@ def _desenho() -> str:
         'hidden="1"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>NOVAS'
         "</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"
         '<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0'
-        '</xdr:rowOff></xdr:from><xdr:ext cx="10" cy="10"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="30" name="Imagem 1"/>'
+        '</xdr:rowOff></xdr:from><xdr:ext cx="10" cy="10"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="30" name="Imagem 1"><a:hlinkClick r:id="rId2"/></xdr:cNvPr>'
         '<xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch>'
         '</xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/>'
         "</xdr:oneCellAnchor>"
@@ -150,7 +153,8 @@ def _desenho() -> str:
 def _vml() -> str:
     def forma(numero: int, rotulo: str, marcado: bool, primeiro: bool) -> str:
         return (
-            f'<v:shape id="_x0000_s{numero}" type="#_x0000_t201" style="position:absolute" o:insetmode="auto">'
+            f'<v:shape id="_x0000_s{numero}" type="#_x0000_t201" style="position:absolute" o:insetmode="auto"'
+            f' alt="{SENTINELA}_ALT_VML {rotulo}" o:title=\'{SENTINELA}_TITULO_VML\'>'
             f'<v:textbox o:singleclick="f"><div style="text-align:left"><font face="Arial" size="160">{rotulo}</font>'
             '</div></v:textbox><x:ClientData ObjectType="Radio"><x:MoveWithCells/><x:Anchor>1, 0, 19, 0, 2, 0, 20, 0'
             f"</x:Anchor><x:AutoFill>False</x:AutoFill>{'<x:Checked>1</x:Checked>' if marcado else ''}<x:NoThreeD/>"
@@ -236,7 +240,9 @@ def modelo_sintetico(tres_abas: bool = True) -> bytes:
         ]),
         "xl/printerSettings/printerSettings1.bin": f"\x00{SENTINELA}_IMPRESSORA\x00".encode("utf-16-le"),
         "xl/drawings/drawing1.xml": _desenho(),
-        "xl/drawings/_rels/drawing1.xml.rels": _rels([("rId1", R + "image", "../media/image1.png")]),
+        "xl/drawings/_rels/drawing1.xml.rels": _rels([
+            ("rId1", R + "image", "../media/image1.png"), ("rId2", R + "hyperlink", f"mailto:{SENTINELA}_EMAIL@exemplo.invalid"),
+        ]).replace('Target="mailto:', 'TargetMode="External" Target="mailto:'),
         "xl/media/image1.png": b"\x89PNG\r\n\x1a\nsintetico",
         "xl/drawings/vmlDrawing1.vml": _vml(),
         "xl/ctrlProps/ctrlProp1.xml": _ctrl(True, True),
@@ -473,6 +479,30 @@ class MotorTest(Base):
         ids = set(re.findall(r'Id="([^"]+)"', rels_aba))
         self.assertTrue(set(re.findall(r'\sr:id="([^"]+)"', aba)) <= ids)
         self.assertEqual(ids, {"rId2", "rId3", "rId4", "rId5"})
+
+    def test_sem_texto_alternativo_dos_botoes_nem_links_das_formas(self) -> None:
+        modelo = partes_de(self.modelo.read_bytes())
+        self.assertIn(b"altText=", modelo["xl/worksheets/sheet1.xml"])
+        self.assertIn(b"o:title=", modelo["xl/drawings/vmlDrawing1.vml"])
+        self.assertIn(b"hlinkClick", modelo["xl/drawings/drawing1.xml"])
+        _, dados = self.gerar(estado="NOVAS")
+        partes = partes_de(dados)
+        aba = partes["xl/worksheets/sheet1.xml"].decode("utf-8")
+        vml = partes["xl/drawings/vmlDrawing1.vml"].decode("utf-8")
+        desenho = partes["xl/drawings/drawing1.xml"].decode("utf-8")
+        rels_desenho = partes["xl/drawings/_rels/drawing1.xml.rels"].decode("utf-8")
+        self.assertNotIn("altText", aba)
+        self.assertEqual(len(re.findall(r"<controlPr\b", aba)), 1)  # o controle fica, só sem o texto alternativo
+        self.assertEqual(len(re.findall(r"<control\b", aba)), 2)
+        self.assertNotIn(" alt=", vml)
+        self.assertNotIn("o:title", vml)
+        self.assertEqual(len(re.findall(r"<v:shape\b", vml)), 2)
+        self.assertEqual(estado_radios(partes), {"NOVAS": (True, True), "USADAS": (False, False)})  # rótulos visíveis
+        self.assertNotIn("hlink", desenho)
+        self.assertNotIn("hyperlink", rels_desenho)
+        self.assertNotIn("mailto", rels_desenho)
+        self.assertIn('Id="rId1"', rels_desenho)  # a imagem continua ligada
+        self.assertIn('<xdr:cNvPr id="30" name="Imagem 1"></xdr:cNvPr>', desenho)
 
     def test_part_name_do_content_types_sem_diferenciar_maiusculas(self) -> None:
         trocar_no_modelo(self.modelo, "[Content_Types].xml", 'PartName="/xl/styles.xml"', 'PartName="/XL/Styles.xml"')
