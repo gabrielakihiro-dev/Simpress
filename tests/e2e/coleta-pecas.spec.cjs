@@ -287,7 +287,8 @@ test("digitar na Coleta não suja o rascunho da Transferência", async ({ page }
   await page.getByRole("button", { name: "Transferência de equipamento" }).click();
   await page.locator("#btn-nova-transferencia").click();
   await expect(page.locator("#modal-confirmar-acao")).toBeHidden();
-  // Controle positivo: um campo da própria Transferência marca o rascunho.
+  // Controle positivo: um campo da própria Transferência marca o rascunho (o reset acima leva à Home; volta ao Transporte).
+  await page.locator("#tab-retirada-entrega").click();
   await abrirEtapaTransporte(page, 3);
   await page.locator("#entrega-obs").fill("abc");
   await page.locator("#btn-nova-transferencia").click();
@@ -301,7 +302,7 @@ test("abrirAbaTransporteDoEquipamento (Home) volta ao modo Transferência", asyn
   await expect(page.locator("#coleta-titulo")).toBeHidden();
 });
 
-test("geração que falha limpa a planilha anterior; Voltar ao modelo desliga sem modelo", async ({ page, isMobile }) => {
+test("geração que falha limpa a planilha anterior", async ({ page, isMobile }) => {
   const s = await preparar(page);
   await page.locator("#coleta-agora").click();
   await preencher(page);
