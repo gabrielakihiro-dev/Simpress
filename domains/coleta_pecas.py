@@ -5,7 +5,9 @@ textos. O motor copia as partes do modelo byte a byte e reescreve só workbook, 
 textos, a aba, o desenho, o VML, os ctrlProps e ``docProps``; nenhuma parte passa por ElementTree (ele renomeia prefixos
 citados em ``mc:Ignorable`` e o Excel pediria reparo). O arquivo gerado sai só com a aba APOIO_013, sem ``customXml``,
 ``docProps/custom.xml``, autor, caminho de pasta, cabeçalho/rodapé, ``printerSettings``, texto alternativo
-(``descr``/``title`` das formas, ``alt``/``o:title`` do VML, ``altText`` dos controles) nem links das formas do modelo.
+(``descr``/``title`` das formas, ``alt``/``o:title`` do VML, ``altText`` dos controles) nem links das formas do modelo
+(``hlinkClick``/``hlinkHover``/``hlinkMouseOver`` e a relação, ``href`` do VML), ``o:title`` de ``v:imagedata`` nem
+``display``/``tooltip`` dos links da aba.
 
 LGPD: nome, matrícula e telefone nunca vão a log nem ao histórico (que guarda só data, NF, quantidade, estado e horário).
 Mensagens e log nunca repetem conteúdo do modelo: só códigos fixos. Plano: ``docs/planos/coleta-pecas-e-anexos-outlook.md``.
@@ -505,6 +507,7 @@ def _montar_aba(modelo: _Modelo, valores: Dict[str, str]) -> Tuple[str, Optional
     texto = re.sub(r"<headerFooter\b[^>]*/>|<headerFooter\b.*?</headerFooter>", "", texto, flags=re.S)
     texto = _sem_atributos(texto, "pageSetup", r"[\w.-]+:id")
     texto = _sem_atributos(texto, r"(?:[\w.-]+:)?controlPr", "altText")
+    texto = _sem_atributos(texto, "hyperlink", "display|tooltip")  # texto exibido/dica do link podem ter nome
     if modelo.sst_parte is None:
         return texto, None
     original = modelo.partes[modelo.sst_parte].decode("utf-8")
@@ -542,9 +545,9 @@ def _montar_desenho(modelo: _Modelo, valores: Dict[str, str]) -> str:
         trocas.append((ancora.start(), ancora.end(), novo))
     for inicio, fim_trecho, novo in sorted(trocas, reverse=True):
         texto = texto[:inicio] + novo + texto[fim_trecho:]
-    # LGPD: texto alternativo (descr/title) e links (hlinkClick/hlinkHover, ex.: mailto) das formas podem trazer dado
-    # pessoal; a forma fica. A relação do link sai em _montar.
-    texto = re.sub(rf"<((?:[\w.-]+:)?hlink(?:Click|Hover))\b{_RESTO_TAG}?(?:/>|>.*?</\1>)", "", texto, flags=re.S)
+    # LGPD: texto alternativo (descr/title) e links (hlinkClick/hlinkHover/hlinkMouseOver, ex.: mailto) das formas
+    # podem trazer dado pessoal; a forma fica. A relação do link sai em _montar.
+    texto = re.sub(rf"<((?:[\w.-]+:)?hlink(?:Click|Hover|MouseOver))\b{_RESTO_TAG}?(?:/>|>.*?</\1>)", "", texto, flags=re.S)
     return _sem_atributos(texto, r"(?:[\w.-]+:)?cNvPr", "descr|title")
 
 
@@ -566,7 +569,9 @@ def _montar_radios(modelo: _Modelo, estado: str) -> Dict[str, str]:
                 raise _ModeloDiferente("botoes")
             trecho = trecho[: alvo.start()] + "<x:Checked>1</x:Checked>\n   " + trecho[alvo.start():]
         vml = vml[: forma.start()] + trecho + vml[forma.end():]
-    saida[modelo.vml] = _sem_atributos(vml, "v:shape", "alt|o:title")  # LGPD: texto alternativo; NOVAS/USADAS ficam
+    # LGPD: texto alternativo e link (href) das formas e título das imagens; NOVAS/USADAS ficam.
+    vml = _sem_atributos(vml, "v:shape", "alt|o:title|href")
+    saida[modelo.vml] = _sem_atributos(vml, "v:imagedata", "o:title")
     return saida
 
 

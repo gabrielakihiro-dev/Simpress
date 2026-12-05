@@ -504,6 +504,38 @@ class MotorTest(Base):
         self.assertIn('Id="rId1"', rels_desenho)  # a imagem continua ligada
         self.assertIn('<xdr:cNvPr id="30" name="Imagem 1"></xdr:cNvPr>', desenho)
 
+    def test_link_do_texto_da_forma_sai_sem_deixar_r_id_orfao(self) -> None:
+        # hlinkMouseOver no rPr/endParaRPr (copiados para o texto gerado), auto-fechado e com filhos.
+        trocar_no_modelo(self.modelo, "xl/drawings/drawing1.xml", '<a:rPr lang="pt-BR" sz="1000"/>',
+                         '<a:rPr lang="pt-BR" sz="1000"><a:hlinkMouseOver r:id="rId2"/></a:rPr>')
+        trocar_no_modelo(self.modelo, "xl/drawings/drawing1.xml", '<a:endParaRPr lang="pt-BR" sz="1000"/>',
+                         f'<a:endParaRPr lang="pt-BR" sz="1000"><a:hlinkMouseOver r:id="rId2" tooltip="{SENTINELA}_DICA">'
+                         '<a:extLst/></a:hlinkMouseOver></a:endParaRPr>')
+        _, dados = self.gerar()
+        partes = partes_de(dados)
+        desenho = partes["xl/drawings/drawing1.xml"].decode("utf-8")
+        ids = set(re.findall(r'Id="([^"]+)"', partes["xl/drawings/_rels/drawing1.xml.rels"].decode("utf-8")))
+        self.assertNotIn("hlinkMouseOver", desenho)
+        self.assertTrue(set(re.findall(r'\sr:(?:id|embed|link|pict)="([^"]+)"', desenho)) <= ids)
+        self.assertIn("<a:rPr", desenho)  # a formatação do texto fica
+
+    def test_sem_link_do_vml_nem_texto_do_link_interno_da_aba(self) -> None:
+        trocar_no_modelo(self.modelo, "xl/drawings/vmlDrawing1.vml", 'o:insetmode="auto"',
+                         f'o:insetmode="auto" href="mailto:{SENTINELA}_HREF@exemplo.invalid"')
+        trocar_no_modelo(self.modelo, "xl/drawings/vmlDrawing1.vml", '<v:textbox ',
+                         f'<v:imagedata o:title="{SENTINELA}_IMAGEM"/><v:textbox ')
+        trocar_no_modelo(self.modelo, "xl/worksheets/sheet1.xml", "<pageMargins ",
+                         f'<hyperlinks><hyperlink ref="A1" location="\'APOIO_013\'!A2" display="{SENTINELA}_EXIBIDO" '
+                         f'tooltip="{SENTINELA}_DICA_ABA"/></hyperlinks><pageMargins ')
+        _, dados = self.gerar()
+        partes = partes_de(dados)
+        vml = partes["xl/drawings/vmlDrawing1.vml"].decode("utf-8")
+        aba = partes["xl/worksheets/sheet1.xml"].decode("utf-8")
+        self.assertNotIn(SENTINELA, vml + aba)
+        self.assertEqual(len(re.findall(r"<v:imagedata\b", vml)), 2)  # a imagem fica, só sem o título
+        self.assertIn('<hyperlink ref="A1" location="\'APOIO_013\'!A2"/>', aba)  # o link interno fica
+        self.assertEqual(estado_radios(partes), {"NOVAS": (False, False), "USADAS": (True, True)})
+
     def test_part_name_do_content_types_sem_diferenciar_maiusculas(self) -> None:
         trocar_no_modelo(self.modelo, "[Content_Types].xml", 'PartName="/xl/styles.xml"', 'PartName="/XL/Styles.xml"')
         _, dados = self.gerar()
