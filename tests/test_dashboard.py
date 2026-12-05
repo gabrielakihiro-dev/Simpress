@@ -388,6 +388,25 @@ class HostnamesAtualizadosNoPainelTests(unittest.TestCase):
         dados = self.client(lambda: {"aplicados": {"S1": "B"}, "itens": itens}).get("/api/painel").json()
         self.assertEqual(dados["hostnames_atualizados"], {"total": 1, "itens": itens})
 
+    def test_selo_e_lista_sem_notebook_do_sebrae(self):
+        itens = [
+            {"serie": "NBSEBRAE01", "hostname_anterior": "A", "hostname_novo": "B"},  # notebook não-G11 no cadastro
+            {"serie": "NBG11OK001", "hostname_anterior": "C", "hostname_novo": "D"},  # G11 no cadastro
+            {"serie": "BRJ5512X01", "hostname_anterior": "E", "hostname_novo": "F"},  # série padrão Simpress
+            {"serie": "FORADOCAD1", "hostname_anterior": "G", "hostname_novo": "H"},  # só no Endpoint, fora do padrão
+        ]
+        cadastro = {"NBSEBRAE01": True, "NBG11OK001": False, "BRJ5512X01": False}
+        router, _ = create_dashboard_router(DashboardServices(
+            get_hostnames_atualizados=lambda: {"itens": itens}, get_cadastro_sebrae=lambda: cadastro,
+            get_equipment=lambda: [], get_stats=lambda: {}, get_comparison_events=lambda: [],
+            categories=CATEGORIES, categorize=categorize,
+        ))
+        app = FastAPI()
+        app.include_router(router)
+        dados = TestClient(app).get("/api/painel").json()["hostnames_atualizados"]
+        self.assertEqual([i["serie"] for i in dados["itens"]], ["NBG11OK001", "BRJ5512X01"])
+        self.assertEqual(dados["total"], 2)
+
     def test_sem_servico_e_nulo_e_erro_vira_lista_vazia_sem_hostname_no_log(self):
         self.assertIsNone(make_client([], []).get("/api/painel").json()["hostnames_atualizados"])
 

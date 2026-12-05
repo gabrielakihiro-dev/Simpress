@@ -255,6 +255,7 @@ from routers.automation import AutomationRouteServices, create_automation_router
 from routers.sebrae_dashboard import SebraeDashboardServices, create_sebrae_dashboard_router
 from domains import sebrae_novos, sebrae_cruzamento, sebrae_vinculos, sebrae_finalizacao, sebrae_os_recusadas, os_marcas_finalizacao
 from domains import sebrae_arquivo
+from domains import coverage as coverage_domain
 from domains.chrome_automation import ChromeAutomationRunner, default_contract, live_lock_owner
 from domains.sebrae_agendamento import AgendadorSebrae, caminhos_padrao as sebrae_caminhos_padrao
 from domains.dashboard_agendamento import AgendadorDashboard
@@ -290,13 +291,16 @@ WORKBOOK_PARSE_ADMISSION = threading.BoundedSemaphore(MAX_CONCURRENT_WORKBOOK_PA
 logger = logging.getLogger(__name__)
 
 
+def _serie_fora_da_simpress(serie: Any, fora: Optional[Mapping[str, bool]] = None) -> bool:
+    """Predicado único das telas: série do Sebrae pela regra do cadastro ou pela lista; só filtra resposta, nunca o cache."""
+    mapa = inventory_state.cadastro_sebrae() if fora is None else fora
+    return bool(mapa.get(normalize_reference_value(serie))) or e_serie_sebrae(serie)
+
+
 def _equipamentos_simpress() -> List[Dict[str, Any]]:
     """Cadastro publicado sem os notebooks/Macs do Sebrae (regra e lista); cache e planilha não mudam. Chame com STATE_LOCK."""
     fora = inventory_state.cadastro_sebrae()
-    return [
-        item for item in inventory_state.equipamentos_cache.values()
-        if not fora.get(normalize_reference_value(item.get("serial"))) and not e_serie_sebrae(item.get("serial"))
-    ]
+    return [item for item in inventory_state.equipamentos_cache.values() if not _serie_fora_da_simpress(item.get("serial"), fora)]
 
 
 def _filtro_backup_kwargs() -> Dict[str, Any]:
@@ -1567,6 +1571,7 @@ _alias_change_services = alias_changes.AliasChangeServices(
     manual_users_file=lambda: MANUAL_USERS_FILE,
     load_manual_users=lambda: load_manual_users(),
     read_entra_directory=lambda: entra_users.read_directory(ENTRA_USERS_FILE),
+    serie_fora_da_simpress=_serie_fora_da_simpress,
 )
 
 # Registered directly on the app, before /api/equipamento/{serial}, so the fixed
@@ -1849,7 +1854,8 @@ def _buscar_equipamentos_por_termo(q: str) -> List[Dict[str, Any]]:
 
 
     current_index = inventory_state.current_search_index(_inventory_state_services)
-    return search_normalized_equipment_index(current_index, term)
+    fora = inventory_state.cadastro_sebrae()
+    return [item for item in search_normalized_equipment_index(current_index, term) if not _serie_fora_da_simpress(item.get("serial"), fora)]
 
 
 def _sugerir_usuario_busca(q: str) -> str:
@@ -1857,12 +1863,20 @@ def _sugerir_usuario_busca(q: str) -> str:
     term = _normalizar_termo_busca(q)
     if not term:
         return ""
-    return suggest_user_term(inventory_state.current_search_index(_inventory_state_services), term, _normalizar_termo_busca)
+    fora = inventory_state.cadastro_sebrae()
+    visiveis = [e for e in inventory_state.current_search_index(_inventory_state_services) if not _serie_fora_da_simpress(e[2].get("serial"), fora)]
+    return suggest_user_term(visiveis, term, _normalizar_termo_busca)
 
 
 def _listar_equipamentos_indexados() -> List[Dict[str, Any]]:
-    """Todos os equipamentos da base na ordem do índice de busca."""
+    """Todos os equipamentos da base na ordem do índice de busca (cruzamento do Sebrae precisa do cadastro inteiro)."""
     return [entry[2] for entry in inventory_state.current_search_index(_inventory_state_services)]
+
+
+def _listar_equipamentos_simpress_indexados() -> List[Dict[str, Any]]:
+    """Mesma lista sem os notebooks/Macs do Sebrae, para a busca e a listagem da Home."""
+    fora = inventory_state.cadastro_sebrae()
+    return [item for item in _listar_equipamentos_indexados() if not _serie_fora_da_simpress(item.get("serial"), fora)]
 
 
 def _get_stats_snapshot() -> Dict[str, Any]:
@@ -1947,7 +1961,7 @@ equipment_search_router, _equipment_search_exports = create_equipment_search_rou
     normalize=_normalizar_termo_busca,
     categories=_CATEGORIAS_EQUIPAMENTO,
     get_stats=_get_stats_snapshot,
-    list_all=_listar_equipamentos_indexados,
+    list_all=_listar_equipamentos_simpress_indexados,
     suggest=_sugerir_usuario_busca,
 ))
 buscar_seriais = _equipment_search_exports.buscar_seriais
@@ -1988,6 +2002,7 @@ coverage_router, _coverage_exports = create_coverage_router(CoverageServices(
     hoje=lambda: datetime.now().date(),
     manutencao=lambda: manutencao_dos_chamados(TICKET_REPORT_FILE, sebrae_novos.caminhos_padrao(STATE_DIR).existentes),
     cadastro=_coverage_equipment_snapshot,
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
     history_file=lambda: TRANSFER_HISTORY_FILE,
 ))
 app.include_router(coverage_router)
@@ -2011,7 +2026,9 @@ def _backups_equipment_snapshot() -> List[Dict[str, Any]]:
 def _backups_estado_cobertura() -> Optional[Dict[str, Any]]:
     """Estado da Cobertura ou ``None`` se ilegível (o cálculo vira limitação, sem bloqueio de cobertura)."""
     try:
-        return CoberturaStore(COVERAGE_FILE, COVERAGE_ARCHIVE_FILE, TRANSACTION_ROOT).ler()
+        return coverage_domain.sem_sebrae(
+            CoberturaStore(COVERAGE_FILE, COVERAGE_ARCHIVE_FILE, TRANSACTION_ROOT).ler(), inventory_state.cadastro_sebrae(),
+        )
     except CoberturaIlegivel:
         return None
 
@@ -2335,7 +2352,9 @@ def _equipment_dossier_header(serial: str) -> Optional[Dict[str, Any]]:
     clean_serial = serial.strip().upper()
     with STATE_LOCK:
         equipment = inventory_state.equipamentos_cache.get(clean_serial)
-        return None if equipment is None else {"serie": clean_serial, "modelo": str(equipment.get("modelo") or "")}
+        if equipment is None or _serie_fora_da_simpress(clean_serial):
+            return None
+        return {"serie": clean_serial, "modelo": str(equipment.get("modelo") or "")}
 
 
 def _sebrae_tickets() -> Dict[str, List[Tuple[str, Dict[str, str]]]]:

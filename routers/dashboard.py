@@ -439,6 +439,8 @@ def _hostnames_atualizados_summary(services: DashboardServices) -> Optional[Dict
         return None
     try:
         bruto = services.get_hostnames_atualizados().get("itens", [])
+        # Linhas do índice de apelidos do Endpoint: série fora do cadastro é só do Endpoint (arquivo gravado não muda).
+        bruto = sem_servidor(bruto, _cadastro_sebrae(services), so_endpoint=True)
         itens = [
             {chave: str(item.get(chave) or "") for chave in ("serie", "hostname_anterior", "hostname_novo")}
             for item in bruto if isinstance(item, dict)

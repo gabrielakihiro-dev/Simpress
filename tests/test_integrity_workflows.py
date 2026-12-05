@@ -1296,7 +1296,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
 
     def test_invall_is_joined_by_normalized_serial_for_site_and_search_without_rewriting_details(self):
         make_details(self.details, [
-            ("S-1", "ALIAS-LOCAL", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("S-1", "ALIAS-LOCAL", "Modelo A G11", "Maringá", "Notebook", "87000000"),
             ("DUP", "ALIAS-DUP", "Modelo B", "Londrina", "Notebook", "86000000"),
             ("NO-SOURCE", "ALIAS-KEEP", "Modelo C", "Ponta Grossa", "Notebook", "84000000"),
             ("DETAIL-DUP", "ALIAS-DETAIL-DUP-A", "Modelo D", "Pato Branco", "Notebook", "85500000"),
@@ -2859,15 +2859,15 @@ class WorkflowIntegrityTests(unittest.TestCase):
         }
         self.comparison_history.write_text(json.dumps([event]), encoding="utf-8")
 
-        with patch.object(
-            main,
-            "comparison_history_for_display",
-            side_effect=AssertionError("a listagem não deve transformar todas as linhas"),
-        ):
-            listed = main.get_historico_comparacoes()
+        # 05/12/2026: a contagem da lista passa pela mesma visão do detalhe (resumo igual ao summary), sem gravar nada.
+        listed = main.get_historico_comparacoes()
 
         self.assertEqual(listed["total"], 1)
-        self.assertEqual(listed["eventos"][0]["resumo"], event["resumo"])
+        self.assertEqual(listed["eventos"][0]["resumo"]["total_endpoint"], event["resumo"]["total_endpoint"])
+        self.assertEqual(
+            listed["eventos"][0]["resumo"],
+            main.comparison_history_for_display(event)["resumo"],
+        )
         self.assertEqual(list(self.shared_annotations.glob("*.json")), [])
         self.assertEqual(list(self.pending_annotations.glob("*.json")), [])
 
@@ -3931,7 +3931,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_search_reuses_pre_normalized_inventory_values(self):
         inventory_state.equipamentos_cache = {
             "SN-1": {
-                "serial": "SN-1", "modelo": "Notebook One", "tipo": "Notebook",
+                "serial": "SN-1", "modelo": "Notebook One G11", "tipo": "Notebook",
                 "apelido": "HOST-ONE", "retirada_cnpj": "12.345.678/0001-90",
             },
             "SN-2": {"serial": "SN-2", "modelo": "Monitor Two", "tipo": "Monitor", "apelido": "HOST-TWO"},
@@ -3982,15 +3982,15 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_notebook_search_returns_installation_cnpj_for_every_synchronized_series(self):
         source_rows = [
             (
-                "SN-1", "HOST-1", "Notebook Modelo 1", "Maringá", "Notebook",
+                "SN-1", "HOST-1", "Notebook Modelo 1 G11", "Maringá", "Notebook",
                 "87000000", "12.345.678/0001-90",
             ),
             (
-                "SN-2", "HOST-2", "Notebook Modelo 2", "Londrina", "Notebook",
+                "SN-2", "HOST-2", "Notebook Modelo 2 G11", "Londrina", "Notebook",
                 "86000000", "98.765.432/0001-10",
             ),
             (
-                "SN-3", "HOST-3", "Notebook Modelo 3", "Foz do Iguaçu", "Notebook",
+                "SN-3", "HOST-3", "Notebook Modelo 3 G11", "Foz do Iguaçu", "Notebook",
                 "85852010", "45.678.901/0001-23",
             ),
         ]

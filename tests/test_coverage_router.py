@@ -163,6 +163,40 @@ class CoverageRouterTests(unittest.TestCase):
         self.assertEqual(erro["detail"]["motivo"], "fora_do_inventario")
         self.assertFalse(self.state.exists())
 
+    def test_notebook_do_sebrae_pelo_cadastro_completo_e_recusado_e_escondido(self):
+        mapa = {}
+        self.mapa = mapa
+        router, _ = create_coverage_router(CoverageServices(
+            state_file=lambda: self.state, archive_file=lambda: self.archive, transaction_root=lambda: self.root,
+            hoje=lambda: self.hoje, agora=lambda: "2026-11-06T09:00:00-03:00", manutencao=lambda: self.manutencao,
+            cadastro=lambda: self.cadastro, cadastro_sebrae=lambda: self.mapa,
+        ))
+        app = FastAPI()
+        app.include_router(router)
+        client = TestClient(app)
+        corpo = {"estado": "disponivel", "cidade": "Cidade A"}
+        client.post("/api/cobertura/demandas", json={"data": "2026-11-20", "cidade": "Cidade A", "quantidade": 3})
+        for serie in ("NBSEB-001", "NBG11-001", "BRJ5512-01"):  # gravados antes de a regra existir (mapa vazio)
+            self.assertEqual(client.post("/api/cobertura/disponibilidade", json={"serie": serie, **corpo}).status_code, 200)
+        disponiveis = lambda: sorted(d["serie"] for d in client.get("/api/cobertura").json()["disponiveis"])  # noqa: E731
+        self.assertEqual(len(disponiveis()), 3)
+        gravado = self.state.read_text(encoding="utf-8")
+
+        self.mapa = {"NBSEB001": True, "NBG11001": False, "BRJ551201": False}
+        self.assertEqual(disponiveis(), ["BRJ5512-01", "NBG11-001"])  # o Sebrae some da lista e dos KPIs
+        leitura = client.get("/api/cobertura").json()
+        self.assertNotIn("NBSEB001", leitura["casos"]["disponibilidade"])
+        demanda_id = next(iter(leitura["casos"]["demandas"]))
+        for rota, corpo_post in (
+            ("/api/cobertura/disponibilidade", {"serie": "NBSEB-001", **corpo}),
+            ("/api/cobertura/devolucoes", {"serie": "NBSEB-001", "data_prevista": "2026-11-15"}),
+            ("/api/cobertura/reservas", {"demanda_id": demanda_id, "serie": "NBSEB-001"}),
+        ):
+            resposta = client.post(rota, json=corpo_post)
+            self.assertEqual((rota, resposta.status_code, resposta.json()["detail"]["motivo"]), (rota, 422, "fora_do_inventario"))
+        self.assertEqual(client.post("/api/cobertura/reservas", json={"demanda_id": demanda_id, "serie": "NBG11-001"}).status_code, 200)
+        self.assertEqual(self.state.read_text(encoding="utf-8").count("NBSEB-001"), gravado.count("NBSEB-001"))  # arquivo não é apagado
+
     def test_prnotesjp_conta_como_curitiba(self):
         self.cadastro = [{"serial": "SINT-007", "apelido": "PRNOTESJP0042", "retirada_cidade": "São José dos Pinhais"}]
         registro = self.post("/api/cobertura/disponibilidade", {"serie": "SINT-007", "estado": "disponivel"})

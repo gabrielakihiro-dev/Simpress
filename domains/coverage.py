@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 
 from domains.equipment_search import normalize_search_term
-from domains.regras_negocio import hostname_de_curitiba, series_sebrae
+from domains.regras_negocio import hostname_de_curitiba, serie_fora_pela_regra, series_sebrae
 from domains.sebrae_cruzamento import CIDADE_CURITIBA
 
 Estado = Dict[str, Any]
@@ -97,6 +97,8 @@ class Contexto:
     agora: str
     manutencao: Manutencao = Manutencao()
     cadastro: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Cadastro COMPLETO (série normalizada -> notebook/Mac do Sebrae); `cadastro` acima já vem sem eles.
+    cadastro_sebrae: Mapping[str, bool] = field(default_factory=dict)
 
 
 # ----------------------------------------------------------------------------------------------- normalização
@@ -107,9 +109,24 @@ def chave_serie(serie: Any) -> str:
     return "".join(c for c in normalize_search_term(serie) if c.isalnum())
 
 
-def eh_sebrae(serie: Any) -> bool:
-    """Série própria da Sebrae (lida de config/cliente.json a cada chamada; sem configuração, nenhuma é)."""
-    return chave_serie(serie) in series_sebrae()
+def eh_sebrae(serie: Any, cadastro_sebrae: Optional[Mapping[str, bool]] = None) -> bool:
+    """Série própria da Sebrae: lista de config/cliente.json (lida a cada chamada) ou, com o mapa do cadastro
+    completo, notebook/Mac fora da regra Simpress. Sem configuração nem mapa, nenhuma é."""
+    return chave_serie(serie) in series_sebrae() or (cadastro_sebrae is not None and bool(cadastro_sebrae) and serie_fora_pela_regra(serie, cadastro_sebrae))
+
+
+def sem_sebrae(estado: Mapping[str, Any], cadastro_sebrae: Optional[Mapping[str, bool]]) -> Dict[str, Any]:
+    """Cópia do estado sem os registros de série do Sebrae (a Cobertura escondida, o arquivo intacto)."""
+    def fora(registro: Any, *chaves: str) -> bool:
+        return any(eh_sebrae(registro.get(c), cadastro_sebrae) for c in chaves if registro.get(c))
+
+    saida = dict(estado)
+    saida["disponibilidade"] = {
+        k: r for k, r in estado.get("disponibilidade", {}).items() if not eh_sebrae(r.get("serie") or k, cadastro_sebrae)
+    }
+    for secao, chaves in (("reservas", ("serie",)), ("devolucoes", ("serie",)), ("movimentacoes", ("serie", "serie_recebida"))):
+        saida[secao] = {k: r for k, r in estado.get(secao, {}).items() if not fora(r, *chaves)}
+    return saida
 
 
 def dobrar(texto: Any) -> str:
@@ -561,7 +578,7 @@ def registrar_disponibilidade(
         raise CoberturaErro("dados_invalidos", 422, "Informe a série.", campo="serie")
     if situacao not in SITUACOES_DISPONIBILIDADE:
         raise CoberturaErro("dados_invalidos", 422, "Situação de disponibilidade desconhecida.", campo="estado")
-    if eh_sebrae(chave):
+    if eh_sebrae(chave, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     atual = novo["disponibilidade"].get(chave)
     if atual is not None:
@@ -611,7 +628,7 @@ def registrar_devolucao(
     chave = chave_serie(serie)
     if not chave:
         raise CoberturaErro("dados_invalidos", 422, "Informe a série.", campo="serie")
-    if eh_sebrae(chave):
+    if eh_sebrae(chave, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     for dev in novo["devolucoes"].values():
         if chave_serie(dev.get("serie")) == chave and dev.get("estado") == "prevista":
@@ -709,7 +726,7 @@ def reservar(
         devolucao = _buscar(novo, "devolucoes", devolucao_id, "Devolução")
         _exigir_estado(devolucao, ("prevista",), "A devolução")
         serie = devolucao.get("serie")
-    if eh_sebrae(serie):
+    if eh_sebrae(serie, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     bloqueio = motivo_bloqueio(novo, serie, ctx.hoje, ctx.manutencao, para_espera=devolucao is not None)
     if bloqueio is not None:
@@ -896,7 +913,7 @@ def mudar_estado_movimentacao(
 def _conferir_serie_recebida(estado: Estado, ctx: Contexto, serie: str) -> None:
     """A série que chegou não pode ter outro destino (reserva, movimentação, devolução ou entrega), ser do Sebrae nem
     estar em manutenção. A falta de disponibilidade confirmada não impede: a máquina já está na vaga."""
-    if eh_sebrae(serie):
+    if eh_sebrae(serie, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     bloqueio = motivo_bloqueio(estado, serie, ctx.hoje, ctx.manutencao)
     if bloqueio is not None and bloqueio["motivo"] in MOTIVOS_CONFLITO:
