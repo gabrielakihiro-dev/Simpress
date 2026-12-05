@@ -25,7 +25,7 @@ Regras de negócio em `domains/coverage.py`, gravação em `domains/coverage_sto
 - Na divergência, `Corrigir série recebida` só aceita série livre: série do Sebrae ou em manutenção dá 422 `serie_indisponivel`; série com outra reserva, movimentação ou devolução, ou já entregue em outra vaga (`serie_entregue`), dá 409 `conflito_reserva`.
 - Arquivamento D6: casos fechados há mais de 30 dias e sem ligação com um caso aberto vão para o arquivo de arquivados na mesma transação de qualquer escrita. A leitura (`GET /api/cobertura`) não grava nada. Links antigos continuam abrindo (`GET /api/cobertura/casos/{caso_id}`).
 - Nada é escrito em SoftExpert, SharePoint, UX, Endpoint ou outro sistema externo.
-- Notebook/Mac do Sebrae (05/12/2026): pela regra do cadastro inteiro (`Contexto.cadastro_sebrae`, via `CoverageServices.cadastro_sebrae`) ou pela lista `series_sebrae_fora`; reservar, confirmar e devolver respondem 422 `fora_do_inventario` e os registros já gravados somem da listagem, dos casos e dos KPIs (`sem_sebrae`); o arquivo `operacao_cobertura*.json` não é regravado. Demandas não são escondidas.
+- Notebook/Mac do Sebrae (05/12/2026): pela regra do cadastro inteiro (`Contexto.cadastro_sebrae`, via `CoverageServices.cadastro_sebrae`) ou pela lista `series_sebrae_fora`; reservar, confirmar e devolver respondem 422 `fora_do_inventario` e os registros já gravados somem da listagem, dos casos e dos KPIs (`sem_sebrae`); o arquivo `operacao_cobertura*.json` não é regravado. Demandas não são escondidas. Reserva antiga de uma série que virou do Sebrae não ocupa vaga: capacidade e `demanda_sem_vaga` contam só o que a tela mostra, e a reserva fica no arquivo.
 
 ## Tela
 
@@ -71,7 +71,6 @@ Backlog, não regra: itens conferidos no código (07/11/2026) e ainda sem decis�
 `tests/test_coverage.py`, `tests/test_coverage_router.py`, `tests/test_coverage_transporte.py`, `tests/test_assistant_cobertura.py`, `tests/frontend/test_coverage_model.cjs`, `tests/frontend/test_cobertura_transporte.cjs` e `tests/e2e/cobertura.spec.cjs`. Imagens de referência (claro, escuro, desktop, celular) dos blocos Necessidades e Reservas: `tests/e2e/react-g6.spec.cjs`, arquivos `cobertura-necessidades-*` e `cobertura-reservas-*`.
 
 ## Regras movidas do AGENTS.md (10/11/2026)
-
 
 Texto integral das seções que ficavam no `AGENTS.md` da raiz até 10/11/2026. O resumo e o índice continuam no `AGENTS.md`.
 

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from core.errors import DomainValidationError
 from domains.assistant_lgpd import SEM_USUARIO, limpar_texto_sensivel
 from domains.os_observacoes import chave_os
-from domains.regras_negocio import cadastro_e_macbook
+from domains.regras_negocio import cadastro_e_macbook, serie_do_sebrae
 
 # Limits keep the text returned to the model inside its context window.
 MAX_ITENS_LISTA = 20
@@ -131,3 +131,10 @@ def sanitizar_equipamento(equip: Any) -> Dict[str, Any]:
 def e_macbook(equip: Dict[str, Any]) -> bool:
     """Same test as Simpress (categorize_equipment): 'MACBOOK' in the type or the model."""
     return cadastro_e_macbook(equip.get("categoria"), equip.get("tipo"), equip.get("modelo"))
+
+
+def serie_oculta(serie: Any) -> bool:
+    """Notebook/Mac do Sebrae fica fora da visão Simpress: o Assistente responde como "não encontrado"."""
+    from domains import inventory_state  # local: este módulo é folha e o estado importa muita coisa
+
+    return serie_do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()), inventory_state.cadastro_sebrae())

@@ -197,6 +197,31 @@ class CoverageRouterTests(unittest.TestCase):
         self.assertEqual(client.post("/api/cobertura/reservas", json={"demanda_id": demanda_id, "serie": "NBG11-001"}).status_code, 200)
         self.assertEqual(self.state.read_text(encoding="utf-8").count("NBSEB-001"), gravado.count("NBSEB-001"))  # arquivo não é apagado
 
+    def test_reserva_antiga_de_serie_que_virou_sebrae_nao_ocupa_vaga(self):
+        self.mapa = {}
+        router, _ = create_coverage_router(CoverageServices(
+            state_file=lambda: self.state, archive_file=lambda: self.archive, transaction_root=lambda: self.root,
+            hoje=lambda: self.hoje, agora=lambda: "2026-11-06T09:00:00-03:00", manutencao=lambda: self.manutencao,
+            cadastro=lambda: self.cadastro, cadastro_sebrae=lambda: self.mapa,
+        ))
+        app = FastAPI()
+        app.include_router(router)
+        client = TestClient(app)
+        demanda = client.post("/api/cobertura/demandas", json={"data": "2026-11-20", "cidade": "Cidade A", "quantidade": 1}).json()
+        for serie in ("NBG10-001", "NBG11-001"):
+            client.post("/api/cobertura/disponibilidade", json={"serie": serie, "estado": "disponivel", "cidade": "Cidade A"})
+        self.assertEqual(client.post("/api/cobertura/reservas", json={"demanda_id": demanda["id"], "serie": "NBG10-001"}).status_code, 200)
+
+        self.mapa = {"NBG10001": True, "NBG11001": False}  # o G10 passa a ser do Sebrae
+        leitura = client.get("/api/cobertura").json()
+        self.assertEqual([v["situacao"] for v in leitura["vagas"]], ["atendivel"])  # a tela mostra a vaga livre, sem a reserva escondida
+        resposta = client.post("/api/cobertura/reservas", json={"demanda_id": demanda["id"], "serie": "NBG11-001"})
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        gravado = json.loads(self.state.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(r["serie"] for r in gravado["reservas"].values()), ["NBG10-001", "NBG11-001"])  # a antiga fica
+        leitura = client.get("/api/cobertura").json()
+        self.assertEqual(len(leitura["casos"]["reservas"]), 1)  # KPIs e casos batem com a ocupação visível
+
     def test_prnotesjp_conta_como_curitiba(self):
         self.cadastro = [{"serial": "SINT-007", "apelido": "PRNOTESJP0042", "retirada_cidade": "São José dos Pinhais"}]
         registro = self.post("/api/cobertura/disponibilidade", {"serie": "SINT-007", "estado": "disponivel"})

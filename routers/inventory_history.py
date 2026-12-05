@@ -114,13 +114,12 @@ def create_inventory_history_router(services: InventoryHistoryServices) -> Tuple
     # One cache per router instance (the tests build several); the lock only guards dict reads and updates.
     annotation_cache: Dict[str, Any] = {"key": None, "records": None}
     annotation_cache_lock = threading.Lock()
-    summary_cache: Dict[int, tuple] = {}  # resumo da listagem com a regra Simpress/Sebrae, por comparação e mapa
 
     @router.get("/api/historico-comparacoes")
     def get_historico_comparacoes():
         history = services.load_comparison_history()
         annotations = history_comparisons.listing_annotation_records(services, annotation_cache, annotation_cache_lock)
-        return history_comparisons.history_listing(services, history, annotations, summary_cache)
+        return history_comparisons.history_listing(services, history, annotations)
 
     @router.get("/api/historico-comparacoes/exportar/excel")
     def exportar_historico_comparacoes_excel(data: str = Query(..., min_length=10, max_length=10, pattern=r"^\d{4}-\d{2}-\d{2}$")):

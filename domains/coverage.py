@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 
 from domains.equipment_search import normalize_search_term
-from domains.regras_negocio import hostname_de_curitiba, serie_fora_pela_regra, series_sebrae
+from domains.regras_negocio import hostname_de_curitiba, serie_do_sebrae
 from domains.sebrae_cruzamento import CIDADE_CURITIBA
 
 Estado = Dict[str, Any]
@@ -112,7 +112,7 @@ def chave_serie(serie: Any) -> str:
 def eh_sebrae(serie: Any, cadastro_sebrae: Optional[Mapping[str, bool]] = None) -> bool:
     """Série própria da Sebrae: lista de config/cliente.json (lida a cada chamada) ou, com o mapa do cadastro
     completo, notebook/Mac fora da regra Simpress. Sem configuração nem mapa, nenhuma é."""
-    return chave_serie(serie) in series_sebrae() or (cadastro_sebrae is not None and bool(cadastro_sebrae) and serie_fora_pela_regra(serie, cadastro_sebrae))
+    return serie_do_sebrae(serie, cadastro_sebrae)
 
 
 def sem_sebrae(estado: Mapping[str, Any], cadastro_sebrae: Optional[Mapping[str, bool]]) -> Dict[str, Any]:
@@ -689,7 +689,9 @@ def cancelar_devolucao(estado: Estado, ctx: Contexto, devolucao_id: str, rev: An
     return novo, devolucao
 
 
-def _vagas_ocupadas(estado: Mapping[str, Any], demanda_id: str) -> int:
+def _vagas_ocupadas(estado: Mapping[str, Any], demanda_id: str, cadastro_sebrae: Optional[Mapping[str, bool]] = None) -> int:
+    """Conta só o que a tela mostra: reserva ou movimentação de série hoje do Sebrae não ocupa vaga (continua no arquivo)."""
+    estado = sem_sebrae(estado, cadastro_sebrae)
     reservas = sum(
         1 for r in estado["reservas"].values() if r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera")
     )
@@ -714,7 +716,7 @@ def reservar(
         raise CoberturaErro("dados_invalidos", 422, "Informe a série ou a devolução, não as duas.", campo="serie")
     demanda = _buscar(novo, "demandas", demanda_id, "Necessidade")
     _exigir_estado(demanda, ("aberta",), "A necessidade")
-    if _vagas_ocupadas(novo, demanda_id) >= int(demanda.get("quantidade") or 0):
+    if _vagas_ocupadas(novo, demanda_id, ctx.cadastro_sebrae) >= int(demanda.get("quantidade") or 0):
         raise CoberturaErro("demanda_sem_vaga", 409, "Todas as vagas desta necessidade já têm máquina.", id=demanda_id)
     if ctx.manutencao.ilegivel and not manutencao_conferida:
         raise CoberturaErro(

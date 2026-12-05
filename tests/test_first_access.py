@@ -100,7 +100,7 @@ class FirstAccessTests(unittest.TestCase):
     def import_pair(self, zipped=False, client=None):
         source = self.root / "origem.xlsx"
         endpoint = self.root / "endpoint.xlsx"
-        make_details(source, [("S-1", "HOST-OLD", "Notebook A", "Curitiba", "Notebook", "80000000", "12.345.678/0001-90")],
+        make_details(source, [("S-1", "HOST-OLD", "Notebook G11", "Curitiba", "Notebook", "80000000", "12.345.678/0001-90")],
                      complete_details_headers(["NumeroSerie", "Apelido", "Modelo", "Cidade", "Tipo", "CEP"]))
         make_endpoint(endpoint, [("S-1", "HOST-NEW")])
         data = source.read_bytes()
@@ -148,7 +148,7 @@ class FirstAccessTests(unittest.TestCase):
     def test_fresh_clone_previews_zip_before_confirming_initial_inventory(self):
         endpoint = fixtures._endpoint_bytes([("SN-PREVIEW", "HOST-NEW")])
         details = archive_bytes([("simpress.xlsx", fixtures._details_bytes([
-            ("SN-PREVIEW", "HOST-OLD", "Modelo A", "Curitiba", "Notebook", "80000000"),
+            ("SN-PREVIEW", "HOST-OLD", "Modelo G11", "Curitiba", "Notebook", "80000000"),
         ]))])
         preview = asyncio.run(main.previsualizar_planilhas(
             UploadFile(filename="endpoint.xlsx", file=io.BytesIO(endpoint)),

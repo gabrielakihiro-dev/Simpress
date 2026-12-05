@@ -18,6 +18,7 @@ from domains.history_annotations import (
 from domains.history_export import history_display_files
 from domains import history_restore
 from domains.history_restore import HistoryRestoreServices, comparison_event_type
+from domains.inventory_comparison import sem_servidor_da_lista
 
 
 logger = logging.getLogger(__name__)
@@ -371,56 +372,44 @@ def history_event_summary(event: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-_CATEGORIAS_COM_LISTA = (
+_CAMPOS_CONTADOS = (
     "apelidos_atualizados", "apelidos_sem_atualizacao", "sem_acesso_7_dias", "ausentes_no_endpoint",
-    "ausentes_em_detalhes", "divergencias_local", "correspondencias_ambiguas", "registros_ambiguos",
-    "divergencias_apelidos_manuais", "series_sem_mapeamento", "mudancas_usuarios",
+    "ausentes_em_detalhes", "divergencias_local", "registros_ambiguos",
+    "divergencias_apelidos_manuais", "mudancas_usuarios",
 )
 
 
-def history_listing_summary(
-    services: HistoryComparisonServices, event: Dict[str, Any], cache: Optional[Dict[int, tuple]] = None,
-    cadastro: Any = None,
-) -> Dict[str, Any]:
-    """Resumo da listagem = `summary` da visão de detalhe (mesma `comparison_history_for_display`, com a regra
-    Simpress/Sebrae). Evento sem listas, só com `resumo` gravado, fica bruto.
+def history_listing_summary(event: Dict[str, Any], cadastro: Any = None) -> Dict[str, Any]:
+    """Resumo da listagem: o gravado, com cada contagem refeita sobre a lista do evento pela regra Simpress/Sebrae.
 
-    shortcut: memorizado pela identidade da comparação e do mapa; apelido manual ou usuário mudado sem novo evento
-    só aparece na contagem quando o histórico ou o cadastro mudar (o detalhe sempre recalcula).
+    Só olha as listas gravadas (nunca a visão de detalhe, que relê apelidos e Entra); campo sem lista no evento
+    e evento antigo só com `resumo` ficam brutos.
+
+    shortcut: não repete os filtros de apelido manual e de Backup do detalhe; a contagem pode diferir dele só nisso.
     """
+    resumo = history_event_summary(event)
     comparison = event.get("comparacao")
-    raw = history_event_summary(event)
-    if not isinstance(comparison, dict) or not any(isinstance(comparison.get(c), list) for c in _CATEGORIAS_COM_LISTA):
-        return raw
-    entry = cache.get(id(comparison)) if cache is not None else None
-    if entry is not None and entry[0] is comparison and entry[1] is cadastro:
-        return dict(entry[2])
-    try:
-        view = services.comparison_history_for_display(event).get("resumo")
-    except Exception:
-        # A contagem é opcional; a listagem precisa abrir.
-        logger.exception("Falha ao aplicar a regra Simpress/Sebrae ao resumo do histórico.")
-        return raw
-    if not isinstance(view, dict):
-        return raw
-    result = dict(view) if isinstance(event.get("resumo"), dict) else {**raw, **view}
-    if cache is not None:
-        cache[id(comparison)] = (comparison, cadastro, result)
-    return dict(result)
+    if not isinstance(comparison, dict) or not cadastro:
+        return resumo
+    for campo in _CAMPOS_CONTADOS:
+        lista = comparison.get(campo)
+        if campo in resumo and isinstance(lista, list):
+            resumo[campo] = len(sem_servidor_da_lista(campo, lista, cadastro))
+    registros = comparison.get("registros_ambiguos")
+    if "correspondencias_ambiguas" in resumo and isinstance(registros, list):  # duplicidade de série vira registro
+        retirados = len(registros) - len(sem_servidor_da_lista("registros_ambiguos", registros, cadastro))
+        resumo["correspondencias_ambiguas"] = max(0, int(resumo["correspondencias_ambiguas"] or 0) - retirados)
+    return resumo
 
 
 def history_listing(
     services: HistoryComparisonServices,
     history: List[Dict[str, Any]],
     annotations: Dict[tuple, Dict[str, Any]],
-    summary_cache: Optional[Dict[int, tuple]] = None,
 ) -> Dict[str, Any]:
     eventos = []
     provider = getattr(services, "cadastro_sebrae", None)
     cadastro = provider() if provider is not None else None
-    cache_in = summary_cache
-    cache: Dict[int, tuple] = {} if cache_in is None else cache_in
-    vistos: Dict[int, tuple] = {}
     local_event_ids = set()
     for evento in history:
         if not isinstance(evento, dict):
@@ -438,13 +427,8 @@ def history_listing(
             "arquivos_restaurados": history_display_files(comparison.get("arquivos_restaurados")),
             "restauracao_de": comparison.get("restauracao_de", {}),
             "restauravel": history_restore.event_has_restorable_backup(services, evento),
-            "resumo": history_listing_summary(services, evento, cache, cadastro),
+            "resumo": history_listing_summary(evento, cadastro),
         })
-        if id(comparison) in cache:
-            vistos[id(comparison)] = cache[id(comparison)]
-    if cache_in is not None:  # só os eventos atuais ficam guardados
-        cache_in.clear()
-        cache_in.update(vistos)
     shared_event_ids = {event_id for event_id, _ in annotations}
     for event_id in shared_event_ids - local_event_ids:
         event_records = [

@@ -23,7 +23,7 @@ from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
 from domains.assistant_api_automacao import MOTIVOS_AUTOMACAO, ROTINAS_VALIDAS, AutomacaoMixin  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_comum import (  # noqa: F401  (re-exported: callers and tests import these names from here)
     _ID_ROTA, _MOTIVOS, MAX_ITENS_LISTA, MAX_TEXTO_CHAMADO, _aparar, _marcas_de, _motivo_codigo, _observacao_de,
-    e_macbook, sanitizar_equipamento,
+    e_macbook, sanitizar_equipamento, serie_oculta,
 )
 from domains.assistant_api_historico import HistoricoMixin, _exemplo_comparacao, _rotular_item  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_regionais import RegionaisMixin
@@ -243,6 +243,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean_serial = serial.strip().upper()
         if not clean_serial:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(clean_serial):
+            return {"encontrado": False, "mensagem": f"O equipamento com número de série '{serial}' não foi encontrado no cadastro oficial."}
         ok, dados = self._chamar("GET", f"/api/equipamento/{clean_serial}")
         if ok and isinstance(dados, dict):
             return {"encontrado": True, "equipamento": sanitizar_equipamento(dados)}
@@ -774,7 +776,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def equipamento_atual(self, serial: str) -> Optional[Dict[str, Any]]:
         """The row the write will hit, exactly by serial; None when it cannot be read."""
         serial = str(serial or "").strip().upper()
-        if not _ID_ROTA.match(serial):
+        if not _ID_ROTA.match(serial) or serie_oculta(serial):
             return None
         ok, dados = self._chamar("GET", f"/api/equipamento/{serial}")
         return dados if ok and isinstance(dados, dict) else None

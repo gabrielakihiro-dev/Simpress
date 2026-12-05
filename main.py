@@ -125,7 +125,7 @@ from routers.pacote_local import create_pacote_local_router
 from domains import pacote_local as pacote_local_domain
 from domains.pacote_local import PacoteLocalServices
 from domains.monthly_report import sebrae_sources_from_state
-from domains.regras_negocio import e_serie_sebrae, sem_servidor
+from domains.regras_negocio import serie_do_sebrae, sem_servidor
 from routers.monthly_report import (
     MonthlyReportServices,
     create_monthly_report_router,
@@ -144,6 +144,7 @@ from core.xlsx_safety import (
 )
 
 from domains.inventory_comparison import (
+    sem_servidor_da_lista,
     COMPARISON_SOURCE_LABELS,
     CURITIBA_HOSTNAME_PREFIXES,
     PINNED_COMPARISON_EVENT_ID,
@@ -294,7 +295,7 @@ logger = logging.getLogger(__name__)
 def _serie_fora_da_simpress(serie: Any, fora: Optional[Mapping[str, bool]] = None) -> bool:
     """Predicado único das telas: série do Sebrae pela regra do cadastro ou pela lista; só filtra resposta, nunca o cache."""
     mapa = inventory_state.cadastro_sebrae() if fora is None else fora
-    return bool(mapa.get(normalize_reference_value(serie))) or e_serie_sebrae(serie)
+    return serie_do_sebrae(serie, mapa)
 
 
 def _equipamentos_simpress() -> List[Dict[str, Any]]:
@@ -1696,13 +1697,14 @@ def recarregar_base():
         )
 
     filename = inventory_state.stats_cache["arquivo_origem"]
-    total_equipamentos = inventory_state.stats_cache["total_equipamentos"]
+    with STATE_LOCK:
+        total_equipamentos = len(_equipamentos_simpress())  # sem Sebrae; o cache e a planilha não mudam
     return {
         "sucesso": True,
         "arquivo_origem": filename,
         "total_equipamentos": total_equipamentos,
         "mensagem": f"Planilha '{filename}' carregada com {total_equipamentos} equipamentos.",
-        "stats": inventory_state.stats_cache,
+        "stats": {**inventory_state.stats_cache, "total_equipamentos": total_equipamentos},
         "total_unidades": len(inventory_state.unidades_cache)
     }
 
@@ -1883,12 +1885,12 @@ def _get_stats_snapshot() -> Dict[str, Any]:
     export_counts, export_status = count_export_changes_with_status()
     with STATE_LOCK:
         stats_snapshot = deepcopy(inventory_state.stats_cache)
-        equipment_count = len(inventory_state.equipamentos_cache)
+        equipment_count = len(_equipamentos_simpress())  # sem os notebooks/Macs do Sebrae (mesmo total do painel)
         unit_count = len(inventory_state.unidades_cache)
     return {
         **stats_snapshot,
         "total_equipamentos": equipment_count,
-        "base_importada": equipment_count > 0,
+        "base_importada": len(inventory_state.equipamentos_cache) > 0,
         "exportacao_disponivel": export_status["available"],
         "exportacao_motivo": export_status["reason"],
         "total_apelidos_modificados": export_counts["apelidos"],
@@ -2092,9 +2094,7 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
                     if isinstance(comparacao.get("ausentes_no_endpoint"), list) else comparacao.get("ausentes_no_endpoint")
                 ),
                 **{
-                    campo: sem_servidor(
-                        filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro, so_endpoint=campo == "sem_acesso_7_dias"
-                    )
+                    campo: sem_servidor_da_lista(campo, filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro)
                     for campo in ("divergencias_local", "sem_acesso_7_dias")
                     if isinstance(comparacao.get(campo), list)
                 },

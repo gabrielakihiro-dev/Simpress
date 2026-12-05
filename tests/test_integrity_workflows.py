@@ -2859,15 +2859,15 @@ class WorkflowIntegrityTests(unittest.TestCase):
         }
         self.comparison_history.write_text(json.dumps([event]), encoding="utf-8")
 
-        # 05/12/2026: a contagem da lista passa pela mesma visão do detalhe (resumo igual ao summary), sem gravar nada.
-        listed = main.get_historico_comparacoes()
+        with patch.object(
+            main,
+            "comparison_history_for_display",
+            side_effect=AssertionError("a listagem não deve transformar todas as linhas"),
+        ):
+            listed = main.get_historico_comparacoes()
 
         self.assertEqual(listed["total"], 1)
-        self.assertEqual(listed["eventos"][0]["resumo"]["total_endpoint"], event["resumo"]["total_endpoint"])
-        self.assertEqual(
-            listed["eventos"][0]["resumo"],
-            main.comparison_history_for_display(event)["resumo"],
-        )
+        self.assertEqual(listed["eventos"][0]["resumo"], event["resumo"])
         self.assertEqual(list(self.shared_annotations.glob("*.json")), [])
         self.assertEqual(list(self.pending_annotations.glob("*.json")), [])
 

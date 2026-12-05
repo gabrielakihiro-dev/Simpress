@@ -147,6 +147,7 @@ class RegrasNegocioTests(unittest.TestCase):
         self.assertEqual(situacao_sebrae_do_cadastro(cache), {
             "CWT0XX0X01": True, "CWT0XX0X02": False, "BRJ5512X03": False, "SMAC0X0X04": True,
             "SMAC0X0X05": False, "MON0X0X06": False, "FON0X0X07": False,
+            "MAC0X0X04": True, "MAC0X0X05": False,  # alias sem `S` só de MacBook (série única)
         })
 
     def test_serie_fora_pela_regra(self):
@@ -156,8 +157,7 @@ class RegrasNegocioTests(unittest.TestCase):
         self.assertTrue(serie_fora_pela_regra("CWT0XX0X99", cadastro, so_endpoint=True))  # só no Endpoint
         self.assertFalse(serie_fora_pela_regra("BRJ5512X99", cadastro, so_endpoint=True))
         self.assertFalse(serie_fora_pela_regra("BRJ5492X0", cadastro))
-        self.assertFalse(serie_fora_pela_regra("XYZ1", cadastro))  # segue o cadastro com `S`
-        self.assertTrue(serie_fora_pela_regra("ABC2", cadastro))
+        self.assertFalse(serie_fora_pela_regra("ABC2", cadastro))  # sem alias no mapa, o `S` não vale (só MacBook, no mapa)
         self.assertFalse(serie_fora_pela_regra("CWT0XX0X99", {}))  # mapa vazio desliga a regra
 
     def test_sem_servidor_com_cadastro_tira_notebook_do_sebrae(self):

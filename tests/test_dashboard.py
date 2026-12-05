@@ -352,7 +352,8 @@ class FiltroBackupAdministradorNoPainelTests(unittest.TestCase):
             self.assertEqual(
                 [item["serial"] for item in main._backups_equipment_snapshot()], ["BRJ5512X03", "MON0X0X06"],
             )
-            self.assertEqual(main._get_stats_snapshot()["total_equipamentos"], 3)
+            self.assertEqual(main._get_stats_snapshot()["total_equipamentos"], 2)  # sem o G10 do Sebrae (CWT0XX0X01); cache segue com 3
+            self.assertEqual(len(cache), 3)
 
     def test_absent_serial_keys_sem_item_com_administrador_no_usuario(self):
         from routers.dashboard import _absent_serial_keys

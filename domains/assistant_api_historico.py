@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
-from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, sanitizar_equipamento
+from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, sanitizar_equipamento, serie_oculta
 from domains.assistant_lgpd import limpar_texto_sensivel
 from domains.assistant_transporte import ArquivoUpload
 from domains.assistant_validacao import _dict
@@ -339,8 +339,11 @@ class HistoricoMixin:
         if not ok and not str(dados).startswith("Erro 404"):
             return {"erro": dados}
         registro = dados if ok and isinstance(dados, dict) else None
+        oculta = serie_oculta(serie)
+        if oculta:
+            registro = None  # Sebrae: responde como "não encontrado", sem dado do cadastro nem do histórico
         com_s: Optional[Dict[str, Any]] = None
-        if not serie.startswith("S"):
+        if not serie.startswith("S") and not oculta:
             ok_s, dados_s = self._chamar("GET", f"/api/equipamento/S{serie}")
             if ok_s and isinstance(dados_s, dict) and e_macbook(dados_s):
                 com_s = dados_s  # Endpoint serial without the leading S equals the Simpress one with it (MacBook).
@@ -376,7 +379,7 @@ class HistoricoMixin:
         host_norm = normalize_identifier(host)
 
         evento, detalhe, falha = self._ultimo_evento()
-        comparacao = _dict(_dict(_dict(detalhe).get("evento")).get("comparacao")) if falha is None else {}
+        comparacao = _dict(_dict(_dict(detalhe).get("evento")).get("comparacao")) if falha is None and not oculta else {}
         secoes: List[Dict[str, Any]] = []
         for campo in _SECOES_EXPLICACAO:
             itens = []

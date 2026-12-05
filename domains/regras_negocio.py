@@ -196,7 +196,11 @@ def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool], so_endpoint:
     chave = normalize_reference_value(serie)
     if not chave or not cadastro:
         return False
-    for candidata in (chave, "S" + chave):  # MacBook: Endpoint sem `S`, cadastro com `S`
-        if candidata in cadastro:
-            return cadastro[candidata]
+    if chave in cadastro:  # o alias sem `S` do MacBook já está no mapa (`situacao_sebrae_do_cadastro`)
+        return cadastro[chave]
     return so_endpoint and not chave.startswith(PREFIXOS_SERIE_SIMPRESS)
+
+
+def serie_do_sebrae(serie: Any, cadastro: Optional[Mapping[str, bool]] = None, so_endpoint: bool = False) -> bool:
+    """Predicado único das telas: regra do mapa do cadastro OU lista `series_sebrae_fora` de `config/cliente.json`."""
+    return (cadastro is not None and bool(cadastro) and serie_fora_pela_regra(serie, cadastro, so_endpoint)) or e_serie_sebrae(serie)
