@@ -4,7 +4,7 @@ import { ASSUNTO_PADRAO, MODELO_EMAIL, TEXTO, nomeDoArquivo, type Dados, type Va
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-// Só um sinalizador (não é dado pessoal): o modelo de e-mail "Coleta de peças" é criado na primeira vez; se for excluído, não volta.
+// Só um sinalizador (não é dado pessoal): o modelo de e-mail "Coleta de peças" é criado na primeira vez ao abrir o e-mail; se for excluído, não volta por aí (só o botão "Salvar modelo" o recria).
 const CHAVE_MODELO_CRIADO = "simpress_coleta_modelo_email_criado";
 
 export const lerPadroes = () => apiRota("GET /api/coleta-pecas/padroes", {});
@@ -38,15 +38,21 @@ export interface Conta { id: string; rotulo?: string; email?: string }
 export interface ConfigEmail { contas: Conta[]; modelos: Modelo[]; conta_coleta?: string | null }
 export const lerConfigEmail = () => apiFetch<ConfigEmail>("/api/outlook/email/configuracao");
 
+export const salvarModeloEmail = (para: string, cc: string) =>
+  apiRota("PUT /api/outlook/email/coleta", { corpo: { para, cc }, errorMessage: "Não foi possível salvar o modelo do e-mail." }) as Promise<Modelo>;
+
+// Como o servidor: o nome do modelo vale sem diferenciar maiúsculas e minúsculas.
+export const acharModelo = (modelos: Modelo[]) => modelos.find(m => m.nome.toLowerCase() === MODELO_EMAIL.toLowerCase());
+
 const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, () => nf);
 
-// Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
-export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string): Promise<void> {
+// Para/Cc: os digitados na tela, campo a campo, se o usuário mexeu; senão os do modelo lido agora (validados no servidor por origem "coleta"). Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
+export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string, digitados: { para: string | null; cc: string | null }): Promise<void> {
   const config = await lerConfigEmail();
   // Conta: a escolhida na tela ou a do servidor (conta_coleta); a Home F1 continua com a sua escolha.
   const conta = config.contas.find(c => c.id === contaId);
   if (!conta?.email) throw new Error(TEXTO.escolherConta);
-  let modelo = config.modelos.find(m => m.nome === MODELO_EMAIL);
+  let modelo = acharModelo(config.modelos);
   if (!modelo && !localStorage.getItem(CHAVE_MODELO_CRIADO)) {
     // Falhar ao criar o modelo não impede abrir o e-mail: segue com o assunto padrão. A lista acima já veio do servidor (sem duplicar entre navegadores).
     try {
@@ -59,9 +65,9 @@ export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string
   }
   const formulario = new FormData();
   const campos: Record<string, string> = {
-    conta: conta.id, para: modelo?.para || "", cc: modelo?.cc || "",
+    conta: conta.id, para: digitados.para ?? modelo?.para ?? "", cc: digitados.cc ?? modelo?.cc ?? "",
     assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(modelo?.corpo || "", nf),
-    nome: "", setor: "", modo: "abrir", confirmado: "false",
+    nome: "", setor: "", modo: "abrir", confirmado: "false", origem: "coleta",
   };
   for (const [chave, valor] of Object.entries(campos)) formulario.append(chave, valor);
   formulario.append("anexos", new File([blob], nome, { type: XLSX }), nome);

@@ -11,7 +11,7 @@ from typing import Any, Callable, Literal, Optional, TypeVar
 from fastapi import APIRouter, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
@@ -47,6 +47,13 @@ class AtualizarModeloPayload(BaseModel):
     corpo: Optional[str] = None
 
 
+class SalvarColetaPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    para: StrictStr
+    cc: StrictStr
+
+
 class ResolverPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -65,6 +72,7 @@ class EnviarEmailPayload(BaseModel):
     setor: str = ""
     modo: Literal["abrir", "enviar"]
     confirmado: StrictBool = False
+    origem: Optional[Literal["coleta"]] = None  # "coleta": só abre, Para/Cc validados como e-mails
 
 
 # JSON sem anexos: o maior pedido válido tem poucos KB.
@@ -91,6 +99,7 @@ _CORPO_ENVIAR_EMAIL: dict[str, Any] = {
                         "nome": _TEXTO, "setor": _TEXTO,
                         "modo": {"type": "string", "enum": ["abrir", "enviar"]},
                         "confirmado": {"type": "string", "enum": ["true", "false"]},
+                        "origem": {"type": "string", "enum": ["coleta"]},
                         CAMPO_ARQUIVO: {"type": "array", "items": {"type": "string", "format": "binary"}},
                     },
                 },
@@ -159,6 +168,10 @@ def create_outlook_mail_router(
     @router.put("/email/modelos/{modelo_id}")
     def atualizar_modelo(modelo_id: str, payload: AtualizarModeloPayload) -> Any:
         return executar(lambda: modelos.atualizar(modelo_id, payload.model_dump(exclude_unset=True)))
+
+    @router.put("/email/coleta")
+    def salvar_coleta(payload: SalvarColetaPayload) -> Any:
+        return executar(lambda: modelos.salvar_coleta(payload.para, payload.cc))
 
     @router.delete("/email/modelos/{modelo_id}")
     def excluir_modelo(modelo_id: str) -> Any:

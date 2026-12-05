@@ -38,6 +38,10 @@ export const TEXTO = {
   abrirPc: "Ao gerar, abrir o e-mail no Outlook com a planilha anexada",
   escolherConta: "Escolha a conta do Outlook para o e-mail da coleta.",
   reabrir: "Abrir o e-mail de novo",
+  dicaEnderecos: "Separe os endereços com ;",
+  semModelo: "Não foi possível ler o modelo do e-mail; o botão Salvar modelo fica desligado.",
+  salvarModelo: "Salvar modelo",
+  modeloSalvo: "Modelo do e-mail salvo.",
   abrirCelular: "Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada",
 };
 export const faltam = (n: number) => (n === 1 ? "Falta 1 campo" : `Faltam ${n} campos`);

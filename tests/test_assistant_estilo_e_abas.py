@@ -81,8 +81,8 @@ class AbasAtualizadasTests(unittest.TestCase):
         for trecho in ('"Transferência de equipamento" | "Coleta de peças"', '"Dados padrão"', '"Agora"', "NOVAS ou USADAS",
                        "até 250 caracteres", '"Gerar planilha"', "APOIO_013",
                        '"Ao gerar, abrir o e-mail no Outlook com a planilha anexada"',
-                       "chame `abrir_coleta_pecas`, que só abre a tela", "não gera a planilha, não anexa nem envia",
-                       "nunca diz que gerou, anexou ou enviou", "nunca repita nome, matrícula ou telefone"):
+                       "chame `abrir_coleta_pecas`, que só abre a tela", "não gera a planilha, não anexa, não envia",
+                       '"Salvar modelo"', "não salva o modelo, não preenche esses campos", "nunca diz que gerou, anexou, salvou ou enviou", "nunca repita nome, matrícula ou telefone"):
             self.assertIn(trecho, texto)
         # Só a ferramenta que sinaliza a tela (nome = contrato com o front); nada de gerar, anexar ou enviar a coleta.
         self.assertEqual([nome for nome in TOOLS if "coleta" in nome], ["abrir_coleta_pecas"])

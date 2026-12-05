@@ -359,6 +359,104 @@ class ModelosTests(OutlookMailBase):
                 self.assertEqual(self.arquivo.read_bytes(), conteudo)
 
 
+class ColetaPecasTests(OutlookMailBase):
+    """Para/Cc digitados na Coleta (origem=coleta): e-mails estritos, só abrir, salvos só no modelo da Coleta."""
+
+    def coleta(self, **mudancas):
+        return self.enviar(origem="coleta", **mudancas)
+
+    def test_normaliza_e_aceita_vazio(self):
+        ok = self.coleta(para=" a@exemplo.test ;b@exemplo.test;; ", cc="")
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual((self.runner.pedido()["para"], self.runner.pedido()["cc"]), ("a@exemplo.test; b@exemplo.test", ""))
+        self.assertEqual(self.coleta(para="", cc="").status_code, 200)
+
+    def test_recusa_formato_separador_quantidade_e_tamanho(self):
+        ruins = ["Pessoa Exemplo A", "a@exemplo", "a@@exemplo.test", "a@exemplo.test, b@exemplo.test",
+                 "<a@exemplo.test>", 'a"@exemplo.test', "a b@exemplo.test", "a@b@exemplo.test",
+                 "a@.b.c", "a@b..c", "a@b.c)", "a\u200b@exemplo.test", "a@exemplo.test\u202e", "Pessoa Exemplo A;", "a@b.c",
+                 "a@-.com", "a@b-.com", "a@-b.com", "Silva, Ana <a@exemplo.test>", "Ana\r\nBcc: x <a@exemplo.test>", "An\x07a <a@exemplo.test>", "Ana\u2028X <a@exemplo.test>", "Ana\u2029X <a@exemplo.test>"]
+        ruins += ["; ".join(f"p{i}@exemplo.test" for i in range(21)), "a" * 1001 + "@exemplo.test"]
+        for ruim in ruins:
+            for campo in ("para", "cc"):
+                with self.subTest(ruim=ruim[:30], campo=campo):
+                    r = self.coleta(**{campo: ruim})
+                    self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
+                    self.assertNotIn(ruim[:20], r.json()["detail"])
+        self.assertEqual(self.runner.chamadas, [])
+        quase = ";".join(f"{'x' * 34}{i:02d}@exemplo.test" for i in range(20))  # 999 sem espaço; o "; " passa de 1000
+        self.assertLessEqual(len(quase), 1000)
+        self.assertLess(1000, len("; ".join(quase.split(";"))))
+        for campo in ("para", "cc"):
+            self.assertEqual(self.coleta(**{campo: quase}).json()["codigo"], "campo_invalido")
+        vinte = "; ".join(f"p{i}@exemplo.test" for i in range(20))
+        self.assertEqual(self.coleta(para=vinte).status_code, 200)
+
+    def test_aceita_o_formato_do_f1_e_a_mensagem_nao_repete_o_valor(self):
+        ok = self.coleta(para="Pessoa Exemplo A <a@exemplo.test>; b@exemplo.test; ", cc="Pessoa B <b@exemplo.test>")
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(self.runner.pedido()["para"], "Pessoa Exemplo A <a@exemplo.test>; b@exemplo.test")
+        r = self.coleta(para="Pessoa Exemplo A;")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"], "No campo Para, digite e-mails completos separados por ;.")
+
+    def test_coleta_nao_envia_nem_com_confirmado(self):
+        r = self.coleta(modo="enviar", confirmado=True, para="a@exemplo.test")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "coleta_nao_envia"))
+        self.assertEqual(self.runner.chamadas, [])
+
+    def test_multipart_da_coleta(self):
+        campos = {"conta": "sebrae", "assunto": "A", "corpo": "C", "modo": "abrir", "confirmado": "false", "origem": "coleta"}
+        ruim = self.client.post("/api/outlook/email", data={**campos, "para": "Pessoa Exemplo A"},
+                                files=[("anexos", ("a.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf"))])
+        self.assertEqual((ruim.status_code, ruim.json()["codigo"]), (422, "campo_invalido"))
+        so_campos = lambda extra: [(k, (None, v)) for k, v in {**campos, **extra}.items()]  # noqa: E731  (força multipart)
+        envio = self.client.post("/api/outlook/email", files=so_campos({"modo": "enviar", "confirmado": "true", "para": "a@exemplo.test"}))
+        self.assertEqual((envio.status_code, envio.json()["codigo"]), (422, "coleta_nao_envia"))
+        self.assertEqual(self.runner.chamadas, [])
+        ok = self.client.post("/api/outlook/email", files=so_campos({"para": "a@exemplo.test; b@exemplo.test"}))
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(self.runner.pedido()["para"], "a@exemplo.test; b@exemplo.test")
+
+    def test_sem_origem_o_f1_segue_aceitando_nomes(self):
+        self.assertEqual(self.enviar(para="Pessoa Exemplo A; Pessoa Exemplo B").status_code, 200)
+        self.assertEqual(self.client.put("/api/outlook/email/modelos/cabo", json={"para": "Pessoa Exemplo A;"}).status_code, 200)
+
+    def test_salvar_cria_o_modelo_ausente_e_preserva_o_existente(self):
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "a@exemplo.test", "cc": "b@exemplo.test; c@exemplo.test"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["nome"], r.json()["para"], r.json()["cc"]), ("Coleta de peças", "a@exemplo.test", "b@exemplo.test; c@exemplo.test"))
+        self.assertEqual([m["nome"] for m in self.config()["modelos"]], ["Modelo 1 - Cabo", "Coleta de peças"])
+        self.client.put(f"/api/outlook/email/modelos/{r.json()['id']}", json={"assunto": "Ass", "corpo": "Cor", "conta": "simpress"})
+        r2 = self.client.put("/api/outlook/email/coleta", json={"para": "d@exemplo.test", "cc": ""})
+        self.assertEqual(r2.json()["id"], r.json()["id"])
+        m = self.modelo(r.json()["id"])
+        self.assertEqual((m["para"], m["cc"], m["assunto"], m["corpo"], m["conta"]), ("d@exemplo.test", "", "Ass", "Cor", "simpress"))
+        self.assertEqual(len(self.config()["modelos"]), 2)
+
+    def test_modelo_criado_nasce_como_o_da_tela(self):
+        with mock.patch.object(outlook_mail, "conta_coleta", return_value="simpress"):
+            r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual((r.json()["conta"], r.json()["assunto"]), ("simpress", "Solicitação de Coleta - NF {nf}"))
+        self.client.delete(f"/api/outlook/email/modelos/{r.json()['id']}")
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual(r.json()["conta"], outlook_mail.CONTA_PADRAO)
+
+    def test_salvar_invalido_422_e_nao_grava(self):
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "Pessoa", "cc": ""})
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
+        self.assertFalse(self.arquivo.exists())
+        self.assertEqual(self.client.put("/api/outlook/email/coleta", json={"para": "a@exemplo.test"}).status_code, 422)
+        self.assertEqual(self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "x": ""}).status_code, 422)
+
+    def test_salvar_respeita_o_limite_de_modelos(self):
+        self.arquivo.write_text(json.dumps({"version": 1, "modelos": [
+            {"id": f"m{i}", "nome": f"M{i}", "conta": "sebrae", "para": "", "cc": "", "assunto": "", "corpo": "", "atualizado_em": ""}
+            for i in range(outlook_mail.MAX_MODELOS)]}), encoding="utf-8")
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "limite_modelos"))
+
+
 class TextoCrlfTests(unittest.TestCase):
     def test_corpo_normaliza_crlf_e_cr_para_lf_e_campo_de_uma_linha_recusa_cr(self):
         self.assertEqual(outlook_mail._texto("a\r\nb\rc\nd", "corpo", 4000, permitidos="\n\t"), "a\nb\nc\nd")

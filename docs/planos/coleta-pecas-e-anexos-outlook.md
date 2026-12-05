@@ -135,7 +135,8 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
 - Se o Outlook não abrir, a planilha continua baixada e a tela diz o motivo; nada se perde.
 - Modelo de e-mail "Coleta de peças": o sistema cria na primeira vez, se não existir; se você excluir, o e-mail abre só
   com o assunto padrão (`Solicitação de Coleta - NF <número>`) e corpo vazio. Como `outlook_email_modelos.json`
-  está fora do backup hoje, isso não muda.
+  está fora do backup hoje, isso não muda. O botão "Salvar modelo" (05/12/2026) recria o modelo excluído, com a conta da
+  Coleta (ou a padrão) e esse assunto; ele grava só Para e Cc.
 
 ## 7. Anexos no e-mail pelo Outlook (Home F1 e Coleta)
 
@@ -199,6 +200,8 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
    - `Planilha baixada no celular.` / `Planilha baixada no celular. E-mail aberto no Outlook do computador, com a planilha anexada.`
    - Assunto padrão do e-mail: `Solicitação de Coleta - NF <número>`
    - `O arquivo gerado sai só com a aba APOIO_013.` (aviso na prévia)
+   - `Salvar modelo` (botão), `Modelo do e-mail salvo.` e a dica `Separe os endereços com ;` (campos Para e Cc, 05/12/2026)
+   - `Não foi possível ler o modelo do e-mail; o botão Salvar modelo fica desligado.` (leitura do modelo falhou)
    - `Planilha Exportada com Sucesso!` (já aprovado)
 7. Assistente (F9): nesta primeira versão só explica e abre a tela de coleta; não gera planilha, não anexa e não envia.
 

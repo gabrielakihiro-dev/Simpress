@@ -584,7 +584,8 @@
 .coleta__papel-grade > .coleta__papel-larga { grid-column: 1 / -1; min-height: 28px; }
 .coleta__nota { margin: 0; font: 400 11.5px/1.4 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__nota code { font-size: 11px; }
-.coleta__rodape { display: flex; flex-direction: column; gap: 10px; }
+.coleta__rodape, .coleta__email-campos { display: flex; flex-direction: column; gap: 10px; }
+.coleta__email-campos { margin-bottom: 10px; }
 .coleta__contagem { margin: 0; font: 400 11.5px/1.3 var(--fonte-corpo); color: var(--nl-atx); }
 .coleta__contagem[data-pronto] { color: var(--nl-etx); }
 .coleta__email { display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--fonte-corpo); color: var(--nl-mut); cursor: pointer; }
@@ -614,6 +615,8 @@
   .coleta__previa-cartao { margin-bottom: 10px; }
   .coleta__rodape { position: sticky; bottom: 0; z-index: 5; margin: 0 -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--nl-bd); background: var(--nl-card); }
   .coleta__gerar { min-height: 46px; flex-basis: 100%; }
+  /* Foco por Tab não pode ficar sob o rodapé fixo (~264px a 320px): WCAG 2.4.11. */
+  .coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 280px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta, .coleta__progresso li > span) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }
