@@ -373,7 +373,8 @@ class ColetaPecasTests(OutlookMailBase):
 
     def test_recusa_formato_separador_quantidade_e_tamanho(self):
         ruins = ["Pessoa Exemplo A", "a@exemplo", "a@@exemplo.test", "a@exemplo.test, b@exemplo.test",
-                 "<a@exemplo.test>", 'a"@exemplo.test', "a b@exemplo.test", "a@b@exemplo.test"]
+                 "<a@exemplo.test>", 'a"@exemplo.test', "a b@exemplo.test", "a@b@exemplo.test",
+                 "a@.b.c", "a@b..c", "a@b.c)", "a\u200b@exemplo.test", "a@exemplo.test\u202e", "Pessoa Exemplo A;", "a@b.c"]
         ruins += ["; ".join(f"p{i}@exemplo.test" for i in range(21)), "a" * 1001 + "@exemplo.test"]
         for ruim in ruins:
             for campo in ("para", "cc"):
@@ -382,8 +383,21 @@ class ColetaPecasTests(OutlookMailBase):
                     self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
                     self.assertNotIn(ruim[:20], r.json()["detail"])
         self.assertEqual(self.runner.chamadas, [])
+        quase = ";".join(f"{'x' * 34}{i:02d}@exemplo.test" for i in range(20))  # 999 sem espaço; o "; " passa de 1000
+        self.assertLessEqual(len(quase), 1000)
+        self.assertLess(1000, len("; ".join(quase.split(";"))))
+        for campo in ("para", "cc"):
+            self.assertEqual(self.coleta(**{campo: quase}).json()["codigo"], "campo_invalido")
         vinte = "; ".join(f"p{i}@exemplo.test" for i in range(20))
         self.assertEqual(self.coleta(para=vinte).status_code, 200)
+
+    def test_aceita_o_formato_do_f1_e_a_mensagem_nao_repete_o_valor(self):
+        ok = self.coleta(para="Pessoa Exemplo A <a@exemplo.test>; b@exemplo.test; ", cc="Pessoa B <b@exemplo.test>")
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(self.runner.pedido()["para"], "Pessoa Exemplo A <a@exemplo.test>; b@exemplo.test")
+        r = self.coleta(para="Pessoa Exemplo A;")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"], "No campo Para, digite e-mails completos separados por ;.")
 
     def test_coleta_nao_envia_nem_com_confirmado(self):
         r = self.coleta(modo="enviar", confirmado=True, para="a@exemplo.test")
@@ -418,6 +432,14 @@ class ColetaPecasTests(OutlookMailBase):
         m = self.modelo(r.json()["id"])
         self.assertEqual((m["para"], m["cc"], m["assunto"], m["corpo"], m["conta"]), ("d@exemplo.test", "", "Ass", "Cor", "simpress"))
         self.assertEqual(len(self.config()["modelos"]), 2)
+
+    def test_modelo_criado_nasce_como_o_da_tela(self):
+        with mock.patch.object(outlook_mail, "conta_coleta", return_value="simpress"):
+            r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual((r.json()["conta"], r.json()["assunto"]), ("simpress", "Solicitação de Coleta - NF {nf}"))
+        self.client.delete(f"/api/outlook/email/modelos/{r.json()['id']}")
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual(r.json()["conta"], outlook_mail.CONTA_PADRAO)
 
     def test_salvar_invalido_422_e_nao_grava(self):
         r = self.client.put("/api/outlook/email/coleta", json={"para": "Pessoa", "cc": ""})

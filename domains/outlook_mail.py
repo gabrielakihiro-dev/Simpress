@@ -69,7 +69,10 @@ LIMITE_PESSOA = 200  # Nome da pessoa e Setor do envio (não salvos)
 MAX_CONTATOS = 8
 MAX_TOKENS = 50
 MAX_ENDERECOS = 20
-PADRAO_ENDERECO = re.compile(r"[^\s@,;<>\"]+@[^\s@,;<>\"]+\.[^\s@,;<>\".]+")
+_EMAIL = r"[^\s@,;<>\"()]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+# ``a@b.com`` ou ``Nome <a@b.com>`` (o formato que a Home F1 grava); nome solto, sem @, não vale.
+PADRAO_ENDERECO = re.compile(rf"{_EMAIL}|[^<>@;\"]+<{_EMAIL}>")
+ASSUNTO_COLETA = "Solicitação de Coleta - NF {nf}"  # igual a ASSUNTO_PADRAO("{nf}") em coleta-pecas/regras-puro.ts
 NOME_MODELO_COLETA = "Coleta de peças"  # igual a MODELO_EMAIL em frontend/src/paineis/coleta-pecas/acoes.ts
 PADRAO_ID = re.compile(r"^[a-z0-9_-]{1,40}$")
 ROTULOS = {
@@ -147,12 +150,16 @@ def validar_enderecos(valor: Any, chave: str) -> str:
     Só a Coleta usa isto: o F1 grava nomes do Entra em para/cc. A mensagem cita o rótulo, nunca o endereço digitado.
     """
     texto = _texto(valor, chave, LIMITES[chave])
+    rotulo = ROTULOS[chave]
     enderecos = [parte.strip() for parte in texto.split(";") if parte.strip()]
     if len(enderecos) > MAX_ENDERECOS:
-        raise _invalido(f"O campo {ROTULOS[chave]} aceita até {MAX_ENDERECOS} endereços.")
-    if not all(PADRAO_ENDERECO.fullmatch(endereco) for endereco in enderecos):
-        raise _invalido(f"O campo {ROTULOS[chave]} tem endereço inválido. Separe os endereços com ponto e vírgula (;).")
-    return "; ".join(enderecos)
+        raise _invalido(f"O campo {rotulo} aceita até {MAX_ENDERECOS} endereços.")
+    if any(unicodedata.category(c) == "Cf" for c in texto) or not all(PADRAO_ENDERECO.fullmatch(e) for e in enderecos):
+        raise _invalido(f"No campo {rotulo}, digite e-mails completos separados por ;.")
+    junto = "; ".join(enderecos)
+    if len(junto) > LIMITES[chave]:  # o "; " acrescenta caracteres depois do limite já conferido
+        raise _invalido(f"O campo {rotulo} passa de {LIMITES[chave]} caracteres.")
+    return junto
 
 
 def _campo_modelo(chave: str, valor: Any) -> str:
@@ -377,8 +384,9 @@ class ModelosEmail:
                 novo_id = secrets.token_hex(6)
                 while novo_id in ids:
                     novo_id = secrets.token_hex(6)
-                modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": CONTA_PADRAO, "para": "", "cc": "",
-                          "assunto": "", "corpo": "", "atualizado_em": ""}
+                # Igual ao que a tela cria (acoes.ts): conta da Coleta, ou a padrão, e o assunto padrão com {nf}.
+                modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": conta_coleta() or CONTA_PADRAO,
+                          "para": "", "cc": "", "assunto": ASSUNTO_COLETA, "corpo": "", "atualizado_em": ""}
                 modelos.append(modelo)
             modelo.update(novos)
             modelo["atualizado_em"] = self._agora()
