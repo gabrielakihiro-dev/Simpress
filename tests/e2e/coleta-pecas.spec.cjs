@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { abrirEtapaTransporte } = require("./support/etapas-transporte.cjs");
 
 // Coleta de peças (F2 Transporte). Dados 100% sintéticos; toda rota usada é interceptada (padrões, geração e Outlook):
 // nada chega ao Outlook real e nenhum e-mail é enviado (o teste confere modo "abrir" e confirmado "false").
@@ -81,7 +82,9 @@ test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page
   await page.getByText(/^2 · /).click({ trial: !isMobile });
   await expect(page.locator("#coleta-cidade")).toBeVisible();
   await expect(page.locator(".coleta__contagem")).toHaveText("Faltam 4 campos");
-  await expect(page.locator("#coleta-nf")).not.toHaveAttribute("inputmode", /.+/);
+  await expect(page.locator("#coleta-nf")).toHaveAttribute("inputmode", "numeric");
+  await expect(page.locator("#coleta-quantidade")).not.toHaveAttribute("inputmode", /.+/);
+  await expect(page.locator("#coleta-peso")).not.toHaveAttribute("inputmode", /.+/);
   await expect(page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]")).toHaveText("NOVAS");
 
   await page.locator("#coleta-agora").click();
@@ -284,11 +287,16 @@ test("digitar na Coleta não suja o rascunho da Transferência", async ({ page }
   await page.getByRole("button", { name: "Transferência de equipamento" }).click();
   await page.locator("#btn-nova-transferencia").click();
   await expect(page.locator("#modal-confirmar-acao")).toBeHidden();
+  // Controle positivo: um campo da própria Transferência marca o rascunho.
+  await abrirEtapaTransporte(page, 3);
+  await page.locator("#entrega-obs").fill("abc");
+  await page.locator("#btn-nova-transferencia").click();
+  await expect(page.locator("#modal-confirmar-acao")).toBeVisible();
 });
 
-test("evento de abrir o Transporte pela Home volta ao modo Transferência", async ({ page }) => {
+test("abrirAbaTransporteDoEquipamento (Home) volta ao modo Transferência", async ({ page }) => {
   await preparar(page);
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent("simpress:abrir-transferencia")));
+  await page.evaluate(() => window.abrirAbaTransporteDoEquipamento());
   await expect(page.locator("#nlt-etapas")).toBeVisible();
   await expect(page.locator("#coleta-titulo")).toBeHidden();
 });

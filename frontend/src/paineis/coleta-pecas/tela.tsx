@@ -108,6 +108,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setArquivoInvalido(resposta.arquivo_invalido);
     setRascunho(p);
     if (primeira) setValores(p);
+    setAviso(null); // releitura bem-sucedida apaga o erro anterior; salvar põe o aviso de sucesso logo depois
   };
 
   useEffect(() => {
@@ -264,7 +265,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
           <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
           <div className="coleta__acoes">
             <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !carregado || !rascunhoSujo} onClick={() => void salvar(rascunho, () => undefined)}>Salvar padrões</button>
-            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado || situacaoModelo !== "ok"} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
+            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado || !carregado || situacaoModelo !== "ok"} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
             <span className="coleta__nota">Fica salvo só neste computador, em <code>data/state/coleta_pecas_padroes.json</code>.</span>
           </div>
         </div>
@@ -304,7 +305,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                   </div>
                 </div>
                 <div className="coleta__grade">
-                  <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} inputMode="numeric" maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
                   <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} maxLength={10} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
                   <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} maxLength={20} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
                   <div className="ck-campo coleta__campo" style={colunas(6)}>
