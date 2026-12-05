@@ -36,6 +36,14 @@ test("vaga excedente tem selo próprio e não oferece reservar", () => {
   assert.equal(m.acaoDaVaga(vaga), null);
 });
 
+test("excedente: fora da contagem de necessidades, com alerta e sem preparar", () => {
+  const exc = { ...dados, vagas: [...dados.vagas, { demanda_id: "d", situacao: "excedente", serie: "S1", reserva_id: "r1" }] };
+  assert.equal(m.contagensAbas(exc).necessidades, 4);
+  assert.ok(m.alertas(exc, []).some(a => a.tipo === "excedente" && a.texto === "Mais reservas do que vagas: desfaça uma reserva."));
+  const ativa = { estado: "ativa", kit_pronto: true };
+  assert.deepEqual(m.acoesDaReserva(ativa, { cidade: "A" }, { cidade: "A" }, true), ["renovar", "cancelar"]);
+});
+
 test("contagens das abas contam só registros abertos", () => {
   assert.deepEqual(m.contagensAbas(dados), { necessidades: 4, disponiveis: 2, reservas: 2, movimento: 2, devolucoes: 1 });
   assert.deepEqual(m.contagensAbas(null), { necessidades: 0, disponiveis: 0, reservas: 0, movimento: 0, devolucoes: 0 });

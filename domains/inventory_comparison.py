@@ -17,6 +17,7 @@ from domains.regras_negocio import (
     sem_servidor,
     is_missing_cell_value,
     normalize_reference_value,
+    predicado_serie_do_sebrae,
     predicado_serie_sebrae,
     usuario_e_administrador,
 )
@@ -362,6 +363,12 @@ def sem_servidor_da_lista(campo: str, items: Any, cadastro: Optional[Mapping[str
     return sem_servidor(items, cadastro, so_endpoint=campo in ("ausentes_em_detalhes", "sem_acesso_7_dias"))
 
 
+def _ambiguidade_so_do_sebrae(issue: Dict[str, Any], do_sebrae: Callable[[Any], bool]) -> bool:
+    """Esconde na leitura só se TODAS as séries citadas em `fontes[].serie` são do Sebrae; o caso misto continua."""
+    series = [s.get("serie") for s in (issue.get("fontes") or []) if isinstance(s, dict) and s.get("serie")]
+    return bool(series) and all(do_sebrae(serie) for serie in series)
+
+
 def separar_duplicidades(
     ambiguities: List[Dict[str, Any]], records: List[Dict[str, Any]], cadastro_sebrae: Optional[Mapping[str, bool]],
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -382,9 +389,11 @@ def separar_duplicidades(
 
     for record in displayed_ambiguous_records:
         index_record(record)
+    do_sebrae = predicado_serie_do_sebrae(cadastro_sebrae)
     for issue in ambiguities:
         if normalize_reference_value(issue.get("tipo")) != duplicate_serial_type:
-            retained.append(issue)
+            if not _ambiguidade_so_do_sebrae(issue, do_sebrae):
+                retained.append(issue)
             continue
 
         duplicate_serial = normalize_reference_value(issue.get("chave"))
@@ -861,7 +870,8 @@ def comparison_history_for_display(
     for key, items in missing_lists.items():
         if key in summary or key in comparison:
             summary[key] = len(items)
-    if "correspondencias_ambiguas" in summary or isinstance(ambiguity_items, list):
+    # Mesma regra da listagem (`history_comparisons`): sem as duas listas gravadas, o total fica o bruto.
+    if isinstance(ambiguity_items, list) and isinstance(ambiguous_records, list):
         summary["correspondencias_ambiguas"] = (
             len(retained_ambiguities) + len(displayed_ambiguous_records)
         )

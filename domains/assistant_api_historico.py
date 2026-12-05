@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
-from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, sanitizar_equipamento, serie_oculta
+from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, nao_encontrado, predicado_serie_oculta, sanitizar_equipamento, serie_oculta
 from domains.assistant_lgpd import limpar_texto_sensivel
 from domains.assistant_transporte import ArquivoUpload
 from domains.assistant_validacao import _dict
@@ -213,13 +213,17 @@ class HistoricoMixin:
 
     def listar_anotacoes_historico(self, evento_id: str, serie: Any = "", so_anotadas: Any = False) -> Dict[str, Any]:
         """Rows of one history event with their annotation. Needed to get the `item_id` before saving a note."""
+        serie = str(serie or "").strip().upper()
+        if serie and serie_oculta(serie):  # antes de abrir o evento
+            return {"total": 0, "itens": [], "omitidos": 0}
         linhas, erro = self._linhas_anotaveis(evento_id)
         if erro:
             return {"erro": erro}
-        serie = str(serie or "").strip().upper()
+        oculta = predicado_serie_oculta()
         itens = [
             linha for linha in linhas
             if (not serie or str(linha["serie"]).upper() == serie) and (so_anotadas is not True or linha["anotacao"])
+            and not oculta(linha["serie"])
         ]
         return {"total": len(itens), "itens": _aparar(itens), "omitidos": max(0, len(itens) - MAX_ITENS_LISTA)}
 
@@ -285,6 +289,8 @@ class HistoricoMixin:
         serial = serial.strip().upper()
         if not serial:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"divergente": False, "mensagem": nao_encontrado(serial)}
         evento, detalhe, falha = self._ultimo_evento()
         if falha is not None or evento is None or detalhe is None:
             return falha or {"erro": "Histórico indisponível."}
@@ -335,13 +341,13 @@ class HistoricoMixin:
         host = hostname.strip() if isinstance(hostname, str) else ""
         if not _SERIE_VALIDA.match(serie) or (host and not _HOSTNAME_VALIDO.match(host)):
             return {"erro": "Informe uma série válida (letras, números, ponto, hífen ou sublinhado) e, se quiser, um hostname válido."}
-        ok, dados = self._chamar("GET", f"/api/equipamento/{serie}")
-        if not ok and not str(dados).startswith("Erro 404"):
-            return {"erro": dados}
-        registro = dados if ok and isinstance(dados, dict) else None
         oculta = serie_oculta(serie)
-        if oculta:
-            registro = None  # Sebrae: responde como "não encontrado", sem dado do cadastro nem do histórico
+        registro = None  # Sebrae: responde como "não encontrado", sem dado do cadastro nem do histórico
+        if not oculta:  # e nem consulta o cadastro
+            ok, dados = self._chamar("GET", f"/api/equipamento/{serie}")
+            if not ok and not str(dados).startswith("Erro 404"):
+                return {"erro": dados}
+            registro = dados if ok and isinstance(dados, dict) else None
         com_s: Optional[Dict[str, Any]] = None
         if not serie.startswith("S") and not oculta and not serie_oculta("S" + serie):
             ok_s, dados_s = self._chamar("GET", f"/api/equipamento/S{serie}")

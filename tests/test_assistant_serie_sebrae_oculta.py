@@ -5,7 +5,10 @@ from types import MappingProxyType
 from unittest import mock
 
 from domains.assistant_api import SimpressApi
-from domains.assistant_tools import _describe_apelido, _describe_nome_pessoa, _describe_usuario
+from domains.assistant_tools import (
+    _describe_anotar_linha_do_tempo, _describe_apelido, _describe_controle_remoto, _describe_nome_pessoa, _describe_pendencia,
+    _describe_remover_hostname, _describe_restaurar_hostname, _describe_transferencia, _describe_usuario, _describe_vincular_os,
+)
 from tests.test_assistant import FakeExplica, codigos, registro
 
 MAPA = MappingProxyType({"NBG10001": True, "NBG11001": False})
@@ -65,6 +68,99 @@ class SerieSebraeOcultaTests(unittest.TestCase):
             self.assertFalse(sebrae.consultar_equipamento("XYZ789")["encontrado"])
             self.assertEqual(codigos(sebrae.explicar_divergencia("XYZ789")), ["ausente_na_simpress"])
             self.assertNotIn("/api/equipamento/SXYZ789", [c[1] for c in fake.calls])
+
+
+class FakeAcoes(FakeExplica):
+    """Responde a lista de pendências e o resto das rotas lidas pelo Assistente; a série do Sebrae vem na lista (a rota real já a filtra)."""
+
+    def __call__(self, method, path, params, body):
+        if path == "/api/usuarios/pendencias":
+            self.calls.append((method, path, params, body))
+            return 200, {"pendencias": [{"id": "p-sebrae", "serie": "NBG10-001"}, {"id": "p-simpress", "serie": "NBG11-001"}]}
+        return super().__call__(method, path, params, body)
+
+
+CNPJ = "11222333000181"
+
+
+@mock.patch("domains.inventory_state.cadastro_sebrae", return_value=MAPA)
+class AcoesEConsultasOcultasTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeAcoes({}, {})
+        self.api = SimpressApi(self.fake)
+
+    def _nao_encontrado(self, resultado):
+        texto = str(resultado.get("mensagem") or resultado.get("erro"))
+        self.assertIn("não foi encontrado no cadastro oficial", texto)
+
+    def _sem_chamadas_de_escrita(self):
+        self.assertEqual(self.fake.writes(), [])
+
+    def test_consultas_do_endpoint_e_linha_do_tempo_nao_chamam_a_rota(self, _):
+        self._nao_encontrado(self.api.consultar_endpoint("nbg10-001"))
+        self._nao_encontrado(self.api.abrir_controle_remoto("NBG10-001"))
+        self._nao_encontrado(self.api.linha_do_tempo_chamados("NBG10-001"))
+        self._nao_encontrado(self.api.consultar_divergencia_localidade("NBG10-001"))
+        self.assertEqual(self.api.listar_anotacoes_historico("ev1", "NBG10-001"), {"total": 0, "itens": [], "omitidos": 0})
+        self.assertEqual(self.fake.calls, [])  # nem Chrome, nem histórico
+
+    def test_consultas_com_serie_simpress_seguem_para_a_rota(self, _):
+        self.api.consultar_endpoint("NBG11-001")
+        self.api.linha_do_tempo_chamados("NBG11-001")
+        self.assertEqual([c[1] for c in self.fake.calls], ["/api/endpoint/consultar", "/api/operacoes/chamados/linha-do-tempo/NBG11-001"])
+
+    def test_macbook_do_endpoint_sem_s_inicial_e_oculto(self, _):
+        with mock.patch("domains.inventory_state.cadastro_sebrae", return_value=MappingProxyType({"SXYZ789": True})):
+            self._nao_encontrado(self.api.consultar_endpoint("XYZ789"))
+            self.assertEqual(self.fake.calls, [])
+
+    def test_vinculos_os_escondem_a_serie_do_sebrae_com_e_sem_filtro(self, _):
+        with mock.patch.object(SimpressApi, "_vinculos_os", return_value=(True, [
+                {"serie": "NBG10-001", "os": "1", "chamado": "UTIC-2026-1", "fonte": "oracle"},
+                {"serie": "NBG11-001", "os": "2", "chamado": "UTIC-2026-2", "fonte": "oracle"}])):
+            self.assertEqual([v["serie"] for v in self.api.listar_vinculos_os()["vinculos"]], ["NBG11-001"])
+            self.assertEqual(self.api.listar_vinculos_os("NBG10-001"), {"total": 0, "vinculos": []})
+
+    def test_acoes_com_serie_do_sebrae_sao_recusadas_antes_do_cartao_e_da_escrita(self, _):
+        casos = (
+            (_describe_vincular_os, {"fonte": "oracle", "serie": "NBG10-001", "os": "9", "chamado": "UTIC-2026-42"}),
+            (_describe_anotar_linha_do_tempo, {"serie": "NBG10-001", "evento_id": "e1", "item_id": "i1", "anotacao": "x"}),
+            (_describe_remover_hostname, {"serie": "NBG10-001", "hostname": "PRNOTE-X"}),
+            (_describe_restaurar_hostname, {"serie": "NBG10-001", "hostname": "PRNOTE-X"}),
+            (_describe_transferencia, {"serial": "NBG10-001", "entrega_cnpj": CNPJ, "entrega_endereco": "Rua A, 1", "entrega_contato": "Ana"}),
+            (_describe_controle_remoto, {"serial": "NBG10-001"}),
+        )
+        for descrever, args in casos:
+            with self.assertRaises(ValueError, msg=descrever.__name__) as erro:
+                descrever(*((self.api, args) if descrever not in (_describe_transferencia, _describe_controle_remoto) else (args,)))
+            self.assertIn("não foi encontrado no cadastro oficial", str(erro.exception), descrever.__name__)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_acoes_da_api_tambem_recusam_sem_gravar(self, _):
+        self._nao_encontrado(self.api.vincular_os("oracle", "NBG10-001", "9", "UTIC-2026-42"))
+        self._nao_encontrado(self.api.remover_hostname_endpoint("NBG10-001", "PRNOTE-X"))
+        self._nao_encontrado(self.api.restaurar_hostname_endpoint("NBG10-001", "PRNOTE-X"))
+        self._nao_encontrado(self.api.registrar_transferencia(
+            {"serial": "NBG10-001", "entrega_cnpj": CNPJ, "entrega_endereco": "Rua A, 1", "entrega_contato": "Ana"}))
+        self._nao_encontrado(self.api.preparar_chamado_ux("NBG10-001", True))
+        self._nao_encontrado(self.api.enviar_chamado_ux({"session_id": "s", "serial": "NBG10-001", "problema": "p", "descricao": "d"}))
+        self._sem_chamadas_de_escrita()
+        self.assertEqual(self.fake.calls, [])
+
+    def test_pendencia_de_serie_do_sebrae_responde_como_inexistente_antes_do_cartao(self, _):
+        with self.assertRaises(ValueError) as erro:
+            _describe_pendencia(self.api, {"pendencia_id": "p-sebrae", "decisao": "permitir"})
+        with self.assertRaises(ValueError) as inexistente:
+            _describe_pendencia(self.api, {"pendencia_id": "nao-existe", "decisao": "permitir"})
+        self.assertEqual(str(erro.exception), str(inexistente.exception))  # mesma resposta: não revela a série
+        resultado = self.api.decidir_pendencia_usuario("p-sebrae", "permitir")
+        self.assertEqual(resultado["erro"], str(inexistente.exception))
+        self.assertEqual(self.fake.writes(), [])
+        self.assertIn("p-simpress", _describe_pendencia(self.api, {"pendencia_id": "p-simpress", "decisao": "permitir"}))
+
+    def test_explicar_divergencia_do_sebrae_nao_consulta_o_cadastro(self, _):
+        self.api.explicar_divergencia("NBG10-001")
+        self.assertNotIn("/api/equipamento/NBG10-001", [c[1] for c in self.fake.calls])
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ from domains.assistant_api import (
     ACOES_APELIDO_MANUAL, DECISOES_VALIDAS, FONTES_VINCULO_OS, MAX_ANOTACAO, ROTINAS_VALIDAS, SimpressApi, diferencas_representante, montar_contato_origem,
     validar_anotacao, validar_transferencia, validar_vinculo_os,
 )
-from domains.assistant_api_comum import nao_encontrado, serie_oculta
+from domains.assistant_api import MSG_PENDENCIA_INEXISTENTE
+from domains.assistant_api_comum import nao_encontrado, serie_oculta, serie_oculta_do_endpoint
 from domains.assistant_busca_web import LIMITE_CONSULTA
 from domains.assistant_lgpd import limpar_texto_sensivel
 from domains.assistant_notas import LIMITE_TEXTO, NotasStore, formatar_prazo
@@ -103,6 +104,12 @@ def _atual(valor: Any) -> str:
 def _recusar_sebrae(serial: str) -> None:
     """Série do Sebrae: mesma resposta de `consultar_equipamento`, antes de qualquer cartão."""
     if serie_oculta(serial):
+        raise ValueError(nao_encontrado(serial))
+
+
+def _recusar_sebrae_endpoint(serial: str) -> None:
+    """Como `_recusar_sebrae`, para série vinda do Endpoint (MacBook sem o `S` inicial)."""
+    if serie_oculta_do_endpoint(serial):
         raise ValueError(nao_encontrado(serial))
 
 
@@ -223,6 +230,7 @@ def _describe_anotar_historico(api: SimpressApi, args: Args) -> str:
 
 def _describe_anotar_linha_do_tempo(api: SimpressApi, args: Args) -> str:
     anotacao = validar_anotacao(args.get("anotacao"))
+    _recusar_sebrae(str(args.get("serie", "")))
     evento_id, item_id = str(args.get("evento_id", "")).strip(), str(args.get("item_id", "")).strip()
     linha = api.evento_linha_do_tempo(str(args.get("serie", "")), evento_id, item_id)
     if linha is None:
@@ -234,6 +242,7 @@ def _describe_anotar_linha_do_tempo(api: SimpressApi, args: Args) -> str:
 def _describe_vincular_os(api: SimpressApi, args: Args) -> str:
     corpo = validar_vinculo_os(args.get("fonte"), args.get("serie"), args.get("os"), args.get("chamado"))
     novo = f"UTIC-{corpo['ano']}-{corpo['numero']}"
+    _recusar_sebrae(corpo["serie"])
     atual = api.vinculo_os_atual(corpo["fonte"], corpo["serie"], corpo["os"])
     alvo = f"a OS {corpo['os']} ({corpo['fonte']}) da série {corpo['serie']}"
     if atual is None:
@@ -442,6 +451,7 @@ def _describe_controle_remoto(args: Args) -> str:
     serial = limpar_texto_sensivel(_serial(args))
     if not serial:
         raise ValueError("Informe o número de série.")
+    _recusar_sebrae_endpoint(serial)
     return (
         f"Abrir o controle remoto do equipamento {serial} no Endpoint, pelo Chrome de automação: busca a série, clica no monitor, "
         "escolhe Controle remoto, escreve o motivo 'acesso' e clica em Conectar. Inicia uma conexão real com o computador "
@@ -489,6 +499,7 @@ def _describe_powershell(args: Args) -> str:
 
 def _describe_remover_hostname(api: SimpressApi, args: Args) -> str:
     serie, hostname = _par_hostname(args)
+    _recusar_sebrae_endpoint(serie)
     if api.hostname_removido(serie, hostname):
         raise ValueError("Esse hostname já está na lista de removidos. Nada a alterar.")
     return (
@@ -500,6 +511,7 @@ def _describe_remover_hostname(api: SimpressApi, args: Args) -> str:
 
 def _describe_restaurar_hostname(api: SimpressApi, args: Args) -> str:
     serie, hostname = _par_hostname(args)
+    _recusar_sebrae_endpoint(serie)
     if not api.hostname_removido(serie, hostname):
         raise ValueError("Esse par série/hostname não está na lista de removidos. Use listar_hostnames_removidos.")
     return (
@@ -573,6 +585,7 @@ def _describe_apagar_lembrete(notas: NotasStore, args: Args) -> str:
 
 def _describe_transferencia(args: Args) -> str:
     corpo = validar_transferencia(args)  # ValueError (missing/invalid field) goes back to the model, no card
+    _recusar_sebrae(corpo["serial"])
     extras = "".join(f"; {rotulo} {limpar_texto_sensivel(corpo[campo])}" for campo, rotulo in (
         ("entrega_cidade", "cidade"), ("descricao_equipamento", "equipamento"), ("entrega_obs", "obs.")) if campo in corpo)
     return (
@@ -580,6 +593,17 @@ def _describe_transferencia(args: Args) -> str:
         f"{limpar_texto_sensivel(corpo['entrega_endereco'])}, CNPJ {corpo['entrega_cnpj']}{extras}. "
         "Só registra a linha no histórico; não gera a planilha de transferência (isso é feito na tela de Transferência)."
     )
+
+
+def _describe_pendencia(api: SimpressApi, args: Args) -> str:
+    if api.pendencia_visivel(str(args.get("pendencia_id", ""))) is None:  # inexistente ou de série do Sebrae: a mesma resposta
+        raise ValueError(MSG_PENDENCIA_INEXISTENTE)
+    return f"Registrar a decisão '{args.get('decisao', '')}' na pendência {args.get('pendencia_id', '')}."
+
+
+def _describe_enviar_chamado_ux(args: Args) -> str:
+    _recusar_sebrae(args["serial"])
+    return f"Enviar solicitação no UX para a série {args['serial']}. Problema: {args['problema']}. Será usado o texto que você editou na aba ativa da Home."
 
 
 def _describe_apelido_manual(api: SimpressApi, args: Args) -> str:
@@ -1219,12 +1243,13 @@ CHANGE_TOOLS: List[Tool] = [
         "decidir_pendencia_usuario",
         "Registra a decisão sobre uma pendência de usuário. O usuário confirma antes.",
         lambda c, a: c.decidir_pendencia_usuario(str(a.get("pendencia_id", "")), str(a.get("decisao", ""))),
-        lambda a: f"Registrar a decisão '{a.get('decisao', '')}' na pendência {a.get('pendencia_id', '')}.",
+        _describe_pendencia,
         {
             "pendencia_id": {"type": "string", "description": "Identificador da pendência (de listar_pendencias_usuarios)."},
             "decisao": {"type": "string", "enum": list(DECISOES_VALIDAS), "description": "Decisão a registrar."},
         },
         ["pendencia_id", "decisao"],
+        com_api=True,
     ),
     _change(
         "executar_automacao_chrome",
@@ -1613,8 +1638,7 @@ FERRAMENTAS_LOCAIS_UX: Dict[str, Tool] = {
         _change(
             "enviar_chamado_ux", "Envia o chamado no UX após confirmação no cartão.",
             lambda c, a: c.enviar_chamado_ux(a),
-            lambda a: f"Enviar solicitação no UX para a série {a['serial']}. Problema: {a['problema']}. "
-            "Será usado o texto que você editou na aba ativa da Home.",
+            _describe_enviar_chamado_ux,
         ),
     )
 }

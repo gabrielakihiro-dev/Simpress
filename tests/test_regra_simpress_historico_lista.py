@@ -96,6 +96,29 @@ class HistoricoListaTests(unittest.TestCase):
         registro = {"computador": "PRNOTEAAA01", "serie": "NBSEBRAE01", "fontes": {}, "motivo": "m"}
         self.assertEqual(self._ambiguo([outra], [registro], 2), (1, 1))  # antes: lista 0, detalhe 1
 
+    def test_ambiguidade_retida_so_com_series_sebrae_some_e_a_mista_fica(self):
+        def issue(*series):
+            return {"tipo": "Série divergente para o mesmo hostname/Apelido", "chave": "PRNOTEAAA01", "mensagem": "x",
+                    "fontes": [{"fonte": "Endpoint", "serie": s} for s in series]}
+        self.assertEqual(self._ambiguo([issue("NBSEBRAE01", "NBSEBRAE01")], [], 1), (0, 0))  # todas Sebrae: some dos dois lados
+        self.assertEqual(self._ambiguo([issue("NBSEBRAE01", "NBG11OK001")], [], 1), (1, 1))  # misto: continua
+        self.assertEqual(self._ambiguo([issue("NBG11OK001", "BRJ5512X01")], [], 1), (1, 1))  # nenhuma Sebrae: continua
+        # O detalhe mostra a mesma lista que o total conta.
+        evento = {"id": "e4", "horario": "2026-12-05T10:00:00-03:00", "resumo": {"correspondencias_ambiguas": 2},
+                  "comparacao": {"tipo_operacao": "atualizacao", "registros_ambiguos": [],
+                                 "correspondencias_ambiguas": [issue("NBSEBRAE01"), issue("NBSEBRAE01", "NBG11OK001")]}}
+        visao = self._servicos().comparison_history_for_display(evento)
+        self.assertEqual(len(visao["comparacao"]["correspondencias_ambiguas"]), 1)
+
+    def test_ambiguidade_com_so_uma_das_listas_fica_bruta_na_lista_e_no_detalhe(self):
+        servicos = self._servicos()
+        for chave in ("correspondencias_ambiguas", "registros_ambiguos"):
+            item = {"tipo": "Apelido ambíguo", "chave": "A"} if chave == "correspondencias_ambiguas" else {"computador": "X", "serie": "NBSEBRAE01", "fontes": {}}
+            evento = {"id": "e5", "horario": "2026-12-05T10:00:00-03:00", "resumo": {"correspondencias_ambiguas": 5},
+                      "comparacao": {"tipo_operacao": "atualizacao", chave: [item]}}
+            self.assertEqual(self._listar(servicos, evento)["resumo"]["correspondencias_ambiguas"], 5, chave)
+            self.assertEqual(servicos.comparison_history_for_display(evento)["resumo"]["correspondencias_ambiguas"], 5, chave)
+
     def test_ambiguidade_sem_as_duas_listas_fica_bruta(self):
         evento = {"id": "e3", "horario": "2026-12-05T10:00:00-03:00", "resumo": {"correspondencias_ambiguas": 5},
                   "comparacao": {"correspondencias_ambiguas": [{"tipo": "Apelido ambíguo", "chave": "A"}]}}

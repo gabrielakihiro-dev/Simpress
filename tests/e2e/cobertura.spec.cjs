@@ -627,7 +627,12 @@ test("série que volta a ser Simpress vira vaga excedente e Desfazer reserva a c
   await chip(page, "Necessidades");
   await expect(lista).toContainText("Excedente");
   await expect(lista).toContainText("Mais reservas do que vagas: desfaça uma reserva.");
-  await lista.getByRole("button", { name: /^Desfazer reserva — SINT-00\d em Cidade A$/ }).click();
+  // O excedente é a reserva mais nova (SINT-002); a série exata, não qualquer SINT-00N.
+  await expect(lista.getByRole("button", { name: "Desfazer reserva — SINT-001 em Cidade A" })).toHaveCount(0);
+  await expect(lista.getByLabel("Reserva extra, acima das vagas da necessidade")).toBeVisible();
+  const largura = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(largura).toBeLessThanOrEqual(0);  // cartão do excedente cabe no celular
+  await lista.getByRole("button", { name: "Desfazer reserva — SINT-002 em Cidade A", exact: true }).click();
   await confirmacao(page).getByRole("button", { name: "Cancelar reserva", exact: true }).click();
   await expect(lista).not.toContainText("Excedente");
 });

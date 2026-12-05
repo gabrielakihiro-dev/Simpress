@@ -7,12 +7,12 @@ Leaf module: `assistant_api` re-exports these names, so nothing here may import 
 
 import re
 import unicodedata
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.errors import DomainValidationError
 from domains.assistant_lgpd import SEM_USUARIO, limpar_texto_sensivel
 from domains.os_observacoes import chave_os
-from domains.regras_negocio import cadastro_e_macbook, serie_do_sebrae
+from domains.regras_negocio import cadastro_e_macbook, predicado_serie_do_sebrae, serie_do_sebrae
 
 # Limits keep the text returned to the model inside its context window.
 MAX_ITENS_LISTA = 20
@@ -138,6 +138,20 @@ def serie_oculta(serie: Any) -> bool:
     from domains import inventory_state  # local: este módulo é folha e o estado importa muita coisa
 
     return serie_do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()), inventory_state.cadastro_sebrae())
+
+
+def predicado_serie_oculta() -> Callable[[Any], bool]:
+    """Como `serie_oculta`, com o cadastro lido uma vez (para filtrar listas)."""
+    from domains import inventory_state
+
+    do_sebrae = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return lambda serie: do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()))
+
+
+def serie_oculta_do_endpoint(serie: Any) -> bool:
+    """Série vinda do Endpoint: MacBook sem o `S` inicial vale o cadastro com `S` (mesma regra de `consultar_equipamento`)."""
+    limpa = re.sub(r"[^A-Z0-9]", "", str(serie or "").upper())
+    return serie_oculta(limpa) or (bool(limpa) and not limpa.startswith("S") and serie_oculta("S" + limpa))
 
 
 def nao_encontrado(serie: Any) -> str:

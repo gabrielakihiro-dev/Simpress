@@ -560,14 +560,21 @@ class CoberturaVisaoSebraeTests(unittest.TestCase):
         self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
         self.assertEqual(sum(1 for m in estado["movimentacoes"].values() if m["serie"] == "NBG10-001"), 1)  # nada se perdeu
 
-    def test_cancelar_demanda_ignora_movimentacao_escondida_e_cancela_reserva_escondida(self):
-        mapa = {"NBG10001": True}
-        contexto = Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
-        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), ctx(), data="2026-11-20", cidade="Cidade A", quantidade=1)
-        estado, _ = cov.registrar_disponibilidade(estado, ctx(), serie="NBG10-001", situacao="disponivel", cidade="Cidade A")
+    def test_cancelar_demanda_cancela_junto_reserva_e_movimentacao_escondidas(self):
+        mapa = {"NBG10001": True, "NBG11001": True}
+        escondido = Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), ctx(), data="2026-11-20", cidade="Cidade A", quantidade=2)
+        for serie in ("NBG10-001", "NBG11-001"):
+            estado, _ = cov.registrar_disponibilidade(estado, ctx(), serie=serie, situacao="disponivel", cidade="Cidade A")
         estado, reserva = cov.reservar(estado, ctx(), demanda_id=demanda["id"], serie="NBG10-001")
-        estado, _ = cov.cancelar_demanda(estado, contexto, demanda["id"], demanda["rev"])
+        estado, outra = cov.reservar(estado, ctx(), demanda_id=demanda["id"], serie="NBG11-001")
+        estado, outra = kit_completo(estado, outra)
+        estado, mov = cov.preparar_movimentacao(estado, ctx(), outra["id"], outra["rev"], tipo="local")
+        estado, _ = cov.cancelar_demanda(estado, escondido, demanda["id"], demanda["rev"])  # as duas séries viraram Sebrae
         self.assertEqual(estado["reservas"][reserva["id"]]["estado"], "cancelada")
+        gravada = estado["movimentacoes"][mov["id"]]  # continua gravada, no formato do cancelamento das reservas
+        self.assertEqual((gravada["estado"], gravada["fechado_em"], gravada["serie"]), ("cancelada", HOJE.isoformat(), "NBG11-001"))
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "cancelada")
 
     def test_serie_que_volta_a_ser_simpress_vira_excedente_sem_apagar_nada(self):
         def c(mapa):
@@ -587,6 +594,78 @@ class CoberturaVisaoSebraeTests(unittest.TestCase):
         estado, _ = cov.cancelar_reserva(estado, c({}), segunda["id"], segunda["rev"])
         depois = cov.build_coverage(cov.sem_sebrae(estado, {}), HOJE)["vagas"]
         self.assertEqual([v["situacao"] for v in depois], ["atendivel"])
+
+
+class CoberturaExcedenteTests(unittest.TestCase):
+    """Série escondida que volta a ser Simpress: o excedente bloqueia o preparo e o encerramento até desfazer uma reserva."""
+
+    ESCONDIDA = {"NBG10001": True}
+
+    @staticmethod
+    def c(mapa):
+        return Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=mapa)
+
+    def cenario(self):
+        c = self.c
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c({}), data="2026-11-20", cidade="Cidade A", quantidade=1)
+        for serie in ("NBG10-001", "NBG11-001"):
+            estado, _ = cov.registrar_disponibilidade(estado, c({}), serie=serie, situacao="disponivel", cidade="Cidade A")
+        estado, r1 = cov.reservar(estado, c({}), demanda_id=demanda["id"], serie="NBG10-001")
+        estado, r2 = cov.reservar(estado, c(self.ESCONDIDA), demanda_id=demanda["id"], serie="NBG11-001")  # G10 escondido: sobra vaga
+        estado, r1 = kit_completo(estado, estado["reservas"][r1["id"]])
+        estado, r2 = kit_completo(estado, estado["reservas"][r2["id"]])
+        return estado, demanda, r1, r2  # com {} (G10 volta a ser Simpress) r2 é excedente
+
+    def test_nenhuma_das_duas_ordens_prepara_enquanto_ha_excedente(self):
+        estado, demanda, r1, r2 = self.cenario()
+        for reserva in (r2, r1):  # A: o excedente; B: a legítima
+            with self.assertRaises(CoberturaErro) as erro:
+                cov.preparar_movimentacao(estado, self.c({}), reserva["id"], reserva["rev"], tipo="local")
+            self.assertEqual(erro.exception.codigo, "demanda_com_excedente")
+            self.assertIn("desfaça uma reserva", erro.exception.mensagem)
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")
+
+    def test_desfeito_o_excedente_prepara_e_encerra_normalmente(self):
+        estado, demanda, r1, r2 = self.cenario()
+        estado, _ = cov.cancelar_reserva(estado, self.c({}), r2["id"], r2["rev"])
+        estado, mov = cov.preparar_movimentacao(estado, self.c({}), r1["id"], r1["rev"], tipo="local")
+        estado, _ = cov.mudar_estado_movimentacao(estado, self.c({}), mov["id"], mov["rev"], "recebida", recebido_por="Pessoa Sintética", data="2026-11-06")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+
+    def test_necessidade_fechada_nao_prepara_reserva_orfa(self):
+        estado, demanda, r1, _ = self.cenario()
+        estado["demandas"][demanda["id"]]["estado"] = "encerrada"
+        with self.assertRaises(CoberturaErro) as erro:
+            cov.preparar_movimentacao(estado, self.c(self.ESCONDIDA), r1["id"], r1["rev"], tipo="local")
+        self.assertEqual(erro.exception.codigo, "transicao_invalida")
+
+    def test_entrega_com_excedente_nao_encerra_e_cancelar_a_reserva_encerra(self):
+        estado, demanda, r1, r2 = self.cenario()
+        # A legítima foi preparada enquanto a outra ainda não era excedente (G10 escondido)...
+        estado, mov = cov.preparar_movimentacao(estado, self.c(self.ESCONDIDA), r2["id"], r2["rev"], tipo="local")
+        estado, _ = cov.mudar_estado_movimentacao(estado, self.c({}), mov["id"], mov["rev"], "recebida", recebido_por="Pessoa Sintética", data="2026-11-06")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")  # r1 ativa sobra: não encerra
+        estado, _ = cov.cancelar_reserva(estado, self.c({}), r1["id"], estado["reservas"][r1["id"]]["rev"])
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+
+    def test_movimentacao_entregue_nunca_vira_excedente(self):
+        c, esc = self.c, {"NBA001": True}
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c({}), data="2026-11-20", cidade="Cidade A", quantidade=2)
+        for serie in ("NBA-001", "NBB-001", "NBC-001"):
+            estado, _ = cov.registrar_disponibilidade(estado, c({}), serie=serie, situacao="disponivel", cidade="Cidade A")
+        movs = {}
+        for serie, mapa, tipo in (("NBA-001", {}, "transporte"), ("NBB-001", esc, "transporte"), ("NBC-001", esc, "local")):
+            estado, reserva = cov.reservar(estado, c(mapa), demanda_id=demanda["id"], serie=serie)
+            estado, reserva = kit_completo(estado, reserva)
+            estado, movs[serie] = cov.preparar_movimentacao(estado, c(mapa), reserva["id"], reserva["rev"], tipo=tipo)
+        mc = movs["NBC-001"]
+        estado, _ = cov.mudar_estado_movimentacao(estado, c(esc), mc["id"], mc["rev"], "recebida", recebido_por="Pessoa Sintética", data="2026-11-06")
+        cobertura = cov.build_coverage(cov.sem_sebrae(estado, {}), date(2026, 12, 1))  # NBA volta a ser Simpress; data da vaga já passou
+        self.assertEqual([(v["situacao"], v["serie"]) for v in cobertura["vagas"]],
+                         [("entregue", "NBC-001"), ("atendivel", "NBA-001"), ("excedente", "NBB-001")])
+        self.assertEqual(cobertura["contagens"]["entregue"], 1)
+        self.assertNotIn("Prazo perdido", cobertura["vagas"][2]["selos"])
+        self.assertIn("Prazo perdido", cobertura["vagas"][1]["selos"])
 
 
 if __name__ == "__main__":
