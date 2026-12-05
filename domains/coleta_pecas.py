@@ -707,7 +707,8 @@ def ler_padroes(arquivo: Path, caminho_modelo: Path) -> Dict[str, Any]:
     try:
         modelo_padroes, situacao_modelo = padroes_do_modelo(ler_modelo(caminho_modelo)), "ok"
     except ErroColeta as erro:
-        modelo_padroes, situacao_modelo = dict(vazios), "ausente" if erro.status == 503 else "invalido"
+        situacao_modelo = {"modelo_ausente": "ausente", "modelo_ilegivel": "ilegivel"}.get(erro.codigo, "invalido")
+        modelo_padroes = dict(vazios)
     arquivo_invalido = False
     try:
         salvo = _ler_json(arquivo)

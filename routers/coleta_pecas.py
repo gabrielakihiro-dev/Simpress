@@ -24,7 +24,7 @@ class PadroesColeta(BaseModel):
     padroes: ColetaPadroes
     origem: Literal["arquivo", "modelo", "vazio"]
     padroes_modelo: ColetaPadroes
-    modelo: Literal["ok", "ausente", "invalido"]
+    modelo: Literal["ok", "ausente", "ilegivel", "invalido"]
     arquivo_invalido: bool
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { abrirEmailComPlanilha, baixar, gerarPlanilha, lerConfigEmail, lerPadroes, salvarPadroes, type Conta, type Planilha } from "./acoes";
 import {
   CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
@@ -14,6 +14,7 @@ const COLUNAS: Record<CampoFixo, number> = {
   nome: 4, matricula: 2, depto: 4, centro_custo: 2, telefone: 3, cliente: 2, cnpj: 2, horario: 2, endereco: 3, numero: 1, uf: 1, cep: 1,
   bairro: 2, complemento: 2, cidade: 2, contato1: 2, contato1_depto: 2, contato1_tel: 2, contato2: 2, contato2_depto: 2, contato2_tel: 2,
 };
+const ORDEM_SOLICITANTE: readonly CampoFixo[] = [...SOLICITANTE.filter(c => c !== "telefone"), "telefone"];
 const colunas = (n: number) => ({ "--col": n }) as CSSProperties;
 
 const ehCelular = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse) and (hover: none)").matches;
@@ -78,7 +79,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [contaEscolhida, setContaEscolhida] = useState("");
   const [padroes, setPadroes] = useState<Valores>(vazios);
   const [modelo, setModelo] = useState<Valores>(vazios);
-  const [situacaoModelo, setSituacaoModelo] = useState<"ok" | "ausente" | "invalido">("ok");
+  const [situacaoModelo, setSituacaoModelo] = useState<"ok" | "ausente" | "invalido" | "ilegivel">("ok");
   const [arquivoInvalido, setArquivoInvalido] = useState(false);
   const [valores, setValores] = useState<Valores>(vazios);
   const [rascunho, setRascunho] = useState<Valores>(vazios);
@@ -178,6 +179,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
 
   const avisoModelo = situacaoModelo === "ausente"
     ? "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
+    : situacaoModelo === "ilegivel" ? "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo."
     : situacaoModelo === "invalido" ? "O modelo da planilha não é o esperado. Confira o arquivo em data/planilhas_entrada/_modelos/coleta_pecas.xlsx." : "";
   const editarPadroes = (c: CampoFixo, v: string) => setRascunho(r => ({ ...r, [c]: v }));
   const editarValores = (c: CampoFixo, v: string) => setValores(r => ({ ...r, [c]: v }));
@@ -221,10 +223,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
 
   return (
     <section className="coleta__tela" aria-labelledby="coleta-titulo" data-celular={celular || undefined}>
-      <header className="coleta__cab">
+      <header className="coleta__cab" data-vista={vista}>
         <div className="coleta__cab-texto">
           {vista === "padroes" && <button type="button" className="coleta__voltar" id="coleta-alternar" onClick={() => { setVista("coleta"); setAviso(null); }}>← Voltar para Coleta de peças</button>}
-          <h2 id="coleta-titulo" className="coleta__titulo">{vista === "coleta" ? "Coleta de peças" : "Dados padrão da coleta"}</h2>
+          <h2 id="coleta-titulo" className="coleta__titulo" data-vista={vista}>{vista === "coleta" ? "Coleta de peças" : "Dados padrão da coleta"}</h2>
         </div>
         {vista === "coleta" ? (
           <button type="button" className="ck-btn ck-btn--secundario coleta__engrenagem" id="coleta-alternar" onClick={() => { setVista("padroes"); setAviso(null); }}>
@@ -262,12 +264,17 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
             <div className="coleta__form">
               <Secao titulo={t("1 · Solicitante", "1 · Informações do solicitante")} dica="Vem dos dados padrão; tudo editável" aberta={!celular}>
                 <div className="coleta__grade">
-                  {SOLICITANTE.map(c => {
+                  {/* Ordem do desenho: Nome, Matrícula, Depto, Centro de custo, Data, Telefone (no celular a Data vai para a seção 3). */}
+                  {ORDEM_SOLICITANTE.map(c => {
                     const igual = valores[c] === padroes[c];
-                    return <Entrada key={c} col={COLUNAS[c]} id={`coleta-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => editarValores(c, v)}
-                      etiqueta={<Etiqueta tipo={igual ? "padrao" : "editado"}>{igual ? "padrão" : "editado"}</Etiqueta>} />;
+                    return (
+                      <Fragment key={c}>
+                        {c === "telefone" && !celular && campoData}
+                        <Entrada col={COLUNAS[c]} id={`coleta-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => editarValores(c, v)}
+                          etiqueta={<Etiqueta tipo={igual ? "padrao" : "editado"}>{igual ? "padrão" : "editado"}</Etiqueta>} />
+                      </Fragment>
+                    );
                   })}
-                  {!celular && campoData}
                 </div>
               </Secao>
               <Secao titulo={t("2 · Local da coleta", "2 · Informações do local da coleta")} dica="Igual ao modelo; tudo editável" aberta={!celular}>

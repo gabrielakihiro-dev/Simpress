@@ -17,7 +17,7 @@ const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { i
 // Fuso de Brasília: 23h50 de 04/12 aqui já é 05/12 em UTC; a tela tem de mostrar a data local.
 test.use({ timezoneId: "America/Sao_Paulo" });
 
-async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0 } = {}) {
+async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0, modeloSituacao = "ok" } = {}) {
   const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [], padroesGet: 0 };
   await page.clock.setFixedTime(new Date("2026-12-04T23:50:00-03:00"));
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -28,7 +28,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
       return route.fulfill({ json: { padroes: corpo, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
     }
     if (s.padroesGet++ < padroesFalhas) return route.fulfill({ status: 500, json: { detail: "Falha ao ler os padrões." } });
-    return route.fulfill({ json: { padroes: PADROES, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
+    return route.fulfill({ json: { padroes: PADROES, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: modeloSituacao, arquivo_invalido: false } });
   });
   await page.route("**/api/gerar-planilha/coleta", route => {
     s.gerar.push(route.request().postDataJSON());
@@ -220,4 +220,10 @@ test("sem conta do domínio: pede a escolha e usa a conta escolhida; reabrir nã
   expect(s.gerar).toHaveLength(1);
   expect(campo(s.email[1], "modo")).toBe("abrir");
   expect(campo(s.email[1], "confirmado")).toBe("false");
+});
+
+test("modelo ilegível: a tela explica e continua usando os padrões", async ({ page }) => {
+  await preparar(page, { modeloSituacao: "ilegivel" });
+  await expect(page.locator(".coleta__aviso[role=alert]").first()).toHaveText(
+    "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.");
 });

@@ -18,6 +18,11 @@ export function ColetaPecas() {
     document.getElementById("ck-transp")?.setAttribute("data-modo", modo);
     if (modo === "coleta") setVisitada(true);
   }, [modo]);
+  useEffect(() => {
+    const abrir = () => setModo("coleta");
+    window.addEventListener("simpress:abrir-coleta-pecas", abrir);
+    return () => window.removeEventListener("simpress:abrir-coleta-pecas", abrir);
+  }, []);
   return (
     <div className="coleta">
       <div className="coleta__modo">

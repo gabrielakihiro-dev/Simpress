@@ -874,7 +874,7 @@ export type PadroesColeta = {
   "padroes": ColetaPadroes;
   "origem": "arquivo" | "modelo" | "vazio";
   "padroes_modelo": ColetaPadroes;
-  "modelo": "ok" | "ausente" | "invalido";
+  "modelo": "ok" | "ausente" | "ilegivel" | "invalido";
   "arquivo_invalido": boolean;
 };
 

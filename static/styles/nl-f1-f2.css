@@ -515,6 +515,10 @@
 /* Modo coleta: o painel de transferência some e a tela da coleta ocupa o lugar. Só tokens --nl-*; a prévia é papel (sempre branca). */
 #ck-transp[data-modo="coleta"] > :is(.nlt-cab, .nlt-alertas, .nlt-progresso, .nlt-layout) { display: none; }
 .coleta-raiz, .coleta, .coleta__tela { min-width: 0; }
+/* Coleta: o título repete o seletor (só leitor de tela) e o botão "Dados padrão" sobe para a linha do seletor, como no desenho. */
+.coleta { position: relative; }
+.coleta__titulo[data-vista="coleta"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 768px) { .coleta__cab[data-vista="coleta"] { position: absolute; top: 0; right: 0; } }
 .coleta__modo { margin-bottom: 16px; }
 .coleta__tela { display: flex; flex-direction: column; gap: 16px; }
 .coleta__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }

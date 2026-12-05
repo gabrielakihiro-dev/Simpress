@@ -689,6 +689,22 @@ class RotasTest(Base):
         self.assertEqual(resposta.json()["padroes"]["cidade"], "C" * 200)
         self.assertEqual(resposta.json()["padroes_modelo"]["endereco"], "R" * 200)
 
+    def test_get_modelo_ilegivel_diz_ilegivel_e_nao_ausente(self) -> None:
+        original = Path.read_bytes
+        modelo = self.modelo
+
+        def ler(caminho: Path) -> bytes:
+            if caminho == modelo:
+                raise PermissionError("aberto em outro programa")
+            return original(caminho)
+
+        with patch.object(Path, "read_bytes", ler):
+            resposta = self.client.get("/api/coleta-pecas/padroes")
+        self.assertEqual(resposta.status_code, 200, resposta.text[:200])
+        self.assertEqual((resposta.json()["modelo"], resposta.json()["origem"]), ("ilegivel", "vazio"))
+        self.modelo.unlink()
+        self.assertEqual(self.client.get("/api/coleta-pecas/padroes").json()["modelo"], "ausente")
+
     def test_get_e_put_padroes(self) -> None:
         self.assertEqual(self.client.get("/api/coleta-pecas/padroes").json()["origem"], "modelo")
         corpo = dict.fromkeys(CAMPOS_PADRAO, "") | {"nome": "Pessoa Sintética"}
