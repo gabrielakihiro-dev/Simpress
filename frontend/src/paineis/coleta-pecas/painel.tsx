@@ -20,8 +20,13 @@ export function ColetaPecas() {
   }, [modo]);
   useEffect(() => {
     const abrir = () => setModo("coleta");
+    const voltar = () => setModo("transferencia");
     window.addEventListener("simpress:abrir-coleta-pecas", abrir);
-    return () => window.removeEventListener("simpress:abrir-coleta-pecas", abrir);
+    document.addEventListener("simpress:abrir-transferencia", voltar);
+    return () => {
+      window.removeEventListener("simpress:abrir-coleta-pecas", abrir);
+      document.removeEventListener("simpress:abrir-transferencia", voltar);
+    };
   }, []);
   return (
     <div className="coleta">

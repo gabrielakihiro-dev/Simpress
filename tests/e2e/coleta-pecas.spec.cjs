@@ -81,7 +81,7 @@ test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page
   await page.getByText(/^2 · /).click({ trial: !isMobile });
   await expect(page.locator("#coleta-cidade")).toBeVisible();
   await expect(page.locator(".coleta__contagem")).toHaveText("Faltam 4 campos");
-  await expect(page.locator("#coleta-nf")).toHaveAttribute("inputmode", "numeric");
+  await expect(page.locator("#coleta-nf")).not.toHaveAttribute("inputmode", /.+/);
   await expect(page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]")).toHaveText("NOVAS");
 
   await page.locator("#coleta-agora").click();
@@ -196,11 +196,15 @@ test("falha ao ler os padrões: salvar fica desligado e dá para tentar de novo"
   const s = await preparar(page, { padroesFalhas: 1 });
   await expect(page.locator("#coleta-status")).toHaveText("Falha ao ler os padrões.");
   await expect(page.locator("#coleta-salvar-como-padrao")).toBeDisabled();
+  await expect(page.locator("#coleta-gerar")).toBeDisabled();
   await page.locator("#coleta-alternar").click();
   await expect(page.locator("#coleta-salvar-padroes")).toBeDisabled();
   await page.locator("#coleta-reler").click();
   await expect(page.locator("#padrao-nome")).toHaveValue("Pessoa Teste");
   expect(s.padroesGet).toBe(2);
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-gerar")).toBeEnabled();
+  expect(s.gerar).toHaveLength(0);
   expect(s.padroesPut).toHaveLength(0);
 });
 
@@ -226,4 +230,105 @@ test("modelo ilegível: a tela explica e continua usando os padrões", async ({ 
   await preparar(page, { modeloSituacao: "ilegivel" });
   await expect(page.locator(".coleta__aviso[role=alert]").first()).toHaveText(
     "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.");
+});
+
+test("telefone digitado vai igual para a planilha e para os dados padrão (sem máscara da Transferência)", async ({ page }) => {
+  const s = await preparar(page);
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await page.locator("#coleta-fone").fill("");
+  await page.locator("#coleta-fone").pressSequentially("41999998888");
+  await expect(page.locator("#coleta-fone")).toHaveValue("41999998888");
+  await page.locator("#coleta-abrir-email").uncheck();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  expect(s.gerar.at(-1).telefone).toBe("41999998888");
+  await page.locator("#coleta-alternar").click();
+  await page.locator("#padrao-fone").fill("");
+  await page.locator("#padrao-fone").pressSequentially("41999998888");
+  await expect(page.locator("#padrao-fone")).toHaveValue("41999998888");
+  await page.locator("#coleta-salvar-padroes").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Dados padrão salvos neste computador.");
+  expect(s.padroesPut[0].telefone).toBe("41999998888");
+});
+
+test("Ctrl+Enter na Coleta não aciona o Gerar planilha da Transferência escondida", async ({ page }) => {
+  await preparar(page);
+  const chamadas = [];
+  await page.route("**/api/gerar-planilha", route => { chamadas.push(1); return route.fulfill({ status: 500, json: { detail: "teste" } }); });
+  // Sem equipamento o botão da Transferência nasce desligado: libera e conta cliques para provar só o atalho.
+  const liberar = () => page.evaluate(() => {
+    const b = document.getElementById("btn-gerar-planilha");
+    b.disabled = false;
+    document.getElementById("main-content").hidden = false;
+    if (!b.dataset.conta) { b.dataset.conta = "0"; b.addEventListener("click", () => { b.dataset.conta = String(Number(b.dataset.conta) + 1); }); }
+  });
+  const cliques = () => page.evaluate(() => Number(document.getElementById("btn-gerar-planilha").dataset.conta));
+  await liberar();
+  await page.locator("#coleta-nf").focus();
+  await page.keyboard.press("Control+Enter");
+  await page.waitForTimeout(300);
+  expect(await cliques()).toBe(0);
+  expect(chamadas).toHaveLength(0);
+  // Controle positivo: na Transferência o mesmo atalho continua clicando o botão.
+  await page.getByRole("button", { name: "Transferência de equipamento" }).click();
+  await liberar();
+  await page.keyboard.press("Control+Enter");
+  await expect.poll(cliques).toBe(1);
+});
+
+test("digitar na Coleta não suja o rascunho da Transferência", async ({ page }) => {
+  await preparar(page);
+  await page.locator("#coleta-nf").fill("999");
+  await page.locator("#coleta-observacao").fill("abc");
+  await page.getByRole("button", { name: "Transferência de equipamento" }).click();
+  await page.locator("#btn-nova-transferencia").click();
+  await expect(page.locator("#modal-confirmar-acao")).toBeHidden();
+});
+
+test("evento de abrir o Transporte pela Home volta ao modo Transferência", async ({ page }) => {
+  await preparar(page);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("simpress:abrir-transferencia")));
+  await expect(page.locator("#nlt-etapas")).toBeVisible();
+  await expect(page.locator("#coleta-titulo")).toBeHidden();
+});
+
+test("geração que falha limpa a planilha anterior; Voltar ao modelo desliga sem modelo", async ({ page, isMobile }) => {
+  const s = await preparar(page);
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-reabrir-email")).toBeVisible();
+  await page.route("**/api/gerar-planilha/coleta", route => route.fulfill({ status: 500, json: { detail: "Falhou." } }));
+  await page.locator("#coleta-gerar").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Falhou.");
+  await expect(page.locator("#coleta-reabrir-email")).toHaveCount(0);
+  await expect(page.locator("#coleta-baixada")).toBeEmpty();
+  expect(s.email).toHaveLength(1);
+});
+
+test("sem modelo da planilha: Voltar ao modelo fica desligado", async ({ page }) => {
+  await preparar(page, { modeloSituacao: "ausente" });
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-voltar-modelo")).toBeDisabled();
+});
+
+test("falha ao criar o modelo de e-mail: abre o e-mail com o assunto padrão", async ({ page }) => {
+  const s = await preparar(page);
+  await page.route("**/api/outlook/email/modelos", route => route.fulfill({ status: 500, json: { detail: "x" } }));
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (await page.locator("#coleta-abrir-email").isChecked() === false) await page.locator("#coleta-abrir-email").check();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect(Buffer.from(campo(s.email[0], "assunto"), "latin1").toString("utf8")).toBe("Solicitação de Coleta - NF 123456");
+  await expect(page.locator("#coleta-falha-email")).toHaveCount(0);
+});
+
+test("trocar de vista leva o foco ao título da nova vista", async ({ page }) => {
+  await preparar(page);
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-titulo")).toBeFocused();
+  await page.locator("#coleta-alternar").click();
+  await expect(page.locator("#coleta-titulo")).toBeFocused();
 });

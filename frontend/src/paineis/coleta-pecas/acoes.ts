@@ -38,7 +38,7 @@ export interface Conta { id: string; rotulo?: string; email?: string }
 export interface ConfigEmail { contas: Conta[]; modelos: Modelo[]; conta_coleta?: string | null }
 export const lerConfigEmail = () => apiFetch<ConfigEmail>("/api/outlook/email/configuracao");
 
-const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, nf);
+const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, () => nf);
 
 // Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
 export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string): Promise<void> {
@@ -48,11 +48,14 @@ export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string
   if (!conta?.email) throw new Error(TEXTO.escolherConta);
   let modelo = config.modelos.find(m => m.nome === MODELO_EMAIL);
   if (!modelo && !localStorage.getItem(CHAVE_MODELO_CRIADO)) {
-    const criado = await apiFetch<Modelo>("/api/outlook/email/modelos", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ nome: MODELO_EMAIL }) });
-    modelo = await apiFetch<Modelo>(`/api/outlook/email/modelos/${encodeURIComponent(criado.id)}`, {
-      method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ conta: conta.id, assunto: ASSUNTO_PADRAO("{nf}") }),
-    });
-    localStorage.setItem(CHAVE_MODELO_CRIADO, "1");
+    // Falhar ao criar o modelo não impede abrir o e-mail: segue com o assunto padrão. A lista acima já veio do servidor (sem duplicar entre navegadores).
+    try {
+      const criado = await apiFetch<Modelo>("/api/outlook/email/modelos", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ nome: MODELO_EMAIL }) });
+      modelo = await apiFetch<Modelo>(`/api/outlook/email/modelos/${encodeURIComponent(criado.id)}`, {
+        method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ conta: conta.id, assunto: ASSUNTO_PADRAO("{nf}") }),
+      });
+      localStorage.setItem(CHAVE_MODELO_CRIADO, "1");
+    } catch { modelo = undefined; }
   }
   const formulario = new FormData();
   const campos: Record<string, string> = {

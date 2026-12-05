@@ -161,7 +161,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
 
   function campoRastreavelTransferencia(alvo: EventTarget | null): ElementoTransferencia | null {
     const target = alvo as ElementoTransferencia | null;
-    if (!target || target.id === "input-serial" || !target.matches?.("input, select, textarea")) return null;
+    if (!target || target.id === "input-serial" || !target.matches?.("input, select, textarea") || target.closest?.(".coleta")) return null;
     const panel = elemento("tab-panel-retirada-entrega");
     return panel?.contains(target) ? target : null;
   }
@@ -226,6 +226,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     if (!painelTransporte) return;
 
     ativarAbaTransferencia("transferencia");
+    emitirEventoInterface("simpress:abrir-transferencia"); // a Coleta de peças volta ao modo Transferência
     painelTransporte.focus();
   }
 

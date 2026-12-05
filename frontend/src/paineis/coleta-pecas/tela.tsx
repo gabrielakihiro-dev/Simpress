@@ -15,6 +15,8 @@ const COLUNAS: Record<CampoFixo, number> = {
   bairro: 2, complemento: 2, cidade: 2, contato1: 2, contato1_depto: 2, contato1_tel: 2, contato2: 2, contato2_depto: 2, contato2_tel: 2,
 };
 const ORDEM_SOLICITANTE: readonly CampoFixo[] = [...SOLICITANTE.filter(c => c !== "telefone"), "telefone"];
+// `telefone` vira `fone` no id: a máscara global de `-telefone` (ux-enhancements) reescreveria o valor e dessincronizaria o input controlado.
+const idCampo = (prefixo: string, c: CampoFixo) => `${prefixo}-${c === "telefone" ? "fone" : c}`;
 const colunas = (n: number) => ({ "--col": n }) as CSSProperties;
 
 const ehCelular = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse) and (hover: none)").matches;
@@ -50,7 +52,7 @@ function GrupoCampos({ campos, prefixo, valores, base, aoMudar, rotuloDiferente 
       {campos.map(c => {
         const igual = valores[c] === base[c];
         return (
-          <Entrada key={c} col={COLUNAS[c]} id={`${prefixo}-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => aoMudar(c, v)}
+          <Entrada key={c} col={COLUNAS[c]} id={idCampo(prefixo, c)} maxLength={200} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => aoMudar(c, v)}
             etiqueta={igual && rotuloDiferente === "nao-salvo" ? null
               : <Etiqueta tipo={igual ? "padrao" : rotuloDiferente}>{igual ? "padrão" : rotuloDiferente === "editado" ? "editado" : TEXTO.naoSalvo}</Etiqueta>} />
         );
@@ -94,6 +96,8 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [baixadas, setBaixadas] = useState<string[]>([]);
   const [falhaEmail, setFalhaEmail] = useState("");
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const primeiraVista = useRef(true);
   const planilha = useRef<{ arquivo: Planilha; nf: string } | null>(null); // só na memória da tela; o servidor não guarda a planilha
 
   const aplicar = (resposta: Awaited<ReturnType<typeof lerPadroes>>, primeira: boolean) => {
@@ -120,6 +124,11 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     lerConfigEmail().then(c => { if (vivo) { setContas(c.contas); setContaServidor(c.conta_coleta ?? null); } }).catch(() => undefined);
     return () => { vivo = false; };
   }, [ativo]);
+  // Ao trocar de vista o botão clicado some: o foco vai para o título da nova vista.
+  useEffect(() => {
+    if (primeiraVista.current) { primeiraVista.current = false; return; }
+    titulo.current?.focus();
+  }, [vista]);
   const contaId = contaServidor || contaEscolhida;
 
   const dados = { data, nf, quantidade, peso };
@@ -142,7 +151,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   }
 
   async function gerar() {
-    if (ocupado) return;
+    if (ocupado || !carregado) return;
     if (faltando.length) { setFalhaEmail(""); setAviso({ texto: falta(faltando), tipo: "erro" }); return; }
     setOcupado(true);
     setAviso(null);
@@ -150,6 +159,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     try {
       gerada = await gerarPlanilha(valores, dados, estado, observacao);
     } catch (e) {
+      // Uma geração que falha invalida a planilha anterior: "Abrir o e-mail de novo" não pode reabrir a antiga.
+      planilha.current = null;
+      setBaixadas([]);
+      setFalhaEmail("");
       setAviso({ texto: mensagem(e, "Não foi possível gerar a planilha."), tipo: "erro" });
       setOcupado(false);
       return;
@@ -226,7 +239,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       <header className="coleta__cab" data-vista={vista}>
         <div className="coleta__cab-texto">
           {vista === "padroes" && <button type="button" className="coleta__voltar" id="coleta-alternar" onClick={() => { setVista("coleta"); setAviso(null); }}>← Voltar para Coleta de peças</button>}
-          <h2 id="coleta-titulo" className="coleta__titulo" data-vista={vista}>{vista === "coleta" ? "Coleta de peças" : "Dados padrão da coleta"}</h2>
+          <h2 id="coleta-titulo" ref={titulo} tabIndex={-1} className="coleta__titulo" data-vista={vista}>{vista === "coleta" ? "Coleta de peças" : "Dados padrão da coleta"}</h2>
         </div>
         {vista === "coleta" ? (
           <button type="button" className="ck-btn ck-btn--secundario coleta__engrenagem" id="coleta-alternar" onClick={() => { setVista("padroes"); setAviso(null); }}>
@@ -251,7 +264,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
           <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
           <div className="coleta__acoes">
             <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !carregado || !rascunhoSujo} onClick={() => void salvar(rascunho, () => undefined)}>Salvar padrões</button>
-            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
+            <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado || situacaoModelo !== "ok"} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
             <span className="coleta__nota">Fica salvo só neste computador, em <code>data/state/coleta_pecas_padroes.json</code>.</span>
           </div>
         </div>
@@ -270,7 +283,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                     return (
                       <Fragment key={c}>
                         {c === "telefone" && !celular && campoData}
-                        <Entrada col={COLUNAS[c]} id={`coleta-${c}`} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => editarValores(c, v)}
+                        <Entrada col={COLUNAS[c]} id={idCampo("coleta", c)} maxLength={200} rotulo={ROTULOS[c]} valor={valores[c]} aoMudar={v => editarValores(c, v)}
                           etiqueta={<Etiqueta tipo={igual ? "padrao" : "editado"}>{igual ? "padrão" : "editado"}</Etiqueta>} />
                       </Fragment>
                     );
@@ -291,11 +304,11 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                   </div>
                 </div>
                 <div className="coleta__grade">
-                  <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} inputMode="numeric" maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                  <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} inputMode="numeric" maxLength={10} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
-                  <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} inputMode="decimal" maxLength={20} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-nf" col={2} rotulo="Nota fiscal" valor={nf} aoMudar={setNf} maxLength={40} placeholder="Nº da NF" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-quantidade" col={2} rotulo="Quantidade" valor={quantidade} aoMudar={setQuantidade} maxLength={10} placeholder="Ex.: 6 caixas" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
+                  <Entrada id="coleta-peso" col={2} rotulo="Peso" valor={peso} aoMudar={setPeso} maxLength={20} placeholder="Ex.: 8 kg" etiqueta={<Etiqueta tipo="preencher">você preenche</Etiqueta>} />
                   <div className="ck-campo coleta__campo" style={colunas(6)}>
-                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-observacao">Observação<span className="coleta__contador" aria-live="polite">{observacao.length}/{MAX_OBS}</span></label>
+                    <div className="ck-campo__rotulo coleta__rotulo"><label htmlFor="coleta-observacao">Observação</label><span className="coleta__contador">{observacao.length}/{MAX_OBS}</span></div>
                     <textarea id="coleta-observacao" className="ck-entrada" rows={3} maxLength={MAX_OBS} value={observacao} onChange={e => setObservacao(e.target.value)} />
                   </div>
                 </div>
@@ -308,17 +321,17 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                 <div className="coleta__previa-cartao">
                   <div className="coleta__previa-cab">
                     <h3 className="coleta__secao-titulo">Pré-visualização</h3>
-                    <p className="coleta__contagem" role="status" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>
+                    <p className="coleta__contagem" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>
                   </div>
                   <p className="coleta__nota">{TEXTO.avisoPrevia}</p>
                   {papel}
                 </div>
               )}
               <div className="coleta__rodape">
-                {celular && <p className="coleta__contagem" role="status" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>}
+                {celular && <p className="coleta__contagem" data-pronto={faltando.length ? undefined : "true"}>{faltando.length ? faltam(faltando.length) : TEXTO.pronto}</p>}
                 <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
                 {falhaEmail && <p className="coleta__aviso" role="alert" id="coleta-falha-email" data-tipo="aviso">{falhaEmail}</p>}
-                {baixadas.length > 0 && <p className="coleta__baixada" role="status" id="coleta-baixada">{baixadas.map(l => <span key={l}>{l}<br /></span>)}</p>}
+                <p className="coleta__baixada" role="status" id="coleta-baixada">{baixadas.map(l => <span key={l}>{l}<br /></span>)}</p>
                 {abrirEmail && !contaServidor && contas.length > 0 && (
                   <div className="ck-campo coleta__campo">
                     <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
@@ -334,7 +347,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                   <span>{celular ? TEXTO.abrirCelular : TEXTO.abrirPc}</span>
                 </label>
                 <div className="coleta__acoes">
-                  <button type="button" className="ck-btn ck-btn--primario coleta__gerar" id="coleta-gerar" disabled={ocupado} aria-busy={ocupado} onClick={() => void gerar()}>Gerar planilha</button>
+                  <button type="button" className="ck-btn ck-btn--primario coleta__gerar" id="coleta-gerar" disabled={!carregado} aria-disabled={ocupado || undefined} aria-busy={ocupado} onClick={() => void gerar()}>Gerar planilha</button>
                   <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-como-padrao" disabled={ocupado || !carregado} onClick={() => void salvar(valores, () => undefined)}>Salvar como padrão</button>
                 </div>
                 {baixadas.length > 0 && <button type="button" className="coleta__link" id="coleta-reabrir-email" disabled={ocupado} onClick={() => void reabrirEmail()}>{TEXTO.reabrir}</button>}

@@ -552,6 +552,7 @@
 .coleta__estados { display: inline-flex; gap: 10px; }
 .coleta__estado-op { height: 34px; padding: 0 14px; border: 1px solid var(--nl-bd2); border-radius: var(--nl-raio-controle); background: var(--nl-card2); color: var(--nl-tx); font: 500 13px/1 var(--fonte-corpo); cursor: pointer; }
 .coleta__estado-op[aria-pressed="true"] { border-color: rgb(var(--nl-i)); background: rgba(var(--nl-i), .18); }
+.coleta__baixada:empty { padding: 0; border: 0; }
 .coleta__contador { font: 500 12px/1.3 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .coleta__estado { margin: 0; padding: 3px 10px; border-radius: 999px; background: rgba(var(--nl-e), .14); font: 600 11.5px/1.5 var(--fonte-corpo); color: var(--nl-etx); }
