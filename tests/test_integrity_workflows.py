@@ -2221,7 +2221,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
 
     def test_inventory_update_copies_annotation_only_to_an_exact_matching_row(self):
         make_details(self.details, [
-            ("SN-ANNOTATION", "HOST-ANNOTATION", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-ANNOTATION", "HOST-ANNOTATION", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint(self.endpoint, [("SN-ANNOTATION", "HOST-ANNOTATION")])
         make_model(self.model)
@@ -2253,7 +2253,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         def commit_test_upload(endpoint_name, details_name, automatic_import_id=None):
             endpoint_bytes = _endpoint_bytes([("SN-ANNOTATION", "HOST-ANNOTATION")])
             details_bytes = _details_bytes([
-                ("SN-ANNOTATION", "HOST-ANNOTATION", "Modelo A", "Maringá", "Notebook", "87000000"),
+                ("SN-ANNOTATION", "HOST-ANNOTATION", "HP 640 G11", "Maringá", "Notebook", "87000000"),
             ])
             return _commit_inventory_files({
                 "endpoint": {
@@ -2340,7 +2340,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         from domains.inventory_update import _commit_inventory_files
 
         make_details(self.details, [
-            ("SN-OUTBOX", "HOST-OUTBOX", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-OUTBOX", "HOST-OUTBOX", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint(self.endpoint, [("SN-OUTBOX", "HOST-OUTBOX")])
         make_model(self.model)
@@ -2361,7 +2361,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
 
         endpoint_bytes = _endpoint_bytes([("SN-OUTBOX", "HOST-OUTBOX")])
         details_bytes = _details_bytes([
-            ("SN-OUTBOX", "HOST-OUTBOX", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-OUTBOX", "HOST-OUTBOX", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         staged = {
             "endpoint": {"name": "InvAll_outbox.xlsx", "bytes": endpoint_bytes,

@@ -125,7 +125,7 @@ from routers.pacote_local import create_pacote_local_router
 from domains import pacote_local as pacote_local_domain
 from domains.pacote_local import PacoteLocalServices
 from domains.monthly_report import sebrae_sources_from_state
-from domains.regras_negocio import sem_servidor
+from domains.regras_negocio import e_serie_sebrae, sem_servidor
 from routers.monthly_report import (
     MonthlyReportServices,
     create_monthly_report_router,
@@ -290,6 +290,15 @@ WORKBOOK_PARSE_ADMISSION = threading.BoundedSemaphore(MAX_CONCURRENT_WORKBOOK_PA
 logger = logging.getLogger(__name__)
 
 
+def _equipamentos_simpress() -> List[Dict[str, Any]]:
+    """Cadastro publicado sem os notebooks/Macs do Sebrae (regra e lista); cache e planilha não mudam. Chame com STATE_LOCK."""
+    fora = inventory_state.cadastro_sebrae()
+    return [
+        item for item in inventory_state.equipamentos_cache.values()
+        if not fora.get(normalize_reference_value(item.get("serial"))) and not e_serie_sebrae(item.get("serial"))
+    ]
+
+
 def _filtro_backup_kwargs() -> Dict[str, Any]:
     """Apelidos manuais e consulta de usuário de hoje para `filtrar_backup_e_administrador`; falha não derruba a tela."""
     try:
@@ -315,7 +324,9 @@ def _filtro_backup_kwargs() -> Dict[str, Any]:
 
 def comparison_history_for_display(evento: Dict[str, Any]) -> Dict[str, Any]:
     """Resolve present-day Entra names on a copy, never in stored history."""
-    view = _comparison_history_for_display(evento, **_filtro_backup_kwargs())
+    view = _comparison_history_for_display(
+        evento, cadastro_sebrae=inventory_state.cadastro_sebrae(), **_filtro_backup_kwargs()
+    )
     comparison = view.get("comparacao")
     if not isinstance(comparison, dict):
         return view
@@ -1959,7 +1970,7 @@ def _coverage_equipment_snapshot() -> List[Dict[str, Any]]:
     with STATE_LOCK:
         return [
             {key: item.get(key) for key in ("serial", "tipo", "modelo", "retirada_cidade", "apelido")}
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
@@ -1986,7 +1997,7 @@ def _backups_equipment_snapshot() -> List[Dict[str, Any]]:
                 "serie_detalhes_duplicada": bool(item.get("serie_detalhes_duplicada"))
                 or item.get("invall_alias_status") == "serie_detalhes_duplicada",
             }
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
@@ -2019,7 +2030,7 @@ def _dashboard_equipment_snapshot() -> List[Dict[str, Any]]:
     with STATE_LOCK:
         return [
             {"serial": item.get("serial"), "tipo": item.get("tipo"), "modelo": item.get("modelo"), "retirada_cidade": item.get("retirada_cidade")}
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
@@ -2040,10 +2051,11 @@ _DASHBOARD_DETAILS_CACHE_LOCK = threading.Lock()
 def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
     global _DASHBOARD_DETAILS_CACHE
     signature = _comparison_history_signature()
+    cadastro = inventory_state.cadastro_sebrae()  # troca ao publicar outro cadastro, então entra na chave
     with _DASHBOARD_DETAILS_CACHE_LOCK:
         cached = _DASHBOARD_DETAILS_CACHE
-    if signature is not None and cached is not None and cached[:2] == (signature, event_id):
-        return deepcopy(cached[2])
+    if signature is not None and cached is not None and cached[:3] == (signature, event_id, cadastro):
+        return deepcopy(cached[3])
     details = None
     for item in load_comparison_history():
         if isinstance(item, dict) and str(item.get("id") or "") == event_id and isinstance(item.get("comparacao"), dict):
@@ -2052,11 +2064,11 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
             # Só estas três listas, com a regra Backup/Administrador (não a visão inteira: outros filtros mudariam a contagem).
             details = {
                 "ausentes_no_endpoint": (
-                    sem_servidor(filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs))
+                    sem_servidor(filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs), cadastro)
                     if isinstance(comparacao.get("ausentes_no_endpoint"), list) else comparacao.get("ausentes_no_endpoint")
                 ),
                 **{
-                    campo: sem_servidor(filtrar_backup_e_administrador(comparacao[campo], **kwargs))
+                    campo: sem_servidor(filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro)
                     for campo in ("divergencias_local", "sem_acesso_7_dias")
                     if isinstance(comparacao.get(campo), list)
                 },
@@ -2065,7 +2077,7 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
     # A write between the two stats may have been read halfway; cache only a stable file.
     if signature is not None and signature == _comparison_history_signature():
         with _DASHBOARD_DETAILS_CACHE_LOCK:
-            _DASHBOARD_DETAILS_CACHE = (signature, event_id, deepcopy(details))
+            _DASHBOARD_DETAILS_CACHE = (signature, event_id, cadastro, deepcopy(details))
     return details
 
 
@@ -2159,6 +2171,7 @@ dashboard_router, _dashboard_exports = create_dashboard_router(DashboardServices
     # Só leitura: nunca cria nem repara o arquivo; devolve contagens, sem texto de lembrete.
     get_lembretes_agendados=lambda: ler_resumo_agendados(STATE_DIR / "lembretes.json"),
     get_hostnames_atualizados=lambda: _hostnames_atualizados_do_painel(),
+    get_cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 ))
 obter_painel = _dashboard_exports.obter_painel
 app.include_router(dashboard_router)
@@ -2244,6 +2257,7 @@ inventory_history_router, _inventory_history_exports = create_inventory_history_
     upload_backups_directory=lambda: UPLOAD_BACKUPS_DIR,
     validate_uploaded_workbook=lambda *args, **kwargs: validate_uploaded_workbook(*args, **kwargs),
     logged_users_for_series=lambda series: user_changes.logged_users_for_series(_alias_change_services, series)["usuarios"],
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 ))
 flush_pending_history_annotations = _inventory_history_exports.flush_pending_history_annotations
 migrate_legacy_history_annotations = _inventory_history_exports.migrate_legacy_history_annotations
@@ -2475,7 +2489,7 @@ def _monthly_report_inventory() -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         return (
             [
                 {key: item.get(key) for key in ("tipo", "retirada_cidade", "endereco_instalacao")}
-                for item in inventory_state.equipamentos_cache.values()
+                for item in _equipamentos_simpress()
             ],
             {
                 "series_duplicadas": dict.fromkeys(duplicates) if isinstance(duplicates, dict) else None,
@@ -2492,6 +2506,7 @@ _monthly_report_services = MonthlyReportServices(
     comparison_history_for_display=comparison_history_for_display,
     ticket_report_path=lambda: TICKET_REPORT_FILE,
     sebrae_sources=lambda: sebrae_sources_from_state(STATE_DIR),
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 )
 app.include_router(create_monthly_report_router(_monthly_report_services))
 

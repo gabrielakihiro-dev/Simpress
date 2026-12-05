@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from domains import history_comparisons, history_restore
 from routers.dashboard import long_unused_status
@@ -80,6 +80,8 @@ class InventoryHistoryServices:
     validate_uploaded_workbook: Callable[[bytes, str], Dict[str, Any]]
     # Current logged user per series (``{serie: {usuario, origem}}``) for the history export.
     logged_users_for_series: Optional[Callable[[List[str]], Dict[str, Any]]] = None
+    # Série normalizada -> notebook/Mac do Sebrae; tira essas séries das linhas de 60 dias do histórico.
+    cadastro_sebrae: Optional[Callable[[], Mapping[str, bool]]] = None
 
 
 @dataclass(frozen=True)

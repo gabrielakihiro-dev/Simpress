@@ -116,6 +116,7 @@ Sexta aba do Resumo (`#resumo-aba-backups`). Responde: cada regional prioritári
 
 - Regionais prioritárias: Cascavel, Londrina, Pato Branco, Maringá e Ponta Grossa, mínimo de 1 backup em cada.
 - Só entra equipamento da categoria Notebook. MacBook e as séries do Sebrae ficam fora.
+- O total de equipamentos do painel (`/api/painel`) e os alertas não contam notebook/Mac do Sebrae (05/12/2026; regra em `docs/operacao/regras-cadastro-historico.md`); `/api/stats` mantém o total bruto.
 - A regional é a cidade de retirada do cadastro (`EquipamentosDetalhes`). Cadastro sem cidade vai para conferência na regional prioritária indicada pelo apelido, se houver.
 - Um notebook conta como backup em dois casos:
   - marca de backup no apelido (por exemplo `BACKUP<cidade ou sigla>NN` ou `PRNOTE` + `BACKUP`/`BKP`/`BK` + sigla + `NN`) com a mesma cidade do cadastro e verificação no Endpoint há menos de 7 dias (`origem: "marca"`);

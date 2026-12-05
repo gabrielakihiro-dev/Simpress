@@ -29,7 +29,7 @@ from core.config import CLIENT_NOT_CONFIGURED, SUPPORTED_CONTRACT_LEGAL_NAME, cl
 from core.integrity import FileBusyError
 from core.xlsx_safety import WORKBOOK_READ_ERRORS
 from domains.effective_alias import manual_aliases_by_serial, with_details_serials
-from domains.equipment_search import EquipmentSearchIndexEntry
+from domains.equipment_search import EquipmentSearchIndexEntry, situacao_sebrae_do_cadastro
 from domains.inventory_comparison import is_missing_cell_value, normalize_reference_value
 from domains.uploaded_workbooks import (
     DETAILS_ALIAS_HEADER_ALIASES,
@@ -224,6 +224,19 @@ def current_search_index(services: InventoryStateServices) -> Tuple[EquipmentSea
         if equipment_search_index_source is not equipamentos_cache:
             refresh_search_index_locked(services)
         return equipment_search_index
+
+
+# Memo por identidade do cache publicado: toda publicação/restauração troca o dict, então o resultado é refeito sozinho.
+_cadastro_sebrae: Tuple[Optional[Dict[str, Dict[str, Any]]], Dict[str, bool]] = (None, {})
+
+
+def cadastro_sebrae() -> Dict[str, bool]:
+    """Situação de cada série do cadastro publicado na regra Simpress/Sebrae; refeita quando o cache é trocado."""
+    global _cadastro_sebrae
+    with STATE_LOCK:
+        if _cadastro_sebrae[0] is not equipamentos_cache:
+            _cadastro_sebrae = (equipamentos_cache, situacao_sebrae_do_cadastro(equipamentos_cache))
+        return _cadastro_sebrae[1]
 
 
 def load_database_unlocked(services: InventoryStateServices, publish: bool = True) -> Any:

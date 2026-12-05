@@ -318,7 +318,7 @@ Pedido do usuário de 13/11/2026: conferir todas as abas contra o Assistente, at
 
 ## Contagens da última comparação (24/11/2026)
 
-- `consultar_ultima_comparacao` lê o último evento e o detalhe dele (`GET /api/historico-comparacoes/{id}`, a mesma visão filtrada das ferramentas de lista). As contagens de `ausentes_no_endpoint`, `ausentes_em_detalhes`, `sem_acesso_7_dias`, `divergencias_local` e `series_sem_mapeamento` em `resumo_divergencias` são o tamanho dessas listas na visão (sem séries do Sebrae, sem `Backup <Cidade>` identificado e sem Administrador no Endpoint), e não a contagem gravada na importação; assim o Assistente não diz "10 divergências" e lista 7. As outras chaves vêm do resumo da visão. Saída com os mesmos campos (`horario`, `tipo`, `resumo_divergencias`), só números, sem texto novo. Teste: `tests/test_assistant_ferramentas.py` (`UltimaComparacaoTests`).
+- `consultar_ultima_comparacao` lê o último evento e o detalhe dele (`GET /api/historico-comparacoes/{id}`, a mesma visão filtrada das ferramentas de lista). As contagens de `ausentes_no_endpoint`, `ausentes_em_detalhes`, `sem_acesso_7_dias`, `divergencias_local` e `series_sem_mapeamento` em `resumo_divergencias` são o tamanho dessas listas na visão (sem séries do Sebrae, sem `Backup <Cidade>` identificado e sem Administrador no Endpoint), e não a contagem gravada na importação; assim o Assistente não diz "10 divergências" e lista 7. As outras chaves vêm do resumo da visão. Saída com os mesmos campos (`horario`, `tipo`, `resumo_divergencias`), só números, sem texto novo. Teste: `tests/test_assistant_ferramentas.py` (`UltimaComparacaoTests`). Notebook/Mac do Sebrae (05/12/2026) e servidores `PRSRV*` já saem dessa visão, como no histórico.
 
 ## Pacote local (26/11/2026)
 

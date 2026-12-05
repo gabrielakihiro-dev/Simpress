@@ -441,8 +441,10 @@ def add_long_unused_rows(
     if not isinstance(comparison, dict):
         return
     try:
+        cadastro = getattr(services, "cadastro_sebrae", None)  # regra Simpress/Sebrae; ausente: nada sai
         status = long_unused_status(
             services.load_comparison_history(), LONG_UNUSED_WARNING_DAYS, LONG_UNUSED_LIMIT_DAYS, evento_id,
+            cadastro=cadastro() if cadastro is not None else None,
         )
     except Exception:
         # The list is optional; the comparison must still open.

@@ -322,6 +322,38 @@ class FiltroBackupAdministradorNoPainelTests(unittest.TestCase):
         status = long_unused_status([evento], warning_days=5, limit_days=10)
         self.assertEqual([e["serie"] for e in status["equipamentos"]], ["BRJ-B"])
 
+    def test_long_unused_status_com_cadastro_exclui_serie_do_sebrae(self):
+        from routers.dashboard import long_unused_status
+        evento = {"id": "e1", "horario": "2026-11-01T10:00:00-03:00", "tipo": "atualizacao", "comparacao": {
+            "sem_acesso_7_dias": [
+                {"serie": "CWT0XX0X01", "computador": "PRNOTE-A", "dias_sem_verificacao": 12},
+                {"serie": "BRJ5512X03", "computador": "PRNOTE-B", "dias_sem_verificacao": 12},
+            ],
+        }}
+        cadastro = {"CWT0XX0X01": True, "BRJ5512X03": False}
+        status = long_unused_status([evento], warning_days=5, limit_days=10, cadastro=cadastro)
+        self.assertEqual([e["serie"] for e in status["equipamentos"]], ["BRJ5512X03"])
+        sem_regra = long_unused_status([evento], warning_days=5, limit_days=10)
+        self.assertEqual(len(sem_regra["equipamentos"]), 2)
+
+    def test_snapshots_do_painel_e_dos_backups_excluem_notebook_do_sebrae_mas_nao_o_stats(self):
+        import main
+        from domains import inventory_state
+        cache = {
+            "CWT0XX0X01": {"serial": "CWT0XX0X01", "tipo": "Notebook", "modelo": "HP 640 G10"},
+            "BRJ5512X03": {"serial": "BRJ5512X03", "tipo": "Notebook", "modelo": "HP 640 G10"},
+            "MON0X0X06": {"serial": "MON0X0X06", "tipo": "Monitor", "modelo": "Dell 24"},
+        }
+        with mock.patch.object(inventory_state, "equipamentos_cache", cache), \
+                mock.patch.object(inventory_state, "stats_cache", {"total_equipamentos": len(cache)}):
+            self.assertEqual(
+                [item["serial"] for item in main._dashboard_equipment_snapshot()], ["BRJ5512X03", "MON0X0X06"],
+            )
+            self.assertEqual(
+                [item["serial"] for item in main._backups_equipment_snapshot()], ["BRJ5512X03", "MON0X0X06"],
+            )
+            self.assertEqual(main._get_stats_snapshot()["total_equipamentos"], 3)
+
     def test_absent_serial_keys_sem_item_com_administrador_no_usuario(self):
         from routers.dashboard import _absent_serial_keys
         comparison = {"ausentes_no_endpoint": [

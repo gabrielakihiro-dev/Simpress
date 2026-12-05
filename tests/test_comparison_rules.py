@@ -195,6 +195,41 @@ class InventoryComparisonTests(unittest.TestCase):
         result = main.compare_uploaded_workbooks(endpoint, source_table([]), {})
         self.assertEqual([s["serie"] for s in result["series_sem_mapeamento"]], ["YYY"])
 
+    def test_notebook_do_sebrae_some_da_visao_sem_alterar_o_evento_salvo(self):
+        cadastro = {"CWT0XX0X01": True, "BRJ5512X03": False, "BRJ0MON006": False, "BRJ100X0XX": True}
+        evento = self._evento(
+            sem_acesso_7_dias=[
+                {"serie": "CWT0XX0X01", "computador": "PRNOTEFAKE1", "dias_sem_verificacao": 9},
+                {"serie": "BRJ5512X03", "computador": "PRNOTEFAKE2", "dias_sem_verificacao": 9},
+            ],
+            divergencias_local=[{"serie": "CWT0XX0X01", "computador": "PRNOTEFAKE1", "local_previsto": "Curitiba"}],
+            ausentes_no_endpoint=[
+                self._ausente("MONITOR-FAKE", "BRJ0MON006"),  # monitor: fica
+                self._ausente("PRNOTEFAKE7", "BRJ100X0XX"),  # notebook do Sebrae: sai
+            ],
+            ausentes_em_detalhes=[
+                self._ausente("PRMACFAKE9", "CWT0XX0X99"),  # só no Endpoint: sai
+                self._ausente("PRMACFAKE8", "BRJ5492X00"),  # só no Endpoint, prefixo Simpress: fica
+            ],
+        )
+        evento["resumo"] = {"sem_acesso_7_dias": 2, "divergencias_local": 1, "ausentes_em_detalhes": 2, "ausentes_no_endpoint": 2}
+        antes = copy.deepcopy(evento)
+        view = self._view(evento, cadastro_sebrae=cadastro)
+        self.assertEqual([i["serie"] for i in view["sem_acesso_7_dias"]], ["BRJ5512X03"])
+        self.assertEqual(view["divergencias_local"], [])
+        self.assertEqual([i["serie"] for i in view["ausentes_no_endpoint"]], ["BRJ0MON006"])
+        self.assertEqual([i["serie"] for i in view["ausentes_em_detalhes"]], ["BRJ5492X00"])
+        from domains.inventory_comparison import comparison_history_for_display
+        resumo = comparison_history_for_display(evento, cadastro_sebrae=cadastro)["resumo"]
+        for campo in ("sem_acesso_7_dias", "divergencias_local", "ausentes_em_detalhes", "ausentes_no_endpoint"):
+            self.assertEqual(resumo[campo], len(view[campo]), campo)
+        self.assertEqual(evento, antes)
+        # Sem cadastro a visão é a de antes da regra.
+        sem_regra = self._view(evento)
+        self.assertEqual(len(sem_regra["sem_acesso_7_dias"]), 2)
+        self.assertEqual(len(sem_regra["ausentes_em_detalhes"]), 2)
+        self.assertEqual(len(sem_regra["ausentes_no_endpoint"]), 2)
+
     def test_servidor_treinamento_do_endpoint_e_ignorado_em_tudo(self):
         endpoint = source_table([
             {"NOMEDOCOMPUTADOR": "PRNOTETREINGPV1", "SERIAL": "SN-T1", "USUARIOSLOGADOS": "fulano"},

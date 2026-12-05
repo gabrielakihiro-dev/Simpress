@@ -5,7 +5,7 @@ import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Set, Tuple
 
 from domains.regras_negocio import (
     PREFIXOS_HOSTNAME_CURITIBA,
@@ -523,8 +523,12 @@ def comparison_history_for_display(
     *,
     apelidos_manuais: Optional[Dict[str, str]] = None,
     series_com_usuario: Optional[Callable[[List[str]], Set[str]]] = None,
+    cadastro_sebrae: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
-    """Aplica a classificação atual às visualizações sem reescrever o histórico salvo."""
+    """Aplica a classificação atual às visualizações sem reescrever o histórico salvo.
+
+    `cadastro_sebrae` (série normalizada -> notebook/Mac do Sebrae) tira essas linhas da visão; sem ele, nada sai.
+    """
     def backup_admin(items: Any, ausente_do_endpoint: bool = False) -> List[Dict[str, Any]]:
         return filtrar_backup_e_administrador(
             items, apelidos_manuais=apelidos_manuais, series_com_usuario=series_com_usuario,
@@ -667,7 +671,7 @@ def comparison_history_for_display(
                 ambiguous_serials=ambiguous_serials,
             )
         )
-        comparison_view["apelidos_sem_atualizacao"] = sem_servidor(selected_review_items)
+        comparison_view["apelidos_sem_atualizacao"] = sem_servidor(selected_review_items, cadastro_sebrae)
 
     no_recent_verification = comparison.get("sem_acesso_7_dias")
     if isinstance(no_recent_verification, list):
@@ -699,17 +703,19 @@ def comparison_history_for_display(
         }
         comparison_view["filtros_atualizacao_aplicados"] = True
     missing_lists = {
-        key: sem_servidor(backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"))
+        key: sem_servidor(
+            backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"), cadastro_sebrae
+        )
         for key, items in missing_lists.items()
     }
     comparison_view.update(missing_lists)
     location_mismatches = filter_curitiba_hostname_location_mismatches(
         display_annotatable_items("divergencias_local", comparison.get("divergencias_local"))
     )
-    location_mismatches = sem_servidor(backup_admin(location_mismatches))
+    location_mismatches = sem_servidor(backup_admin(location_mismatches), cadastro_sebrae)
     comparison_view["divergencias_local"] = location_mismatches
     if isinstance(comparison_view.get("sem_acesso_7_dias"), list):
-        comparison_view["sem_acesso_7_dias"] = sem_servidor(backup_admin(comparison_view["sem_acesso_7_dias"]))
+        comparison_view["sem_acesso_7_dias"] = sem_servidor(backup_admin(comparison_view["sem_acesso_7_dias"]), cadastro_sebrae)
     ambiguity_items = comparison.get("correspondencias_ambiguas")
     ambiguous_records = comparison.get("registros_ambiguos")
     if isinstance(ambiguity_items, list):
@@ -777,7 +783,7 @@ def comparison_history_for_display(
             "anotacao": issue.get("anotacao", ""),
         })
 
-    displayed_ambiguous_records = sem_servidor(displayed_ambiguous_records)
+    displayed_ambiguous_records = sem_servidor(displayed_ambiguous_records, cadastro_sebrae)
     if isinstance(ambiguity_items, list):
         comparison_view["correspondencias_ambiguas"] = retained_ambiguities
     if isinstance(ambiguous_records, list) or isinstance(ambiguity_items, list):
@@ -789,14 +795,16 @@ def comparison_history_for_display(
         )
     user_changes = comparison.get("mudancas_usuarios")
     if isinstance(user_changes, list):
-        comparison_view["mudancas_usuarios"] = display_annotatable_items("mudancas_usuarios", user_changes)
+        comparison_view["mudancas_usuarios"] = sem_servidor(
+            display_annotatable_items("mudancas_usuarios", user_changes), cadastro_sebrae
+        )
         summary_user_changes = len(comparison_view["mudancas_usuarios"])
     else:
         summary_user_changes = None
     for field in ("apelidos_atualizados", "divergencias_apelidos_manuais"):
         items = comparison.get(field)
         if isinstance(items, list):
-            comparison_view[field] = [display_history_item(item) for item in items]
+            comparison_view[field] = sem_servidor([display_history_item(item) for item in items], cadastro_sebrae)
     comparison_files = comparison.get("arquivos_enviados")
     if isinstance(comparison_files, dict):
         comparison_view["arquivos_enviados"] = display_history_files({

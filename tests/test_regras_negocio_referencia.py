@@ -20,7 +20,11 @@ from domains.regras_negocio import (
     hostname_de_servidor,
     sem_servidor,
     hostname_e_macbook,
+    e_modelo_simpress,
+    e_serie_padrao_simpress,
+    serie_fora_pela_regra,
 )
+from domains.equipment_search import situacao_sebrae_do_cadastro
 from domains.sebrae_cruzamento import registros_de_equipamentos
 
 
@@ -104,6 +108,58 @@ class RegrasNegocioTests(unittest.TestCase):
         self.assertEqual(sem_servidor([notebook_com_apelido_de_servidor, servidor]), [notebook_com_apelido_de_servidor])
         so_apelidos_do_cadastro = {"apelido_invall": "PRNOTETREIN1", "apelido_equipamentos_detalhes": "PRNOTEABC"}
         self.assertEqual(sem_servidor([so_apelidos_do_cadastro]), [so_apelidos_do_cadastro])
+
+    def test_hostname_prsrv_e_servidor_como_prnotetrein(self):
+        for hostname in ("PRSRVVM01", "prsrv-vm02", "PRNOTETREIN01"):
+            with self.subTest(hostname=hostname):
+                self.assertTrue(hostname_de_servidor(hostname))
+        self.assertFalse(hostname_de_servidor("PRNOTESRV1"))
+
+    def test_modelo_simpress_g11_zbook_zb_e_macbook_pro_14(self):
+        for modelo in ("HP 640 G11", "hp  640 g11", "ZBook Fury", "Zbook", "HP ZB PWR", 'MacBook Pro 14"'):
+            with self.subTest(modelo=modelo):
+                self.assertTrue(e_modelo_simpress(modelo))
+        for modelo in ("HP 640 G10", "MacBook Air 13", "MacBook Pro 16", None, ""):
+            with self.subTest(modelo=modelo):
+                self.assertFalse(e_modelo_simpress(modelo))
+
+    def test_serie_padrao_simpress_ignora_caixa_e_hifen(self):
+        self.assertTrue(e_serie_padrao_simpress("brj-5512abc"))
+        self.assertTrue(e_serie_padrao_simpress("BRJ5492X0"))
+        self.assertFalse(e_serie_padrao_simpress("BRJ100X0XX"))
+
+    def test_situacao_sebrae_do_cadastro(self):
+        def item(serial, modelo, tipo="Notebook"):
+            return {serial: {"serial": serial, "modelo": modelo, "tipo": tipo}}
+        cache = {
+            **item("CWT0XX0X01", "HP 640 G10"), **item("CWT0XX0X02", "HP 640 G11"),
+            **item("BRJ5512X03", "HP 640 G10"), **item("SMAC0X0X04", "MacBook Air 13"),
+            **item("SMAC0X0X05", "MacBook Pro 14", "MacBook"), **item("MON0X0X06", "Dell 24", "Monitor"),
+            **item("FON0X0X07", "Jabra", "Headset"),
+        }
+        self.assertEqual(situacao_sebrae_do_cadastro(cache), {
+            "CWT0XX0X01": True, "CWT0XX0X02": False, "BRJ5512X03": False, "SMAC0X0X04": True,
+            "SMAC0X0X05": False, "MON0X0X06": False, "FON0X0X07": False,
+        })
+
+    def test_serie_fora_pela_regra(self):
+        cadastro = {"CWT0XX0X01": True, "SXYZ1": False, "SABC2": True}
+        self.assertTrue(serie_fora_pela_regra("CWT0XX0X01", cadastro))
+        self.assertTrue(serie_fora_pela_regra("CWT0XX0X99", cadastro))  # só no Endpoint
+        self.assertFalse(serie_fora_pela_regra("BRJ5492X0", cadastro))
+        self.assertFalse(serie_fora_pela_regra("XYZ1", cadastro))  # segue o cadastro com `S`
+        self.assertTrue(serie_fora_pela_regra("ABC2", cadastro))
+        self.assertFalse(serie_fora_pela_regra("CWT0XX0X99", {}))  # mapa vazio desliga a regra
+
+    def test_sem_servidor_com_cadastro_tira_notebook_do_sebrae(self):
+        cadastro = {"CWT0XX0X01": True, "BRJ5512X03": False}
+        sebrae = {"serie": "CWT0XX0X01", "computador": "PRNOTEFAKE1"}
+        simpress = {"serie": "BRJ5512X03", "computador": "PRNOTEFAKE2"}
+        mista = {"serie": "CWT0XX0X01 / BRJ5512X03", "computador": "PRNOTEFAKE3"}
+        sem_serie = {"computador": "PRNOTEFAKE4"}
+        itens = [sebrae, simpress, mista, sem_serie]
+        self.assertEqual(sem_servidor(itens, cadastro), [simpress, mista, sem_serie])
+        self.assertEqual(sem_servidor(itens), itens)
 
     def test_hostname_backup_com_cidade(self):
         siglas = ("CWB", "PAB", "AB-X")

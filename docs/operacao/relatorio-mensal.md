@@ -25,7 +25,7 @@ Cabeçalho: título `Relatório mensal — <mês> de <ano>`, contrato (no format
 | Inventário | Séries duplicadas | Séries que aparecem em mais de uma linha da base oficial (contam uma vez no total). |
 | Última comparação | Data da comparação | Atualização de inventário mais recente do histórico até o corte do período (data atual para o mês atual; último dia para mês encerrado). Restaurações e a linha de base fixa ficam de fora. |
 | Última comparação | Sem correspondência — no endpoint | `ausentes_no_endpoint` dessa atualização, com a classificação atual do histórico. |
-| Última comparação | Sem correspondência — na Simpress | `ausentes_em_detalhes`, sem as séries do Sebrae (lista em `config/cliente.json`, `series_sebrae_fora`; por exemplo `BRT100XA01`, `BRT100XA02`, `BRT200XB0R`, `BRT200XB0F`, `BRT300XC01`). |
+| Última comparação | Sem correspondência — na Simpress | `ausentes_em_detalhes`, sem notebook/Mac do Sebrae (05/12/2026) nem as séries do Sebrae (lista em `config/cliente.json`, `series_sebrae_fora`; por exemplo `BRT100XA01`, `BRT100XA02`, `BRT200XB0R`, `BRT200XB0F`, `BRT300XC01`). |
 | Última comparação | Localidade divergente | `divergencias_local`, sem os hostnames `PRNOTESJP*`, `PRNOTERL*` e `PRNOTEARC*` (instalados em Curitiba). |
 | Última comparação | Atualizações registradas no mês | Atualizações de inventário do histórico com horário dentro do mês. |
 | OS do mês | OS Oracle abertas no mês | OS distintas (pela `ordem_servico`, ou `solicitacao` quando não houver) cuja `data_criacao` cai no mês. |
@@ -86,7 +86,7 @@ Layout operacional aprovado pelo usuário em 07/11/2026 (mockups no canvas de De
 
 1. Com fixtures, o total de equipamentos é o número de séries únicas da base oficial; linhas sem série e séries duplicadas são sinalizadas e não alteram o total; registros só do Endpoint não entram.
 2. A soma de `Inventário por tipo` e a de `Inventário por unidade` são iguais ao total.
-3. Séries do Sebrae não aparecem em `Sem correspondência — na Simpress`; hostnames `PRNOTESJP`, `PRNOTERL` e `PRNOTEARC` não aparecem em `Localidade divergente`.
+3. Séries do Sebrae e notebook/Mac do Sebrae (05/12/2026) não aparecem em `Sem correspondência — na Simpress`; hostnames `PRNOTESJP`, `PRNOTERL` e `PRNOTEARC` não aparecem em `Localidade divergente`.
 4. A comparação usada é a mais recente até o corte do período; no mês atual, atualizações posteriores à data local não entram.
 5. OS abertas, concluídas e pendentes seguem as datas descritas acima; pedidos repetidos por série, por equipamento ou em várias importações contam uma vez e usam o estado mais recente.
 6. Pedidos legados sem vínculo individual entre identificador, data e status aparecem em `OS sem dados` e não são atribuídos por inferência; a tela de chamados continua mostrando somente o pedido atual.

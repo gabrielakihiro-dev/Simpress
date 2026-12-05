@@ -124,6 +124,28 @@ class NewDivergencesCacheTests(unittest.TestCase):
         self.assertEqual(dashboard.build_dashboard(self.services)["divergencias_novas"]["total"], 2)
         self.assertEqual(self.displayed, 4)
 
+    def test_new_cadastro_with_same_history_recomputes_the_divergence_alert(self):
+        cadastro = {}
+        self.services = replace(self.services, get_cadastro_sebrae=lambda: cadastro)
+        self.assertEqual(dashboard.build_dashboard(self.services)["divergencias_novas"]["total"], 1)
+        cadastro = {"S1": True}  # novo dict publicado, mesmo histórico e mesma assinatura
+        self.services = replace(self.services, get_cadastro_sebrae=lambda: cadastro)
+        displayed = self.displayed
+        dashboard.build_dashboard(self.services)
+        self.assertGreater(self.displayed, displayed)
+
+    def test_new_cadastro_with_same_history_recomputes_the_60_day_alert(self):
+        self.history = [{"id": "a", "horario": "2026-10-17T10:00:00-03:00", "comparacao": {"sem_acesso_7_dias": [
+            {"serie": "CWT0XX0X01", "computador": "PRNOTEFAKE1", "dias_sem_verificacao": 61},
+        ]}}]
+        cadastro = {}
+        self.services = replace(self.services, get_cadastro_sebrae=lambda: cadastro)
+        with patch.object(dashboard, "_LONG_UNUSED_CACHE", None):
+            self.assertEqual(dashboard.build_dashboard(self.services)["sem_acesso_60_dias"]["total_passou"], 1)
+            cadastro = {"CWT0XX0X01": True}
+            self.services = replace(self.services, get_cadastro_sebrae=lambda: cadastro)
+            self.assertEqual(dashboard.build_dashboard(self.services)["sem_acesso_60_dias"]["total_passou"], 0)
+
     def test_without_signature_the_alert_is_always_recomputed(self):
         self.services = replace(self.services, get_comparison_history_signature=None)
         dashboard.build_dashboard(self.services)
