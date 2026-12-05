@@ -2391,7 +2391,55 @@ class FinalizadoNoDashboardAbertoNaFilaTest(FinalizarBase):
                 with patch("domains.sebrae_novos.chamados_em_aberto", side_effect=conferindo_a_trava):
                     resposta = self.anexo() if metodo == "POST" else self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
                 self.assertEqual(resposta.status_code, 200, resposta.text)
-                self.assertEqual(ocupada, [True])
+                # 1ª leitura sem trava (fora dos abertos); a decisão que vale é refeita sob a trava da base.
+                self.assertEqual(ocupada, [False, True])
+
+    def test_post_e_delete_do_anexo_no_caminho_novo_com_enviar_rodando_responde_409(self):
+        self.assertEqual(self.anexo().status_code, 200)
+        anterior = self.pdf_salvo()
+        self.runner.estado = {"estado": "em_andamento", "rotina": "enviar"}
+        resposta = self.anexo(nome="novo.pdf", dados=PDF + b"novo\n")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"Aguarde a finalização ou o envio em andamento antes de trocar o PDF de {C}. Nada foi alterado.")
+        self.assertEqual(self.pdf_salvo(), anterior)
+        resposta = self.cliente.delete(f"/api/sebrae/chamados/{C}/anexo")
+        self.assertEqual(resposta.status_code, 409, resposta.text)
+        self.assertEqual(resposta.json()["detail"], f"Aguarde a finalização ou o envio em andamento antes de remover o PDF de {C}. Nada foi removido.")
+        self.assertEqual(self.pdf_salvo(), anterior)
+
+    def test_post_e_delete_do_anexo_de_antigo_em_aberto_nao_esperam_a_trava_da_base(self):
+        # Revisão (05/12/2026): a ``enviar`` segura a trava da base durante o envio ao SharePoint (até 15 min); o caminho antigo
+        # (EM ABERTO) volta a não pegar trava nenhuma, como antes do caminho novo.
+        from routers import sebrae_dashboard as modulo_router
+        guarda = self.caminhos.existentes.parent / "sebrae_dashboard_base.guard"
+        pegou, soltar = threading.Event(), threading.Event()
+
+        def segurar():
+            with lock_paths([guarda]):
+                pegou.set()
+                soltar.wait(10)
+
+        outra = threading.Thread(target=segurar)
+        outra.start()
+        self.assertTrue(pegou.wait(5))
+        original = modulo_router.lock_paths
+        try:
+            # Se o caminho antigo pegasse a trava, desistiria em 0,2 s com 409 (em vez de esperar 15 s).
+            with patch.object(modulo_router, "lock_paths", side_effect=lambda caminhos, timeout=15.0: original(caminhos, timeout=0.2)):
+                anexado = self.anexo(numero=A)
+                self.assertEqual(anexado.status_code, 200, anexado.text)
+                self.assertEqual(fin.dados_para_finalizar(self.dir, A)[1].read_bytes(), PDF)
+                removido = self.cliente.delete(f"/api/sebrae/chamados/{A}/anexo")
+                self.assertEqual(removido.status_code, 200, removido.text)
+                self.assertIsNone(fin.dados_para_finalizar(self.dir, A)[1])
+                # O caminho novo continua decidido sob a trava: com ela ocupada, FileBusyError (409 no app, por
+                # security/local_requests.py) e nada muda.
+                with self.assertRaises(FileBusyError):
+                    self.anexo()
+                self.assertNotIn(C, fin.ler_estado(self.dir))
+        finally:
+            soltar.set()
+            outra.join(5)
 
     def _d_com_pontuacao(self, d, rota, estado):
         # Revisão (05/12/2026): D vale como FINALIZADO só com ``.upper() == "FINALIZADO"``, como em registrar_encerramentos.

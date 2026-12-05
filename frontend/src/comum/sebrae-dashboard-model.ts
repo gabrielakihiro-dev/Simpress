@@ -439,7 +439,7 @@ export const ROTULOS_RESULTADO: Readonly<Record<string, string>> = Object.freeze
   sem_pdf: "Sem PDF",
 });
 export const MOTIVOS_PULADO: Readonly<Record<string, string>> = Object.freeze({
-  sem_descricao: "sem descrição para finalizar", sem_encerramento: "sem DT ENCERRAMENTO (R)", ja_finalizado: "já finalizado no SoftExpert", sem_numero: "sem número UTIC", sem_pdf: "PDF ausente; nada foi clicado.",
+  sem_descricao: "sem descrição para finalizar", sem_encerramento: "sem DT ENCERRAMENTO (R)", ja_finalizado: "já finalizado no SoftExpert", sem_numero: "sem número UTIC",
 });
 
 export function formatarTamanho(bytes: unknown): string {
@@ -452,13 +452,14 @@ export function formatarTamanho(bytes: unknown): string {
 export function textoResultado(item: ResultadoFinalizacaoItem | null | undefined): string {
   const base = ROTULOS_RESULTADO[item?.status as string] || "Sem resultado";
   const extra = STATUS_DESFEITOS.includes(item?.status as string) && item!.encerrado_em ? ` (encerrado em ${item!.encerrado_em})` : "";
-  const mensagem = ["erro", "nao_encontrado", "incerto"].includes(item?.status as string) && item!.mensagem ? `: ${item!.mensagem}` : "";
+  const mensagem = ["erro", "nao_encontrado", "incerto", "sem_pdf"].includes(item?.status as string) && item!.mensagem ? `: ${item!.mensagem}` : "";
   // o PDF já enviado num pedido anterior não sobe de novo (26/11/2026): a tela diz isso também no "ok"
   const pdf = item?.pdf_nao_reenviado === true && !mensagem ? ". O PDF já tinha sido enviado num pedido anterior e não foi enviado de novo; confira o anexo no SoftExpert." : "";
   const texto = `${base}${extra}${mensagem}${pdf}`;
   // A fechar só grava D/R depois do ok ou do outro técnico confirmado (03/12/2026): qualquer outro fim deixa o Dashboard sem FINALIZADO.
   // ja_finalizado fica de fora: o SoftExpert já tinha encerrado o chamado e o D/R pode ter vindo de um ok anterior.
-  if (!item?.status || STATUS_DESFEITOS.includes(item.status as string) || item.status === "ja_finalizado") return texto;
+  // sem_pdf também (05/12/2026): só existe no caminho FINALIZADO no Dashboard, em que o D já é FINALIZADO.
+  if (!item?.status || STATUS_DESFEITOS.includes(item.status as string) || item.status === "ja_finalizado" || item.status === "sem_pdf") return texto;
   return comAvisoNaoFinalizado(texto);
 }
 

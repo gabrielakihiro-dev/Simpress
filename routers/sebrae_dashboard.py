@@ -342,17 +342,22 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
         except ValueError:
             return ""
 
-    def _caminho_finalizavel(numero: str, *, finalizado_no_dashboard: bool = False) -> Tuple[str, Optional[Dict[str, Any]]]:
-        """``(numero, None)``: antigo EM ABERTO/sem status do Dashboard importado ou novo da última busca (ainda fora do Dashboard).
-        ``(numero, dados)``: decisão do usuário (05/12/2026), FINALIZADO no Dashboard e ainda aberto na fila do SoftExpert
-        (``rotinas.finalizado_so_no_dashboard``); só com ``finalizado_no_dashboard``, fechado por padrão (revisão de 05/12/2026): só
-        PUT /finalizacao, PUT /ficha, POST /anexo, POST /finalizar-softexpert e DELETE /anexo (os dois de anexo decidem o caminho sob a
-        trava da base e só agem sem finalização pendente ou rodando) o ligam. Fora disso, o 422 de sempre."""
+    def _entre_os_abertos(numero: str) -> Tuple[str, bool]:
+        """``(numero, True)`` para antigo EM ABERTO/sem status do Dashboard importado ou novo da última busca; sem Dashboard importado, 422."""
         numero = fin.validar_numero(numero)
         abertos = sebrae_novos.chamados_em_aberto(services.caminhos())
         if abertos is None:
             raise DomainValidationError("Importe o Dashboard antes.", status_code=422)
-        if numero in abertos:
+        return numero, numero in abertos
+
+    def _caminho_finalizavel(numero: str, *, finalizado_no_dashboard: bool = False) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """``(numero, None)``: antigo EM ABERTO/sem status do Dashboard importado ou novo da última busca (ainda fora do Dashboard).
+        ``(numero, dados)``: decisão do usuário (05/12/2026), FINALIZADO no Dashboard e ainda aberto na fila do SoftExpert
+        (``rotinas.finalizado_so_no_dashboard``); só com ``finalizado_no_dashboard``, fechado por padrão (revisão de 05/12/2026): só
+        PUT /finalizacao, PUT /ficha, POST /anexo, POST /finalizar-softexpert e DELETE /anexo (os dois de anexo, fora dos abertos, decidem o
+        caminho sob a trava da base e só agem sem finalização pendente ou rodando) o ligam. Fora disso, o 422 de sempre."""
+        numero, aberto = _entre_os_abertos(numero)
+        if aberto:
             return numero, None
         dados = rotinas.finalizado_so_no_dashboard(services, numero) if finalizado_no_dashboard else None
         if dados is not None:
@@ -453,14 +458,18 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
     @router.post("/api/sebrae/chamados/{numero}/anexo")
     async def anexar_pdf(numero: str, file: UploadFile = File(...)):
         """Um PDF opcional por chamado (extensão, assinatura %PDF e tamanho conferidos); o novo substitui o anterior."""
+        numero, aberto = await asyncio.to_thread(_entre_os_abertos, numero)
         limite = min(services.max_upload_bytes(), fin.MAX_PDF_BYTES)
         conteudo = await file.read(limite + 1)
-        numero, item = await asyncio.to_thread(_anexar_pdf, numero, file.filename, conteudo, limite)
+        if aberto:  # caminho antigo, sem trava (a ``enviar`` segura a trava da base durante o envio ao SharePoint)
+            item = await asyncio.to_thread(fin.anexar_pdf, _pasta_estado(), numero, file.filename, conteudo, limite)
+        else:
+            numero, item = await asyncio.to_thread(_anexar_pdf_sob_trava, numero, file.filename, conteudo, limite)
         return JSONResponse({"numero": numero, **fin.publico(item)}, headers={"Cache-Control": "no-store"})
 
-    def _anexar_pdf(numero: str, nome: Any, conteudo: bytes, limite: int) -> Tuple[str, Dict[str, Any]]:
-        # Revisão (05/12/2026): caminho decidido sob a trava da base (uma reimportação não deixa a decisão velha); FINALIZADO no
-        # Dashboard e aberto na fila só troca o PDF sem pedido de finalização esperando nem fechar/enviar rodando.
+    def _anexar_pdf_sob_trava(numero: str, nome: Any, conteudo: bytes, limite: int) -> Tuple[str, Dict[str, Any]]:
+        # Revisão (05/12/2026): fora dos abertos, o caminho é decidido de novo sob a trava da base (uma reimportação não deixa a decisão
+        # velha); FINALIZADO no Dashboard e aberto na fila só troca o PDF sem pedido de finalização esperando nem fechar/enviar rodando.
         with lock_paths([_base_guard()]):
             numero, so_no_dashboard = _caminho_finalizavel(numero, finalizado_no_dashboard=True)
             if so_no_dashboard is not None:
@@ -474,8 +483,11 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
         pasta = _pasta_estado()
         if somente_pendentes:
             return _remover_pdf(pasta, fin.validar_numero(numero), somente_pendentes)
-        # Revisão (05/12/2026): caminho decidido sob a mesma trava da rota de finalizar (uma reimportação não deixa a decisão velha);
-        # FINALIZADO no Dashboard e aberto na fila só remove o PDF sem pedido de finalização esperando nem fechar/enviar rodando.
+        numero, aberto = _entre_os_abertos(numero)
+        if aberto:  # caminho antigo, sem trava (a ``enviar`` segura a trava da base durante o envio ao SharePoint)
+            return _remover_pdf(pasta, numero, somente_pendentes)
+        # Revisão (05/12/2026): fora dos abertos, o caminho é decidido de novo sob a mesma trava da rota de finalizar (uma reimportação
+        # não deixa a decisão velha); FINALIZADO no Dashboard e aberto na fila só remove o PDF sem finalização esperando nem rodando.
         with lock_paths([_base_guard()]):
             numero, so_no_dashboard = _caminho_finalizavel(numero, finalizado_no_dashboard=True)
             if so_no_dashboard is not None:
