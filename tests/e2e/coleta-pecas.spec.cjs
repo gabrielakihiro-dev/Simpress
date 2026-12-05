@@ -232,8 +232,9 @@ test("modelo ilegível: a tela explica e continua usando os padrões", async ({ 
     "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.");
 });
 
-test("telefone digitado vai igual para a planilha e para os dados padrão (sem máscara da Transferência)", async ({ page }) => {
+test("telefone digitado vai igual para a planilha e para os dados padrão (sem máscara da Transferência)", async ({ page, isMobile }) => {
   const s = await preparar(page);
+  if (isMobile) await page.getByText(/^1 · /).click();
   await page.locator("#coleta-agora").click();
   await preencher(page);
   await page.locator("#coleta-fone").fill("");
