@@ -539,7 +539,7 @@ def build_trends(
         if not start <= moment.date() <= today:
             continue
         # Mesma regra do F3 e do sino (sem Backup e Administrador); evento antigo sem lista usa o resumo.
-        total = len(sem_servidor(filtrar_backup_e_administrador(listed), cadastro_sebrae)) if isinstance(listed, list) else raw
+        total = len(sem_servidor(filtrar_backup_e_administrador(listed), cadastro_sebrae, so_endpoint=True)) if isinstance(listed, list) else raw
         points.append((moment, {"horario": str(event.get("horario")), "data": moment.date().isoformat(), "total": total}))
     points.sort(key=lambda entry: entry[0])
     return {

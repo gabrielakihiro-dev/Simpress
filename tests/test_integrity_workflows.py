@@ -2219,6 +2219,25 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertEqual(len(comparison_after_repeat), len(comparison_before) + 2)
         self.assertEqual(json.loads(self.manual_history.read_text(encoding="utf-8")), manual_before)
 
+    def test_inventory_update_response_uses_the_new_cadastro_for_the_simpress_rule(self):
+        self.comparison_history.write_text("[]", encoding="utf-8")
+        self.manual_history.write_text("[]", encoding="utf-8")
+        make_endpoint(self.endpoint, [("SN-X", "HOST-X")])
+        make_model(self.model)
+        self.assertFalse(main.load_database())  # cache vazio antes da importação
+
+        result = asyncio.run(main.atualizar_planilhas(
+            UploadFile(filename="InvAll_nova.xlsx", file=io.BytesIO(_endpoint_bytes([("SN-X", "HOST-X")]))),
+            UploadFile(filename="Detalhes_novos.xlsx", file=io.BytesIO(_details_bytes([
+                ("BRJ6000TESTE", "HOST-G11", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+                ("BRJ6001TESTE", "HOST-G10", "HP 640 G10", "Maringá", "Notebook", "87000000"),
+            ]))),
+        ))
+
+        series = {item["serie"] for item in result["comparacao"]["ausentes_no_endpoint"]}
+        self.assertIn("BRJ6000TESTE", series)
+        self.assertNotIn("BRJ6001TESTE", series)
+
     def test_inventory_update_copies_annotation_only_to_an_exact_matching_row(self):
         make_details(self.details, [
             ("SN-ANNOTATION", "HOST-ANNOTATION", "HP 640 G11", "Maringá", "Notebook", "87000000"),

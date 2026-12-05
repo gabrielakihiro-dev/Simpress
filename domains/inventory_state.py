@@ -23,7 +23,8 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+from types import MappingProxyType
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
 from core.config import CLIENT_NOT_CONFIGURED, SUPPORTED_CONTRACT_LEGAL_NAME, client_contract
 from core.integrity import FileBusyError
@@ -227,15 +228,15 @@ def current_search_index(services: InventoryStateServices) -> Tuple[EquipmentSea
 
 
 # Memo por identidade do cache publicado: toda publicação/restauração troca o dict, então o resultado é refeito sozinho.
-_cadastro_sebrae: Tuple[Optional[Dict[str, Dict[str, Any]]], Dict[str, bool]] = (None, {})
+_cadastro_sebrae: Tuple[Optional[Dict[str, Dict[str, Any]]], Mapping[str, bool]] = (None, MappingProxyType({}))
 
 
-def cadastro_sebrae() -> Dict[str, bool]:
-    """Situação de cada série do cadastro publicado na regra Simpress/Sebrae; refeita quando o cache é trocado."""
+def cadastro_sebrae() -> Mapping[str, bool]:
+    """Situação de cada série do cadastro publicado na regra Simpress/Sebrae (somente leitura, memo compartilhado); refeita quando o cache é trocado."""
     global _cadastro_sebrae
     with STATE_LOCK:
         if _cadastro_sebrae[0] is not equipamentos_cache:
-            _cadastro_sebrae = (equipamentos_cache, situacao_sebrae_do_cadastro(equipamentos_cache))
+            _cadastro_sebrae = (equipamentos_cache, MappingProxyType(situacao_sebrae_do_cadastro(equipamentos_cache)))
         return _cadastro_sebrae[1]
 
 

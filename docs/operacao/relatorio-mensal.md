@@ -19,7 +19,7 @@ Cabeçalho: título `Relatório mensal — <mês> de <ano>`, contrato (no format
 
 | Bloco | Indicador | Origem |
 | --- | --- | --- |
-| Inventário | Equipamentos na base | Séries únicas da base oficial `EquipamentosDetalhes` carregada (o mesmo cache usado pela busca). O InvAll/Endpoint não aumenta o total. |
+| Inventário | Equipamentos na base | Séries únicas da base oficial `EquipamentosDetalhes` carregada (o mesmo cache usado pela busca), sem notebook/Mac do Sebrae (05/12/2026; `_equipamentos_simpress`). O InvAll/Endpoint não aumenta o total. |
 | Inventário | Unidades com equipamentos | Pares cidade + endereço de instalação distintos nessas séries. |
 | Inventário | Linhas sem número de série | Linhas da base oficial com algum dado e série vazia (não entram no total). |
 | Inventário | Séries duplicadas | Séries que aparecem em mais de uma linha da base oficial (contam uma vez no total). |
@@ -84,7 +84,7 @@ Layout operacional aprovado pelo usuário em 07/11/2026 (mockups no canvas de De
 
 ## Critérios de aceite
 
-1. Com fixtures, o total de equipamentos é o número de séries únicas da base oficial; linhas sem série e séries duplicadas são sinalizadas e não alteram o total; registros só do Endpoint não entram.
+1. Com fixtures, o total de equipamentos é o número de séries únicas da base oficial, sem notebook/Mac do Sebrae; linhas sem série e séries duplicadas são sinalizadas e não alteram o total; registros só do Endpoint não entram.
 2. A soma de `Inventário por tipo` e a de `Inventário por unidade` são iguais ao total.
 3. Séries do Sebrae e notebook/Mac do Sebrae (05/12/2026) não aparecem em `Sem correspondência — na Simpress`; hostnames `PRNOTESJP`, `PRNOTERL` e `PRNOTEARC` não aparecem em `Localidade divergente`.
 4. A comparação usada é a mais recente até o corte do período; no mês atual, atualizações posteriores à data local não entram.

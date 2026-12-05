@@ -14,7 +14,7 @@ from copy import deepcopy
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Any, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Any, Set, Tuple
 
 import openpyxl
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -322,10 +322,17 @@ def _filtro_backup_kwargs() -> Dict[str, Any]:
     return {"apelidos_manuais": apelidos_manuais, "series_com_usuario": series_com_usuario}
 
 
-def comparison_history_for_display(evento: Dict[str, Any]) -> Dict[str, Any]:
-    """Resolve present-day Entra names on a copy, never in stored history."""
+def comparison_history_for_display(
+    evento: Dict[str, Any], cadastro_sebrae: Optional[Mapping[str, bool]] = None
+) -> Dict[str, Any]:
+    """Resolve present-day Entra names on a copy, never in stored history.
+
+    `cadastro_sebrae`: cadastro ainda não publicado (resposta da importação); sem ele vale o publicado.
+    """
     view = _comparison_history_for_display(
-        evento, cadastro_sebrae=inventory_state.cadastro_sebrae(), **_filtro_backup_kwargs()
+        evento,
+        cadastro_sebrae=inventory_state.cadastro_sebrae() if cadastro_sebrae is None else cadastro_sebrae,
+        **_filtro_backup_kwargs(),
     )
     comparison = view.get("comparacao")
     if not isinstance(comparison, dict):
@@ -2068,7 +2075,9 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
                     if isinstance(comparacao.get("ausentes_no_endpoint"), list) else comparacao.get("ausentes_no_endpoint")
                 ),
                 **{
-                    campo: sem_servidor(filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro)
+                    campo: sem_servidor(
+                        filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro, so_endpoint=campo == "sem_acesso_7_dias"
+                    )
                     for campo in ("divergencias_local", "sem_acesso_7_dias")
                     if isinstance(comparacao.get(campo), list)
                 },

@@ -115,11 +115,18 @@ class RegrasNegocioTests(unittest.TestCase):
                 self.assertTrue(hostname_de_servidor(hostname))
         self.assertFalse(hostname_de_servidor("PRNOTESRV1"))
 
+    def test_serie_fora_do_mapa_so_sai_quando_a_linha_e_so_do_endpoint(self):
+        mapa = {"OUTRA": False}
+        itens = [{"serie": "BRJ0MON999", "computador": "-"}, {"serie": "BRJ6000G11", "computador": "-"}]
+        self.assertEqual(sem_servidor(itens, mapa), itens)
+        self.assertEqual(sem_servidor(itens, mapa, so_endpoint=True), [])
+        self.assertEqual(sem_servidor([{"serie": "BRJ5512ABC"}], mapa, so_endpoint=True), [{"serie": "BRJ5512ABC"}])
+
     def test_modelo_simpress_g11_zbook_zb_e_macbook_pro_14(self):
-        for modelo in ("HP 640 G11", "hp  640 g11", "ZBook Fury", "Zbook", "HP ZB PWR", 'MacBook Pro 14"'):
+        for modelo in ("HP 640 G11", "hp  640 g11", "ZBook Fury", "Zbook", "HP ZB PWR G11", 'MacBook Pro 14"'):
             with self.subTest(modelo=modelo):
                 self.assertTrue(e_modelo_simpress(modelo))
-        for modelo in ("HP 640 G10", "MacBook Air 13", "MacBook Pro 16", None, ""):
+        for modelo in ("HP 640 G10", "MacBook Air 13", "MacBook Pro 16", "PROBOOK 440 G110", "MACBOOK PRO 140", None, ""):
             with self.subTest(modelo=modelo):
                 self.assertFalse(e_modelo_simpress(modelo))
 
@@ -145,7 +152,9 @@ class RegrasNegocioTests(unittest.TestCase):
     def test_serie_fora_pela_regra(self):
         cadastro = {"CWT0XX0X01": True, "SXYZ1": False, "SABC2": True}
         self.assertTrue(serie_fora_pela_regra("CWT0XX0X01", cadastro))
-        self.assertTrue(serie_fora_pela_regra("CWT0XX0X99", cadastro))  # só no Endpoint
+        self.assertFalse(serie_fora_pela_regra("CWT0XX0X99", cadastro))  # fora do mapa: fica
+        self.assertTrue(serie_fora_pela_regra("CWT0XX0X99", cadastro, so_endpoint=True))  # só no Endpoint
+        self.assertFalse(serie_fora_pela_regra("BRJ5512X99", cadastro, so_endpoint=True))
         self.assertFalse(serie_fora_pela_regra("BRJ5492X0", cadastro))
         self.assertFalse(serie_fora_pela_regra("XYZ1", cadastro))  # segue o cadastro com `S`
         self.assertTrue(serie_fora_pela_regra("ABC2", cadastro))

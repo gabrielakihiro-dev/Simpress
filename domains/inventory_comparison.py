@@ -347,8 +347,12 @@ def filter_sebrae_owned_unmatched_items(items: Any) -> List[Dict[str, Any]]:
     e_propria = predicado_serie_sebrae()  # conjunto resolvido uma vez, não a cada item
     return [item for item in items if not isinstance(item, dict) or not e_propria(item.get("serie"))]
 
+def _so_no_endpoint(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("ausente_em") == [COMPARISON_SOURCE_LABELS["detalhes"]]
+
+
 def _series_sem_servidor(grupos: List[Any]) -> List[Any]:
-    """Tira os exemplos `PRNOTETREIN*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
+    """Tira os exemplos `PRNOTETREIN*`/`PRSRV*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
     saida = []
     for grupo in grupos:
         exemplos = grupo.get("exemplos") if isinstance(grupo, dict) else None
@@ -704,7 +708,8 @@ def comparison_history_for_display(
         comparison_view["filtros_atualizacao_aplicados"] = True
     missing_lists = {
         key: sem_servidor(
-            backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"), cadastro_sebrae
+            backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"),
+            cadastro_sebrae, so_endpoint=key == "ausentes_em_detalhes",  # só no Endpoint = sem linha no cadastro
         )
         for key, items in missing_lists.items()
     }
@@ -715,7 +720,10 @@ def comparison_history_for_display(
     location_mismatches = sem_servidor(backup_admin(location_mismatches), cadastro_sebrae)
     comparison_view["divergencias_local"] = location_mismatches
     if isinstance(comparison_view.get("sem_acesso_7_dias"), list):
-        comparison_view["sem_acesso_7_dias"] = sem_servidor(backup_admin(comparison_view["sem_acesso_7_dias"]), cadastro_sebrae)
+        # Linhas do próprio Endpoint (sem campo de correspondência): série fora do cadastro é só do Endpoint.
+        comparison_view["sem_acesso_7_dias"] = sem_servidor(
+            backup_admin(comparison_view["sem_acesso_7_dias"]), cadastro_sebrae, so_endpoint=True
+        )
     ambiguity_items = comparison.get("correspondencias_ambiguas")
     ambiguous_records = comparison.get("registros_ambiguos")
     if isinstance(ambiguity_items, list):
@@ -783,7 +791,10 @@ def comparison_history_for_display(
             "anotacao": issue.get("anotacao", ""),
         })
 
-    displayed_ambiguous_records = sem_servidor(displayed_ambiguous_records, cadastro_sebrae)
+    displayed_ambiguous_records = [  # fora do mapa só sai se o item está ausente apenas em Detalhes (só no Endpoint)
+        item for item in displayed_ambiguous_records
+        if sem_servidor([item], cadastro_sebrae, so_endpoint=_so_no_endpoint(item))
+    ]
     if isinstance(ambiguity_items, list):
         comparison_view["correspondencias_ambiguas"] = retained_ambiguities
     if isinstance(ambiguous_records, list) or isinstance(ambiguity_items, list):
@@ -1002,7 +1013,7 @@ def _comparison_records_by_source(
     details_table: Dict[str, Any],
     removed_endpoint_hostnames: FrozenSet[Tuple[str, str]],
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], int]:
-    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*) leave the total too."""
+    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*, PRSRV*) leave the total too."""
     source_tables = {
         "endpoint": endpoint_table,
         "detalhes": details_table,

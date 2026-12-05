@@ -719,10 +719,24 @@ class InventoryComparisonTests(unittest.TestCase):
 
         response = _build_commit_response(
             SimpleNamespace(comparison_history_for_display=main.comparison_history_for_display),
-            event, [], {"stats_cache": {}},
+            event, [], {"stats_cache": {}, "equipamentos_cache": {}},
         )
         self.assertEqual(series(response, "ausentes_no_endpoint"), ["BRJ00000001"])
         self.assertEqual(series(response, "ausentes_em_detalhes"), ["BRJ00000002"])
+
+    def test_serie_fora_do_mapa_fica_nas_listas_do_cadastro_e_sai_nas_do_endpoint(self):
+        itens = [{"serie": "BRJ0MON999", "computador": "-"}, {"serie": "BRJ6000G11", "computador": "-"}]
+        evento = self._evento(ausentes_no_endpoint=itens, divergencias_local=itens)
+        view = self._view(evento, cadastro_sebrae={"OUTRA": False})
+        self.assertEqual([i["serie"] for i in view["ausentes_no_endpoint"]], ["BRJ0MON999", "BRJ6000G11"])
+        evento = self._evento(
+            ausentes_em_detalhes=[{**i, "computador": "PRMAC01"} for i in itens]
+            + [{"serie": "BRJ5512ABC", "computador": "PRMAC02"}],
+            sem_acesso_7_dias=itens,
+        )
+        view = self._view(evento, cadastro_sebrae={"OUTRA": False})
+        self.assertEqual([i["serie"] for i in view["ausentes_em_detalhes"]], ["BRJ5512ABC"])
+        self.assertEqual(view["sem_acesso_7_dias"], [])
 
     def test_existing_hostname_classification_and_specific_prefix_order_are_preserved(self):
         self.assertEqual(main.location_for_computer_name("PRNOTEBACKUP123"), "Curitiba")

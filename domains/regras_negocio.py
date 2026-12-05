@@ -92,19 +92,22 @@ def _linha_de_servidor(item: Any) -> bool:
     return hostname_so_de_servidor(item.get("apelido"))
 
 
-def _linha_de_sebrae(item: Any, cadastro: Optional[Mapping[str, bool]]) -> bool:
+def _linha_de_sebrae(item: Any, cadastro: Optional[Mapping[str, bool]], so_endpoint: bool = False) -> bool:
     """Linha com série(s) (`A / B`): só sai se todas as partes saem pela regra; sem série, fica."""
     if not cadastro or not isinstance(item, dict):
         return False
     partes = [parte for parte in str(item.get("serie") or "").split("/") if parte.strip()]
-    return bool(partes) and all(serie_fora_pela_regra(parte, cadastro) for parte in partes)
+    return bool(partes) and all(serie_fora_pela_regra(parte, cadastro, so_endpoint) for parte in partes)
 
 
-def sem_servidor(items: Any, cadastro: Optional[Mapping[str, bool]] = None) -> List[Any]:
-    """Tira da visão as linhas de servidor e, com `cadastro`, de notebook/Mac do Sebrae; o evento salvo não é regravado."""
+def sem_servidor(items: Any, cadastro: Optional[Mapping[str, bool]] = None, so_endpoint: bool = False) -> List[Any]:
+    """Tira da visão as linhas de servidor e, com `cadastro`, de notebook/Mac do Sebrae; o evento salvo não é regravado.
+
+    `so_endpoint=True`: a lista vem do Endpoint, então série fora do cadastro (fora do padrão Simpress) também sai.
+    """
     return [
         item for item in (items if isinstance(items, list) else [])
-        if not _linha_de_servidor(item) and not _linha_de_sebrae(item, cadastro)
+        if not _linha_de_servidor(item) and not _linha_de_sebrae(item, cadastro, so_endpoint)
     ]
 
 
@@ -165,10 +168,13 @@ MODELOS_SIMPRESS = ("G11", "ZBOOK", "MACBOOK PRO 14")
 PREFIXOS_SERIE_SIMPRESS = ("BRJ5512", "BRJ5492")
 
 
+_MODELO_SIMPRESS_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in (*MODELOS_SIMPRESS, "ZB")) + r")\b")
+
+
 def e_modelo_simpress(modelo: Any) -> bool:
     """Modelo do cadastro (sem aspas, caixa e espaços normalizados) com G11, ZBOOK, `ZB` isolado ou MACBOOK PRO 14."""
     texto = _texto_normalizado(re.sub("[\"'\u201c\u201d\u2033]", "", str(modelo or "")))
-    return any(trecho in texto for trecho in MODELOS_SIMPRESS) or "ZB" in texto.split()
+    return bool(_MODELO_SIMPRESS_RE.search(texto))
 
 
 def e_serie_padrao_simpress(serie: Any) -> bool:
@@ -181,12 +187,16 @@ def notebook_e_sebrae(serie: Any, modelo: Any) -> bool:
     return not (e_modelo_simpress(modelo) or e_serie_padrao_simpress(serie))
 
 
-def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool]) -> bool:
-    """`cadastro`: série normalizada -> True se notebook/Mac do Sebrae. Vazio desliga a regra."""
+def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool], so_endpoint: bool = False) -> bool:
+    """`cadastro`: série normalizada -> True se notebook/Mac do Sebrae. Vazio desliga a regra.
+
+    Série fora do mapa só sai com `so_endpoint=True` (linha que vem só do Endpoint, onde só há notebook/Mac);
+    em lista de origem cadastro (monitor, fone, cadastro mais novo) ela fica.
+    """
     chave = normalize_reference_value(serie)
     if not chave or not cadastro:
         return False
     for candidata in (chave, "S" + chave):  # MacBook: Endpoint sem `S`, cadastro com `S`
         if candidata in cadastro:
             return cadastro[candidata]
-    return not chave.startswith(PREFIXOS_SERIE_SIMPRESS)  # só no Endpoint, onde só há notebook/Mac
+    return so_endpoint and not chave.startswith(PREFIXOS_SERIE_SIMPRESS)
