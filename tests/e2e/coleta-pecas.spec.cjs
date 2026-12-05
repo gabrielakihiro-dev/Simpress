@@ -18,8 +18,8 @@ const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { i
 // Fuso de Brasília: 23h50 de 04/12 aqui já é 05/12 em UTC; a tela tem de mostrar a data local.
 test.use({ timezoneId: "America/Sao_Paulo" });
 
-async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0, modeloSituacao = "ok", coleta = null, configFalha = false, configAtrasoMs = 0 } = {}) {
-  const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [], coletaPut: [], padroesGet: 0 };
+async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0, modeloSituacao = "ok", coleta = null, configFalha = false, configAtrasoMs = 0, modelosDepois = null } = {}) {
+  const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [], coletaPut: [], padroesGet: 0, leituras: 0 };
   await page.clock.setFixedTime(new Date("2026-12-04T23:50:00-03:00"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/coleta-pecas/padroes", route => {
@@ -44,7 +44,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
     const caminho = new URL(p.url()).pathname.replace("/api/outlook", "");
     if (p.method() === "GET" && caminho === "/email/configuracao" && configFalha) return route.fulfill({ status: 500, json: { detail: "Falha." } });
     if (configAtrasoMs && caminho === "/email/configuracao") await new Promise(r => setTimeout(r, configAtrasoMs));
-    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos, conta_coleta: contaColeta, diretorio: { disponivel: false } } });
+    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos: modelosDepois && ++s.leituras > 1 ? modelosDepois : modelos, conta_coleta: contaColeta, diretorio: { disponivel: false } } });
     if (p.method() === "POST" && caminho === "/email/modelos") { s.modeloCriado.push(p.postDataJSON()); return route.fulfill({ json: { id: "coleta", nome: "Coleta de peças" } }); }
     if (p.method() === "PUT" && caminho === "/email/coleta") {
       s.coletaPut.push(p.postDataJSON());
@@ -419,7 +419,63 @@ test("a leitura do modelo que chega tarde não sobrescreve o que foi digitado", 
   const modelos = [{ id: "coleta", nome: "coleta de peças", assunto: "", corpo: "", para: "x@exemplo.test", cc: "" }];
   await preparar(page, { modelos, configAtrasoMs: 1500 });
   if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await expect(page.locator("#coleta-salvar-email")).toBeDisabled(); // sem a leitura, Salvar gravaria vazio por cima
   await page.locator("#coleta-para").fill("digitado@exemplo.test");
+  await expect(page.locator("#coleta-salvar-email")).toBeDisabled();
   await page.waitForTimeout(2200);
+  await expect(page.locator("#coleta-salvar-email")).toBeEnabled();
   await expect(page.locator("#coleta-para")).toHaveValue("digitado@exemplo.test");
+});
+
+test("Gerar sem mexer em Para/Cc abre o e-mail com o Para/Cc do modelo lido no clique; o digitado vale se mexeu", async ({ page, isMobile }) => {
+  const mod = (para, cc) => [{ id: "coleta", nome: "Coleta de peças", assunto: "", corpo: "", para, cc }];
+  const s = await preparar(page, { modelos: mod("velho@exemplo.test", "velhocc@exemplo.test"), modelosDepois: mod("modelo@exemplo.test", "copia@exemplo.test") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect([campo(s.email[0], "para"), campo(s.email[0], "cc")]).toEqual(["modelo@exemplo.test", "copia@exemplo.test"]);
+  await page.locator("#coleta-para").fill("digitado@exemplo.test");
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(2);
+  expect([campo(s.email[1], "para"), campo(s.email[1], "cc")]).toEqual(["digitado@exemplo.test", "velhocc@exemplo.test"]);
+});
+
+test("422 do Cc marca e foca só o Cc; outro 422 mostra só a mensagem", async ({ page, isMobile }) => {
+  const s = await preparar(page, { coleta: { status: 422, json: { detail: "No campo Cc, digite e-mails completos separados por ;.", codigo: "campo_invalido" } } });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-salvar-email").click();
+  await expect(page.locator("#coleta-cc")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#coleta-cc")).toBeFocused();
+  await expect(page.locator("#coleta-para")).not.toHaveAttribute("aria-invalid", "true");
+  expect(s.coletaPut).toHaveLength(1);
+});
+
+test("422 que não é de endereço (limite de modelos) mostra só a mensagem", async ({ page, isMobile }) => {
+  await preparar(page, { coleta: { status: 422, json: { detail: "Limite de modelos atingido.", codigo: "limite_modelos" } } });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-salvar-email").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Limite de modelos atingido.");
+  await expect(page.locator("#coleta-para")).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#coleta-cc")).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("celular 320x568: o foco em Cc, na dica e em Salvar modelo não fica sob o rodapé fixo", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "rodapé fixo só no celular");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await preparar(page);
+  await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-para").focus();
+  for (const id of ["coleta-cc", "coleta-salvar-email"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.locator(`#${id}`)).toBeFocused();
+    const coberto = await page.evaluate(alvo => {
+      const el = document.getElementById(alvo);
+      const r = el.getBoundingClientRect();
+      const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(topo === el || el.contains(topo));
+    }, id);
+    expect(coberto, `${id} coberto pelo rodapé`).toBe(false);
+  }
 });

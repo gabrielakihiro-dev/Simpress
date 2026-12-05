@@ -615,6 +615,8 @@
   .coleta__previa-cartao { margin-bottom: 10px; }
   .coleta__rodape { position: sticky; bottom: 0; z-index: 5; margin: 0 -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--nl-bd); background: var(--nl-card); }
   .coleta__gerar { min-height: 46px; flex-basis: 100%; }
+  /* Foco por Tab não pode ficar sob o rodapé fixo (~264px a 320px): WCAG 2.4.11. */
+  .coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 280px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta, .coleta__progresso li > span) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }

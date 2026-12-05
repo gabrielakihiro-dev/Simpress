@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { abrirEmailComPlanilha, baixar, gerarPlanilha, acharModelo, lerConfigEmail, lerPadroes, salvarModeloEmail, salvarPadroes, type Conta, type Planilha } from "./acoes";
+import type { ApiFetchError } from "../../api";
 import {
   CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
   type CampoFixo, type Valores,
@@ -101,7 +102,8 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [cc, setCc] = useState("");
   const enderecosMexidos = useRef(false); // o usuário digitou: a leitura do modelo não sobrescreve
   const [erroConfig, setErroConfig] = useState(false);
-  const [enderecoInvalido, setEnderecoInvalido] = useState(false);
+  const [configCarregada, setConfigCarregada] = useState(false); // Salvar modelo só liga depois da leitura: antes, gravaria vazio por cima
+  const [enderecoInvalido, setEnderecoInvalido] = useState<"para" | "cc" | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeiraVista = useRef(true);
   const planilha = useRef<{ arquivo: Planilha; nf: string } | null>(null); // só na memória da tela; o servidor não guarda a planilha
@@ -133,6 +135,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       setContas(c.contas);
       setContaServidor(c.conta_coleta ?? null);
       setErroConfig(false);
+      setConfigCarregada(true);
       if (!enderecosMexidos.current) {
         const m = acharModelo(c.modelos);
         setPara(m?.para ?? "");
@@ -168,22 +171,31 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   }
 
   async function salvarEmail() {
-    if (ocupado || erroConfig) return;
+    if (ocupado || !configCarregada) return;
     setOcupado(true);
     setAviso(null);
-    setEnderecoInvalido(false);
+    setEnderecoInvalido(null);
     try {
       const m = await salvarModeloEmail(para, cc);
+      enderecosMexidos.current = true; // uma leitura tardia não repõe os valores antigos
       setPara(m.para ?? "");
       setCc(m.cc ?? "");
       setAviso({ texto: TEXTO.modeloSalvo, tipo: "ok" });
     } catch (e) {
       setAviso({ texto: mensagem(e, "Não foi possível salvar o modelo do e-mail."), tipo: "erro" });
-      if ((e as { status?: number }).status === 422) { setEnderecoInvalido(true); document.getElementById("coleta-para")?.focus(); }
+      const erro = e as ApiFetchError;
+      if (erro.status === 422 && (erro.data as { codigo?: string } | undefined)?.codigo === "campo_invalido") {
+        const campo = /campo Cc\b/.test(erro.message) ? "cc" : "para"; // o servidor cita o rótulo; sem ele, o Para
+        setEnderecoInvalido(campo);
+        document.getElementById(`coleta-${campo}`)?.focus();
+      }
     } finally {
       setOcupado(false);
     }
   }
+
+  // Sem digitação, null: o e-mail usa o Para/Cc do modelo lido no clique (a tela pode não tê-lo lido ainda).
+  const enderecosDigitados = () => (enderecosMexidos.current ? { para, cc } : null);
 
   async function gerar() {
     if (ocupado || !carregado) return;
@@ -207,7 +219,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     let aberto = false;
     let motivo = "";
     if (abrirEmail) {
-      try { await abrirEmailComPlanilha(gerada, nf.trim(), contaId, para, cc); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
+      try { await abrirEmailComPlanilha(gerada, nf.trim(), contaId, enderecosDigitados()); aberto = true; } catch (e) { motivo = mensagem(e, "O Outlook não abriu o e-mail."); }
     }
     // A planilha continua baixada mesmo se o Outlook falhar; a tela diz o motivo.
     setAviso({ texto: TEXTO.sucesso, tipo: "ok" });
@@ -221,7 +233,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     const g = planilha.current;
     if (!g || ocupado) return;
     setOcupado(true);
-    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId, para, cc); setFalhaEmail(""); } catch (e) { setFalhaEmail(textoFalhaEmail(mensagem(e, "O Outlook não abriu o e-mail."))); }
+    try { await abrirEmailComPlanilha(g.arquivo, g.nf, contaId, enderecosDigitados()); setFalhaEmail(""); } catch (e) { setFalhaEmail(textoFalhaEmail(mensagem(e, "O Outlook não abriu o e-mail."))); }
     setOcupado(false);
   }
 
@@ -365,29 +377,25 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
               )}
               {abrirEmail && (
                 <div className="coleta__email-campos">
-                {abrirEmail && !contaServidor && contasComEmail.length > 0 && (
-                  <div className="ck-campo coleta__campo">
-                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
-                    <select id="coleta-conta" className="ck-entrada" value={contaEscolhida} onChange={e => setContaEscolhida(e.target.value)}>
-                      <option value="">Escolher conta</option>
-                      {contasComEmail.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
-                    </select>
-                    {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
-                  </div>
-                )}
-                {abrirEmail && (
-                  <>
-                    {([["para", "Para", para, setPara], ["cc", "Cc", cc, setCc]] as const).map(([id, rotulo, valor, mudar]) => (
-                      <div className="ck-campo coleta__campo" key={id}>
-                        <label className="ck-campo__rotulo coleta__rotulo" htmlFor={`coleta-${id}`}>{rotulo}</label>
-                        <input id={`coleta-${id}`} type="text" className="ck-entrada" inputMode="email" autoComplete="off" maxLength={1000} aria-describedby="coleta-dica-enderecos" aria-invalid={enderecoInvalido || undefined} value={valor} onChange={e => { enderecosMexidos.current = true; setEnderecoInvalido(false); mudar(e.target.value); }} />
-                      </div>
-                    ))}
-                    <p className="coleta__nota" id="coleta-dica-enderecos">{TEXTO.dicaEnderecos}</p>
-                    {erroConfig && <p className="coleta__nota" id="coleta-sem-modelo" role="status">{TEXTO.semModelo}</p>}
-                    <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-email" disabled={ocupado || erroConfig} onClick={() => void salvarEmail()}>{TEXTO.salvarModelo}</button>
-                  </>
-                )}
+                  {!contaServidor && contasComEmail.length > 0 && (
+                    <div className="ck-campo coleta__campo">
+                      <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
+                      <select id="coleta-conta" className="ck-entrada" value={contaEscolhida} onChange={e => setContaEscolhida(e.target.value)}>
+                        <option value="">Escolher conta</option>
+                        {contasComEmail.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
+                      </select>
+                      {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
+                    </div>
+                  )}
+                  {([["para", "Para", para, setPara], ["cc", "Cc", cc, setCc]] as const).map(([id, rotulo, valor, mudar]) => (
+                    <div className="ck-campo coleta__campo" key={id}>
+                      <label className="ck-campo__rotulo coleta__rotulo" htmlFor={`coleta-${id}`}>{rotulo}</label>
+                      <input id={`coleta-${id}`} type="text" className="ck-entrada" inputMode="email" autoComplete="off" maxLength={1000} aria-describedby="coleta-dica-enderecos" aria-invalid={enderecoInvalido === id || undefined} value={valor} onChange={e => { enderecosMexidos.current = true; setEnderecoInvalido(null); mudar(e.target.value); }} />
+                    </div>
+                  ))}
+                  <p className="coleta__nota" id="coleta-dica-enderecos">{TEXTO.dicaEnderecos}</p>
+                  {erroConfig && <p className="coleta__nota" id="coleta-sem-modelo" role="status">{TEXTO.semModelo}</p>}
+                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-email" disabled={ocupado || !configCarregada} onClick={() => void salvarEmail()}>{TEXTO.salvarModelo}</button>
                 </div>
               )}
               <div className="coleta__rodape">
