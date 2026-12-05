@@ -46,8 +46,8 @@ export const acharModelo = (modelos: Modelo[]) => modelos.find(m => m.nome.toLow
 
 const comNf = (texto: string, nf: string) => texto.replace(/\{nf\}/gi, () => nf);
 
-// Para/Cc: os digitados na tela, se o usuário mexeu; senão os do modelo lido agora (validados no servidor por origem "coleta"). Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
-export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string, digitados: { para: string; cc: string } | null): Promise<void> {
+// Para/Cc: os digitados na tela, campo a campo, se o usuário mexeu; senão os do modelo lido agora (validados no servidor por origem "coleta"). Só ABRE o e-mail (modo "abrir", confirmado false): nunca envia. Mesmo caminho multipart dos anexos da Home F1.
+export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string, contaId: string, digitados: { para: string | null; cc: string | null }): Promise<void> {
   const config = await lerConfigEmail();
   // Conta: a escolhida na tela ou a do servidor (conta_coleta); a Home F1 continua com a sua escolha.
   const conta = config.contas.find(c => c.id === contaId);
@@ -65,7 +65,7 @@ export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string
   }
   const formulario = new FormData();
   const campos: Record<string, string> = {
-    conta: conta.id, para: digitados ? digitados.para : modelo?.para ?? "", cc: digitados ? digitados.cc : modelo?.cc ?? "",
+    conta: conta.id, para: digitados.para ?? modelo?.para ?? "", cc: digitados.cc ?? modelo?.cc ?? "",
     assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(modelo?.corpo || "", nf),
     nome: "", setor: "", modo: "abrir", confirmado: "false", origem: "coleta",
   };

@@ -439,7 +439,11 @@ test("Gerar sem mexer em Para/Cc abre o e-mail com o Para/Cc do modelo lido no c
   await page.locator("#coleta-para").fill("digitado@exemplo.test");
   await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
   await expect.poll(() => s.email.length).toBe(2);
-  expect([campo(s.email[1], "para"), campo(s.email[1], "cc")]).toEqual(["digitado@exemplo.test", "velhocc@exemplo.test"]);
+  expect([campo(s.email[1], "para"), campo(s.email[1], "cc")]).toEqual(["digitado@exemplo.test", "copia@exemplo.test"]);
+  await page.locator("#coleta-cc").fill("");
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(3);
+  expect(campo(s.email[2], "cc")).toBe(""); // campo mexido e esvaziado vale vazio
 });
 
 test("422 do Cc marca e foca só o Cc; outro 422 mostra só a mensagem", async ({ page, isMobile }) => {

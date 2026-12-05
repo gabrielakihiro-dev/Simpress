@@ -71,7 +71,7 @@ MAX_TOKENS = 50
 MAX_ENDERECOS = 20
 _EMAIL = r"[^\s@,;<>\"()]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}"
 # ``a@b.com`` ou ``Nome <a@b.com>`` (o formato que a Home F1 grava); nome solto, sem @, não vale.
-PADRAO_ENDERECO = re.compile(rf"{_EMAIL}|[^<>@;,\"]+<{_EMAIL}>")
+PADRAO_ENDERECO = re.compile(rf"{_EMAIL}|[^<>@;,\"\u2028\u2029]+<{_EMAIL}>")
 ASSUNTO_COLETA = "Solicitação de Coleta - NF {nf}"  # igual a ASSUNTO_PADRAO("{nf}") em coleta-pecas/regras-puro.ts
 NOME_MODELO_COLETA = "Coleta de peças"  # igual a MODELO_EMAIL em frontend/src/paineis/coleta-pecas/acoes.ts
 PADRAO_ID = re.compile(r"^[a-z0-9_-]{1,40}$")

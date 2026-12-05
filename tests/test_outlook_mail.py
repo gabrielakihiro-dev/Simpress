@@ -375,7 +375,7 @@ class ColetaPecasTests(OutlookMailBase):
         ruins = ["Pessoa Exemplo A", "a@exemplo", "a@@exemplo.test", "a@exemplo.test, b@exemplo.test",
                  "<a@exemplo.test>", 'a"@exemplo.test', "a b@exemplo.test", "a@b@exemplo.test",
                  "a@.b.c", "a@b..c", "a@b.c)", "a\u200b@exemplo.test", "a@exemplo.test\u202e", "Pessoa Exemplo A;", "a@b.c",
-                 "a@-.com", "a@b-.com", "a@-b.com", "Silva, Ana <a@exemplo.test>", "Ana\r\nBcc: x <a@exemplo.test>", "An\x07a <a@exemplo.test>"]
+                 "a@-.com", "a@b-.com", "a@-b.com", "Silva, Ana <a@exemplo.test>", "Ana\r\nBcc: x <a@exemplo.test>", "An\x07a <a@exemplo.test>", "Ana\u2028X <a@exemplo.test>", "Ana\u2029X <a@exemplo.test>"]
         ruins += ["; ".join(f"p{i}@exemplo.test" for i in range(21)), "a" * 1001 + "@exemplo.test"]
         for ruim in ruins:
             for campo in ("para", "cc"):

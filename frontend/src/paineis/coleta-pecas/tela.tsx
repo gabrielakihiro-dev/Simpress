@@ -100,7 +100,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [falhaEmail, setFalhaEmail] = useState("");
   const [para, setPara] = useState("");
   const [cc, setCc] = useState("");
-  const enderecosMexidos = useRef(false); // o usuário digitou: a leitura do modelo não sobrescreve
+  const enderecosMexidos = useRef({ para: false, cc: false }); // o usuário digitou neste campo: a leitura do modelo não sobrescreve
   const [erroConfig, setErroConfig] = useState(false);
   const [configCarregada, setConfigCarregada] = useState(false); // Salvar modelo só liga depois da leitura: antes, gravaria vazio por cima
   const [enderecoInvalido, setEnderecoInvalido] = useState<"para" | "cc" | null>(null);
@@ -136,12 +136,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       setContaServidor(c.conta_coleta ?? null);
       setErroConfig(false);
       setConfigCarregada(true);
-      if (!enderecosMexidos.current) {
-        const m = acharModelo(c.modelos);
-        setPara(m?.para ?? "");
-        setCc(m?.cc ?? "");
-      }
-    }).catch(() => { if (vivo) setErroConfig(true); }); // sem a leitura, Salvar modelo fica desligado: não grava vazio por cima
+      const m = acharModelo(c.modelos);
+      if (!enderecosMexidos.current.para) setPara(m?.para ?? "");
+      if (!enderecosMexidos.current.cc) setCc(m?.cc ?? "");
+    }).catch(() => { if (vivo) { setErroConfig(true); setConfigCarregada(false); } }); // sem a leitura, Salvar modelo fica desligado: não grava vazio por cima
     return () => { vivo = false; };
   }, [ativo]);
   // Ao trocar de vista o botão clicado some: o foco vai para o título da nova vista.
@@ -177,7 +175,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setEnderecoInvalido(null);
     try {
       const m = await salvarModeloEmail(para, cc);
-      enderecosMexidos.current = true; // uma leitura tardia não repõe os valores antigos
+      enderecosMexidos.current = { para: true, cc: true }; // uma leitura tardia não repõe os valores antigos
       setPara(m.para ?? "");
       setCc(m.cc ?? "");
       setAviso({ texto: TEXTO.modeloSalvo, tipo: "ok" });
@@ -195,7 +193,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   }
 
   // Sem digitação, null: o e-mail usa o Para/Cc do modelo lido no clique (a tela pode não tê-lo lido ainda).
-  const enderecosDigitados = () => (enderecosMexidos.current ? { para, cc } : null);
+  const enderecosDigitados = () => ({ para: enderecosMexidos.current.para ? para : null, cc: enderecosMexidos.current.cc ? cc : null });
 
   async function gerar() {
     if (ocupado || !carregado) return;
@@ -390,7 +388,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                   {([["para", "Para", para, setPara], ["cc", "Cc", cc, setCc]] as const).map(([id, rotulo, valor, mudar]) => (
                     <div className="ck-campo coleta__campo" key={id}>
                       <label className="ck-campo__rotulo coleta__rotulo" htmlFor={`coleta-${id}`}>{rotulo}</label>
-                      <input id={`coleta-${id}`} type="text" className="ck-entrada" inputMode="email" autoComplete="off" maxLength={1000} aria-describedby="coleta-dica-enderecos" aria-invalid={enderecoInvalido === id || undefined} value={valor} onChange={e => { enderecosMexidos.current = true; setEnderecoInvalido(null); mudar(e.target.value); }} />
+                      <input id={`coleta-${id}`} type="text" className="ck-entrada" inputMode="email" autoComplete="off" maxLength={1000} aria-describedby="coleta-dica-enderecos" aria-invalid={enderecoInvalido === id || undefined} value={valor} onChange={e => { enderecosMexidos.current[id] = true; setEnderecoInvalido(null); mudar(e.target.value); }} />
                     </div>
                   ))}
                   <p className="coleta__nota" id="coleta-dica-enderecos">{TEXTO.dicaEnderecos}</p>
