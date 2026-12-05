@@ -263,7 +263,7 @@ test("Aba OS (F6): selos Técnico e Aberta há N dias aparecem na célula da OS 
   await expect(page.locator("#chamado-os-janela-os .ck-os__selo--tecnico")).toHaveText("Técnico");
 });
 
-// ---- Helpers do painel Chamados (F5), copiados de sebrae-dashboard.spec.cjs: cada spec é autônomo, não há arquivo comum ----
+// ---- Helpers do painel Chamados (F5), copiados de support/sebrae-dashboard.cjs (antes no sebrae-dashboard.spec.cjs): este spec é autônomo ----
 // The fixture answers /api/sebrae/* with fictional tickets; no Chrome, SoftExpert or Dashboard file is touched.
 async function abrirCartao(page, request, extra = "", antigos = "", consulta = "") {
   await request.get(`/__fixture_automacao?quantidade=0&sebrae=padrao&run=${extra}&antigos=${antigos}${consulta}`);
