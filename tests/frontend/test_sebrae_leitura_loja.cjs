@@ -1,6 +1,6 @@
 // Chips da última leitura dos antigos (leitura-loja.ts), escritos por estado.ts: textos, popover de falhas, leitura em
 // andamento e corridas (POST recusado, resultado novo sem falhas). DOM falso e apiFetch simulado; só dados sintéticos.
-// Esc e clique fora (ouvintes no document) são provados no e2e (tests/e2e/sebrae-dashboard.spec.cjs, "chips da última leitura").
+// Esc e clique fora (ouvintes no document) são provados no e2e (tests/e2e/sebrae-dashboard-destaques-finalizados.spec.cjs, "chips da última leitura").
 // No fim, as lojas dos avisos dos novos, do rascunho e do resultado do Atualizar/Fechar (lojas.ts), escritas por
 // renderizarAvisos, mostrarRascunho e renderizarFechar.
 const assert = require("node:assert/strict");

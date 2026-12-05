@@ -27,7 +27,7 @@ async function rotaConflitos(page, { get, post }) {
   return chamadas;
 }
 
-// Abre o painel Chamados (F5) da fixture (mesmo caminho do sebrae-dashboard.spec.cjs); `extra` entra em run=.
+// Abre o painel Chamados (F5) da fixture (mesmo caminho de abrirPainel em support/sebrae-dashboard.cjs); `extra` entra em run=.
 async function abrirPainel(page, request, { tema = "light", extra = "" } = {}) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(valor => { try { localStorage.setItem("simpress:theme", valor); } catch (erro) { /* sem armazenamento */ } }, tema);
