@@ -482,7 +482,7 @@ export function install(win: UxWindow): void {
     const action = shortcutAction(event, {
       typing,
       modalOpen: Boolean(doc.querySelector('[data-accessible-modal="true"]:not(.hidden):not([data-motion-closing="true"])')),
-      transferVisible: Boolean(panel) && !panel!.hidden && !byId("main-content")?.hidden,
+      transferVisible: Boolean(panel) && !panel!.hidden && !byId("main-content")?.hidden && byId("ck-transp")?.dataset.modo !== "coleta",
     });
     if (action === "search") {
       const input = byId("input-serial") as HTMLInputElement | null;

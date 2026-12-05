@@ -21,7 +21,7 @@ from domains.outlook_anexos import (
     pasta_envio,
 )
 from domains.outlook_mail import (
-    SCRIPT_PS1, Diretorio, EmailOutlook, ErroOutlook, Executor, ModelosEmail, contas_publicas,
+    SCRIPT_PS1, Diretorio, EmailOutlook, ErroOutlook, Executor, ModelosEmail, conta_coleta, contas_publicas,
 )
 
 T = TypeVar("T")
@@ -149,6 +149,7 @@ def create_outlook_mail_router(
     def configuracao() -> Any:
         return executar(lambda: {
             "contas": contas_publicas(), "modelos": modelos.listar(), "diretorio": diretorio.resumo(),
+            "conta_coleta": conta_coleta(),
         })
 
     @router.post("/email/modelos")

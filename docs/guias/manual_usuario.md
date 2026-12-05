@@ -16,7 +16,7 @@ O Simpress é um site que roda **somente no seu computador** (Windows). Os dados
 8. [Restaurar um backup](#8-restaurar-um-backup)
 9. [Os 5 erros mais comuns](#9-os-5-erros-mais-comuns)
 
-Fora da numeração: [Ver a saúde local e limpar temporários](#ver-a-saúde-local-e-limpar-temporários).
+Fora da numeração: [Pedir a coleta de peças](#6a-pedir-a-coleta-de-peças), [Ver a saúde local e limpar temporários](#ver-a-saúde-local-e-limpar-temporários).
 
 ---
 
@@ -190,6 +190,35 @@ Se **Alterar Endereço** não gerar a planilha, confira se o modelo `(MODELO) - 
 **Só pedir o transporte do equipamento:** o primeiro botão, **Transporte**, acende assim que a série e os endereços de retirada e entrega estão na tela (não precisa de representante, telefone nem e-mail). Ele não gera planilha: abre **Gerar ticket no UX** com o Incidente **Transporte** e o Motivo **Transferência Fisica de Equipamentos**, e o Registro vem com o **Texto para Transporte** (endereços de retirada e entrega), editável. Sem CNPJ, CEP, anexo nem Nº do chamado interno; **Revisar e finalizar** continua pedindo a sua confirmação.
 
 **Textos prontos para chamados:** na **Home**, depois de pesquisar o equipamento, o botão de textos para chamados manuais mostra modelos editáveis. Use **Copiar** para levar o texto ao chamado.
+
+## 6A. Pedir a coleta de peças
+
+Use para gerar a planilha de solicitação de coleta de peças (APOIO_013) e abrir o e-mail no Outlook.
+
+1. Na primeira vez, copie o seu modelo da planilha para `data/planilhas_entrada/_modelos/coleta_pecas.xlsx`. Sem esse arquivo, a tela avisa e não gera nada.
+2. Abra a aba **Transporte** e escolha **Coleta de peças** no topo. (O botão **Transporte** da Home e a tecla **T** sempre abrem a Transferência, mesmo se a Coleta estava aberta.)
+3. Confira os dados fixos (solicitante, local e contatos). Para salvar como padrão, clique em **Salvar como padrão**; eles voltam iguais na próxima vez.
+4. Preencha **Data** (ou clique em **Agora**), **Nota fiscal**, **Quantidade** e **Peso**. Escolha **NOVAS** ou **USADAS**. A observação é opcional (até 250 caracteres). A barra mostra o que falta.
+5. Clique em **Gerar planilha**. A planilha é baixada no computador e abre um e-mail novo no Outlook, com a planilha anexada.
+6. Revise o e-mail no Outlook e envie por lá. O sistema não envia nada sozinho.
+
+No celular, a caixa **Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada** vem desmarcada: a planilha é baixada no celular, e o e-mail só abre no computador se você marcar a caixa.
+
+**Se o Outlook não abrir:** a planilha continua baixada e a tela mostra o motivo.
+
+**Campo Conta (05/12/2026):** o campo aparece só com a caixa **Ao gerar, abrir o e-mail no Outlook…** marcada (no celular ela vem desmarcada). A conta do e-mail vem sozinha quando o computador tem uma conta do Outlook do domínio configurado. O domínio fica em `outlook_dominio_coleta` em `config/contas_automacao.json`, ou na variável `SIMPRESS_OUTLOOK_DOMINIO_COLETA`; a tela de configuração não o edita. Sem domínio configurado, ou sem conta desse domínio, aparece o campo **Conta** com o seletor **Escolher conta**; enquanto nada for escolhido, a tela mostra `Escolha a conta do Outlook para o e-mail da coleta.`. Se você clicar em **Gerar planilha** sem escolher, a planilha é baixada e a tela avisa que o e-mail não abriu.
+
+**Abrir o e-mail de novo:** depois de gerar, o botão aparece embaixo da tela. Ele abre o e-mail de novo com a mesma planilha, sem gerar outra nem registrar outra coleta. Vale enquanto a página estiver aberta. Se uma nova geração falhar, o botão some, porque a planilha anterior deixa de valer.
+
+**Modelo do e-mail:** se o modelo de e-mail "Coleta de peças" não puder ser criado ou atualizado, o e-mail abre mesmo assim, com o assunto padrão `Solicitação de Coleta - NF <número>`.
+
+**Dados padrão:** se os dados padrão não puderem ser lidos, a tela mostra o botão **Tentar ler os dados padrão de novo** e a mensagem do servidor; sem mensagem, mostra `Não foi possível ler os dados padrão.`. Ao salvar sem conseguir, a tela mostra a mensagem do servidor; sem ela, `Não foi possível salvar os dados padrão.`
+
+**Modelo da planilha:** se o modelo `data/planilhas_entrada/_modelos/coleta_pecas.xlsx` estiver ausente, a tela pede para copiá-lo; se ele estiver em outro formato, pede para conferir o arquivo. Se estiver aberto em outro programa e não puder ser lido, a tela mostra `O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.` O botão **Voltar ao modelo da planilha** fica desligado enquanto o modelo estiver ausente, inválido ou ilegível.
+
+**Gerar planilha** fica desligado até os dados padrão carregarem. Se a leitura falhar, use **Tentar ler os dados padrão de novo**.
+
+**Assistente (F9):** pode explicar a coleta de peças e abrir a tela para você. Não gera a planilha, não anexa arquivo, não envia e não lê os dados padrão.
 
 ## 7. Importar OS (tela ou pasta `entrada_chamados`)
 

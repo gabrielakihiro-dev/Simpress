@@ -1,6 +1,7 @@
 """Assistente alinhado às telas (Home F1, Resumo F3, F5, F6, F7, F8, F10, Termos, Config local, Celular) e à regra de estilo (regra 42)."""
 
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from domains.assistant_chat import SYSTEM_PROMPT
@@ -74,6 +75,24 @@ class AbasAtualizadasTests(unittest.TestCase):
             "iniciar_servidor_celular.bat", "iniciar_servidor_celular_tailscale.bat", "Tailscale", "Funnel",
         ):
             self.assertIn(trecho, bloco_41b)
+
+    def test_regra_41c_coleta_de_pecas_so_explica(self):
+        texto = regra("41c. Coleta de peças")
+        for trecho in ('"Transferência de equipamento" | "Coleta de peças"', '"Dados padrão"', '"Agora"', "NOVAS ou USADAS",
+                       "até 250 caracteres", '"Gerar planilha"', "APOIO_013",
+                       '"Ao gerar, abrir o e-mail no Outlook com a planilha anexada"',
+                       "chame `abrir_coleta_pecas`, que só abre a tela", "não gera a planilha, não anexa nem envia",
+                       "nunca diz que gerou, anexou ou enviou", "nunca repita nome, matrícula ou telefone"):
+            self.assertIn(trecho, texto)
+        # Só a ferramenta que sinaliza a tela (nome = contrato com o front); nada de gerar, anexar ou enviar a coleta.
+        self.assertEqual([nome for nome in TOOLS if "coleta" in nome], ["abrir_coleta_pecas"])
+        ferramenta = TOOLS["abrir_coleta_pecas"]
+        self.assertFalse(ferramenta.changes_data)
+        self.assertEqual((ferramenta.properties, ferramenta.required), ({}, []))
+        self.assertIn("abrir_coleta_pecas", {s["function"]["name"] for s in schemas_para_mensagem("abre a coleta de peças")})
+        api = mock.Mock()
+        self.assertEqual(set(ferramenta.run(api, {})), {"tela", "aviso"})
+        self.assertEqual(api.mock_calls, [])  # nenhum efeito: não chama o servidor
 
     def test_descricao_do_relatorio_e_prontidao(self):
         self.assertIn("sub-aba `Chamados (F5)`", TOOLS["obter_relatorio_mensal"].description)

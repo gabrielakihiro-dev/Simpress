@@ -53,7 +53,7 @@ export type Area = {
 };
 
 export type ArquivoJson = {
-  "nome": "assistente_busca_web.json" | "assistente_conversas.json" | "assistente_instrucoes.json" | "assistente_notas.json" | "backups_regionais.json" | "dashboard_agendamento.json" | "historico_alteracoes.json" | "historico_chamados.json" | "historico_transferencias.json" | "inventory_update_idempotency.json" | "lembretes.json" | "nomes_pessoas_manuais.json" | "operacao_cobertura.json" | "operacao_cobertura_arquivados.json" | "os_chamados_vinculos.json" | "os_marcas_finalizacao.json" | "os_observacoes.json" | "outlook_email_modelos.json" | "outlook_modelo_cabo_padrao.json" | "powershell_codigos.json" | "representantes_regionais_padrao.json" | "sebrae_agendamento.json" | "sebrae_antigos_resultado.json" | "sebrae_antigos_softexpert.json" | "sebrae_categoria_indice.json" | "sebrae_chamados_encerrados.json" | "sebrae_chamados_estado.json" | "sebrae_config.json" | "sebrae_credenciais.json" | "sebrae_dashboard_conflitos.json" | "sebrae_dashboard_enviado.json" | "sebrae_dashboard_envio.json" | "sebrae_dashboard_existentes.json" | "sebrae_fechar_job.json" | "sebrae_fechar_resultado.json" | "sebrae_finalizacao.json" | "sebrae_historico.json" | "sebrae_novos.json" | "sebrae_observacoes.json" | "sebrae_os_recusadas.json" | "unidades_custom.json" | "usuarios_entra_pr.json" | "ux_chamados_historico.json" | "ux_solicitante.json" | "ux_tickets_historico.json" | "apelidos_modificados/apelidos_modificados.json" | "historico_comparacoes/historico_comparacoes.json" | "hostnames_removidos/hostnames_removidos.json" | "usuarios_manuais/usuarios_manuais.json" | "usuarios_manuais/usuarios_manuais_datas.json" | "usuarios_manuais/usuarios_pendencias.json";
+  "nome": "assistente_busca_web.json" | "assistente_conversas.json" | "assistente_instrucoes.json" | "assistente_notas.json" | "backups_regionais.json" | "coleta_pecas_historico.json" | "coleta_pecas_padroes.json" | "dashboard_agendamento.json" | "historico_alteracoes.json" | "historico_chamados.json" | "historico_transferencias.json" | "inventory_update_idempotency.json" | "lembretes.json" | "nomes_pessoas_manuais.json" | "operacao_cobertura.json" | "operacao_cobertura_arquivados.json" | "os_chamados_vinculos.json" | "os_marcas_finalizacao.json" | "os_observacoes.json" | "outlook_email_modelos.json" | "outlook_modelo_cabo_padrao.json" | "powershell_codigos.json" | "representantes_regionais_padrao.json" | "sebrae_agendamento.json" | "sebrae_antigos_resultado.json" | "sebrae_antigos_softexpert.json" | "sebrae_categoria_indice.json" | "sebrae_chamados_encerrados.json" | "sebrae_chamados_estado.json" | "sebrae_config.json" | "sebrae_credenciais.json" | "sebrae_dashboard_conflitos.json" | "sebrae_dashboard_enviado.json" | "sebrae_dashboard_envio.json" | "sebrae_dashboard_existentes.json" | "sebrae_fechar_job.json" | "sebrae_fechar_resultado.json" | "sebrae_finalizacao.json" | "sebrae_historico.json" | "sebrae_novos.json" | "sebrae_observacoes.json" | "sebrae_os_recusadas.json" | "unidades_custom.json" | "usuarios_entra_pr.json" | "ux_chamados_historico.json" | "ux_solicitante.json" | "ux_tickets_historico.json" | "apelidos_modificados/apelidos_modificados.json" | "historico_comparacoes/historico_comparacoes.json" | "hostnames_removidos/hostnames_removidos.json" | "usuarios_manuais/usuarios_manuais.json" | "usuarios_manuais/usuarios_manuais_datas.json" | "usuarios_manuais/usuarios_pendencias.json";
   "bytes": number;
   "situacao": "integro" | "invalido" | "vazio" | "ilegivel" | "grande_demais";
   "erro"?: "JSONDecodeError" | "UnicodeDecodeError" | "ValueError" | "RecursionError" | "PermissionError" | "FileNotFoundError" | "IsADirectoryError" | "OSError" | null;
@@ -226,6 +226,60 @@ export type CodigoPowerShellPayload = {
 
 export type CodigosPowerShellPayload = {
   "codigos": CodigoPowerShellPayload[];
+};
+
+export type ColetaPadroes = {
+  "nome"?: string;
+  "matricula"?: string;
+  "depto"?: string;
+  "centro_custo"?: string;
+  "telefone"?: string;
+  "cliente"?: string;
+  "cnpj"?: string;
+  "horario"?: string;
+  "endereco"?: string;
+  "numero"?: string;
+  "uf"?: string;
+  "cep"?: string;
+  "bairro"?: string;
+  "complemento"?: string;
+  "cidade"?: string;
+  "contato1"?: string;
+  "contato1_depto"?: string;
+  "contato1_tel"?: string;
+  "contato2"?: string;
+  "contato2_depto"?: string;
+  "contato2_tel"?: string;
+};
+
+export type ColetaPayload = {
+  "nome"?: string;
+  "matricula"?: string;
+  "depto"?: string;
+  "centro_custo"?: string;
+  "telefone"?: string;
+  "cliente"?: string;
+  "cnpj"?: string;
+  "horario"?: string;
+  "endereco"?: string;
+  "numero"?: string;
+  "uf"?: string;
+  "cep"?: string;
+  "bairro"?: string;
+  "complemento"?: string;
+  "cidade"?: string;
+  "contato1"?: string;
+  "contato1_depto"?: string;
+  "contato1_tel"?: string;
+  "contato2"?: string;
+  "contato2_depto"?: string;
+  "contato2_tel"?: string;
+  "data"?: string;
+  "estado"?: "NOVAS" | "USADAS";
+  "nf"?: string;
+  "quantidade"?: string;
+  "peso"?: string;
+  "observacao"?: string;
 };
 
 export type ComparisonAnnotationPayload = {
@@ -814,6 +868,14 @@ export type PacoteLocalRestauracao = {
 export type PacoteLocalRestaurarPayload = {
   "preview_token": string;
   "confirmado"?: boolean;
+};
+
+export type PadroesColeta = {
+  "padroes": ColetaPadroes;
+  "origem": "arquivo" | "modelo" | "vazio";
+  "padroes_modelo": ColetaPadroes;
+  "modelo": "ok" | "ausente" | "ilegivel" | "invalido";
+  "arquivo_invalido": boolean;
 };
 
 export type PainelResposta = {
@@ -1470,6 +1532,16 @@ export interface Rotas {
     corpo: RevPayload;
     resposta: RegistroCobertura;
   };
+  "GET /api/coleta-pecas/padroes": {
+    consulta: never;
+    corpo: never;
+    resposta: PadroesColeta;
+  };
+  "PUT /api/coleta-pecas/padroes": {
+    consulta: never;
+    corpo: ColetaPadroes;
+    resposta: PadroesColeta;
+  };
   "GET /api/config/cliente": {
     consulta: never;
     corpo: never;
@@ -1633,6 +1705,11 @@ export interface Rotas {
   "POST /api/gerar-planilha": {
     consulta: never;
     corpo: TransferenciaPayload;
+    resposta: unknown;
+  };
+  "POST /api/gerar-planilha/coleta": {
+    consulta: never;
+    corpo: ColetaPayload;
     resposta: unknown;
   };
   "GET /api/historico-alteracoes": {

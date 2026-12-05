@@ -55,6 +55,7 @@ jobs:
         # react-transporte.spec.cjs (E2-B5, 12 testes; 13 desde o E2-B6, 26 execuções em desktop + mobile, ~1 min local) entrou no 12: base 6m06
         # (medida antes do react-cartao-equipamento, ~40 s, e do react-transporte, ~1 min) + ~1m40 = ~7m46 estimados, acima do 11 (7m15) e
         # longe do teto de 30 min; a CI deve reconfirmar e, se o 12 passar a ser o maior, mover um spec.
+        # coleta-pecas.spec.cjs (Coleta de peças, 6 testes desktop + mobile, ~30 s local) entrou no 6, de 4 specs leves; sem medição: reconfira na CI.
         include:
           - shard: 1
             specs: >-
@@ -80,6 +81,7 @@ jobs:
           - shard: 6
             specs: >-
               lembretes.spec.cjs chrome-automation.spec.cjs react-g1.spec.cjs origin-contact.spec.cjs
+              coleta-pecas.spec.cjs
           - shard: 7
             specs: >-
               monthly-report.spec.cjs cobertura.spec.cjs react-g10.spec.cjs

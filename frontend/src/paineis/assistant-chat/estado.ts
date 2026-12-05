@@ -428,6 +428,11 @@ function mostrarResposta(dados: RespostaMensagem | null) {
   mudar({ anuncio: texto, anuncioSeq: estado.anuncioSeq + 1 });
   if (estado.lembretesAberta && ferramentas.some(nome => nome.includes("lembrete"))) void carregarLembretes();
   if (ferramentas.some(nome => nome.endsWith("_representante_regional"))) void app().carregarRepresentantesRegionais?.(true);
+  if (ferramentas.includes("abrir_coleta_pecas")) {
+    // Abre F2 Transporte e pede ao painel da Coleta (React) o submodo "Coleta de peças".
+    document.getElementById("tab-retirada-entrega")?.click();
+    window.dispatchEvent(new CustomEvent("simpress:abrir-coleta-pecas"));
+  }
   mostrarPendente(dados?.pendente ? String(dados.pendente.descricao ?? "") || PENDENTE_SEM_DESCRICAO : null);
   statusPronto();
   falar(texto);

@@ -161,7 +161,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
 
   function campoRastreavelTransferencia(alvo: EventTarget | null): ElementoTransferencia | null {
     const target = alvo as ElementoTransferencia | null;
-    if (!target || target.id === "input-serial" || !target.matches?.("input, select, textarea")) return null;
+    if (!target || target.id === "input-serial" || !target.matches?.("input, select, textarea") || target.closest?.(".coleta")) return null;
     const panel = elemento("tab-panel-retirada-entrega");
     return panel?.contains(target) ? target : null;
   }
@@ -226,6 +226,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     if (!painelTransporte) return;
 
     ativarAbaTransferencia("transferencia");
+    emitirEventoInterface("simpress:abrir-transferencia"); // a Coleta de peças volta ao modo Transferência
     painelTransporte.focus();
   }
 
@@ -599,8 +600,10 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
   const transportPreviewRoot = document.querySelector<HTMLElement>(".ck-transp");
   if (transportPreviewRoot && !transportPreviewRoot.dataset.previewBound) {
     transportPreviewRoot.dataset.previewBound = "true";
-    transportPreviewRoot.addEventListener("input", atualizarPreviaTransporteCockpit);
-    transportPreviewRoot.addEventListener("change", atualizarPreviaTransporteCockpit);
+    // A Coleta de peças vive dentro de .ck-transp e tem formulário próprio: seus eventos não mexem na prévia da Transferência.
+    const daTransferencia = (e: Event) => { if (!(e.target as Element | null)?.closest?.(".coleta")) atualizarPreviaTransporteCockpit(); };
+    transportPreviewRoot.addEventListener("input", daTransferencia);
+    transportPreviewRoot.addEventListener("change", daTransferencia);
     atualizarPreviaTransporteCockpit();
   }
   etapas.iniciar();
