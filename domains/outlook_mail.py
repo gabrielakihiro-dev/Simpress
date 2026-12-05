@@ -128,6 +128,8 @@ def _texto(valor: Any, chave: str, maximo: int, *, permitidos: str = "") -> str:
     rotulo = ROTULOS[chave]
     if not isinstance(valor, str):
         raise _invalido(f"O campo {rotulo} precisa ser um texto.")
+    if "\n" in permitidos:  # o multipart do navegador manda CRLF nas quebras de linha
+        valor = valor.replace("\r\n", "\n").replace("\r", "\n")
     if any(unicodedata.category(c) == "Cc" and c not in permitidos for c in valor):
         raise _invalido(f"O campo {rotulo} não pode ter caracteres de controle.")
     if len(valor) > maximo:

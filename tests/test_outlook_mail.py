@@ -359,6 +359,13 @@ class ModelosTests(OutlookMailBase):
                 self.assertEqual(self.arquivo.read_bytes(), conteudo)
 
 
+class TextoCrlfTests(unittest.TestCase):
+    def test_corpo_normaliza_crlf_e_cr_para_lf_e_campo_de_uma_linha_recusa_cr(self):
+        self.assertEqual(outlook_mail._texto("a\r\nb\rc\nd", "corpo", 4000, permitidos="\n\t"), "a\nb\nc\nd")
+        with self.assertRaises(outlook_mail.ErroOutlook):
+            outlook_mail._texto("a\rb", "assunto", 200)
+
+
 class PadraoCaboLocalTests(OutlookMailBase):
     """Texto padrão do Modelo 1 com o arquivo local opcional (só leitura): sem arquivo, válido e inválido."""
 
