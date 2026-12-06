@@ -471,14 +471,13 @@ class ColetaPecasTests(OutlookMailBase):
         r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "corpo": "A\r\nB\rC"})
         self.assertEqual(r.json()["corpo"], "A\nB\nC")
 
-    def test_salvar_corpo_aceita_tab_recusa_controle_limite_e_tipo(self):
+    def test_salvar_corpo_recusa_tab_controle_limite_e_tipo(self):
         url = "/api/outlook/email/coleta"
-        for ruim in ("A\x07B", "A\x00B", "A\x1bB"):
+        for ruim in ("A\tB", "A\x07B", "A\x00B", "A\x1bB"):
             with self.subTest(ruim=repr(ruim)):
                 r = self.client.put(url, json={"para": "", "cc": "", "corpo": ruim})
                 self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
                 self.assertIn("campo Mensagem", r.json()["detail"])
-        self.assertEqual(self.client.put(url, json={"para": "", "cc": "", "corpo": "A\tB"}).json()["corpo"], "A\tB")
         r = self.client.put(url, json={"para": "", "cc": "", "corpo": "x" * 4001})
         self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
         self.assertEqual(self.client.put(url, json={"para": "", "cc": "", "corpo": "x" * 4000}).status_code, 200)
