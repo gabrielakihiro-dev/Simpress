@@ -1307,7 +1307,7 @@ class ExplainDivergenceTests(unittest.TestCase):
 
     def test_sebrae_series_and_curitiba_hostnames_are_rule_causes(self) -> None:
         resultado, _ = self.explicar("brt300xc01", FakeExplica({"BRT300XC01": registro("BRT300XC01")}))
-        self.assertEqual(codigos(resultado), ["serie_sebrae_ignorada"])
+        self.assertEqual(codigos(resultado), ["ausente_na_simpress"])  # Sebrae responde como não encontrado, sem revelar o motivo
         # Given hostname, and the hostname that is already on the record.
         resultado, _ = self.explicar("ABC123", FakeExplica({"ABC123": registro("ABC123")}), hostname="PRNOTEARC042")
         self.assertEqual(codigos(resultado), ["hostname_curitiba_sem_divergencia_local"])

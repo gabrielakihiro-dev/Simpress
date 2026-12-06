@@ -350,8 +350,8 @@ class ManualUserWorkflowTests(unittest.TestCase):
         self.history.write_text("[]", encoding="utf-8")
         self.comparison_history.write_text("[]", encoding="utf-8")
         make_details(self.details, [
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SN-2", "ALIAS-2", "Modelo B", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SN-2", "ALIAS-2", "HP 650 G11", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint_with_users(self.endpoint, [("SN-1", "HOST-1", ""), ("SN-2", "HOST-2", "ana")])
         make_model(self.model)
@@ -452,8 +452,8 @@ class ManualUserWorkflowTests(unittest.TestCase):
         from routers.aliases import UsuariosConsultaPayload
 
         make_details(self.details, [
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SCXC9F072K1", "PRMACUMC005", "MacBook Air", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SCXC9F072K1", "PRMACUMC005", "MacBook Pro 14", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint_with_users(self.endpoint, [("SN-1", "HOST-1", ""), ("CXC9F072K1", "PRMACUMC005", "DDrodrigues")])
         self.assertTrue(main.load_database())
@@ -514,8 +514,8 @@ class ManualUserWorkflowTests(unittest.TestCase):
         path = self.endpoint.with_name(f"novo-{uuid.uuid4().hex}.xlsx")
         make_endpoint_with_users(path, endpoint_rows)
         details_bytes = _details_bytes(details_rows or [
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SN-2", "ALIAS-2", "Modelo B", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SN-2", "ALIAS-2", "HP 650 G11", "Maringá", "Notebook", "87000000"),
         ])
         return asyncio.run(main.update_inventory_files(
             UploadFile(filename="InvAll.xlsx", file=io.BytesIO(path.read_bytes())),
@@ -616,9 +616,9 @@ class ManualUserWorkflowTests(unittest.TestCase):
             main, "read_endpoint_alias_index", side_effect=lambda: effective_alias.unavailable_endpoint_alias_index(),
         )
         duplicated_details = [
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SN-1", "ALIAS-1B", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SN-2", "ALIAS-2", "Modelo B", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1B", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SN-2", "ALIAS-2", "HP 650 G11", "Maringá", "Notebook", "87000000"),
         ]
         for case, endpoint_rows, context, details_rows in (
             ("serie_duplicada_no_endpoint", [("SN-1", "PRNOTEBKPCWB01", ""), ("SN-1", "PRNOTEBKPCWB02", ""), ("SN-2", "HOST-2", "ana")], None, None),
@@ -855,8 +855,8 @@ class ManualUserWorkflowTests(unittest.TestCase):
 
     def test_macbook_manual_user_waits_for_a_decision_when_the_endpoint_serial_without_s_gets_a_user(self):
         details = [
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SCXC9F072K1", "PRMACUMC005", "MacBook Air", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SCXC9F072K1", "PRMACUMC005", "MacBook Pro 14", "Maringá", "Notebook", "87000000"),
         ]
         make_details(self.details, details)
         make_endpoint_with_users(self.endpoint, [("SN-1", "HOST-1", ""), ("CXC9F072K1", "PRMACUMC005", "")])
@@ -875,8 +875,8 @@ class ManualUserWorkflowTests(unittest.TestCase):
         make_endpoint_with_users(self.endpoint.with_name("novo.xlsx"), [("SN-1", "HOST-1", "")])
         new_bytes = self.endpoint.with_name("novo.xlsx").read_bytes()
         details_bytes = _details_bytes([
-            ("SN-1", "ALIAS-1", "Modelo A", "Maringá", "Notebook", "87000000"),
-            ("SN-2", "ALIAS-2", "Modelo B", "Maringá", "Notebook", "87000000"),
+            ("SN-1", "ALIAS-1", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+            ("SN-2", "ALIAS-2", "HP 650 G11", "Maringá", "Notebook", "87000000"),
         ])
         del new_endpoint
         from starlette.datastructures import UploadFile

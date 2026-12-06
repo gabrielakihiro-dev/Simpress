@@ -52,6 +52,8 @@ class AliasChangeServices:
     load_manual_users: Optional[Callable[[], Dict[str, str]]] = None
     # Reads only the Entra directory; without it the listing falls back to the full Endpoint index.
     read_entra_directory: Optional[Callable[[], Dict[str, Any]]] = None
+    # Série fora da Simpress (notebook/Mac do Sebrae); só esconde a pendência na listagem, `resolve_hold` segue completo.
+    serie_fora_da_simpress: Optional[Callable[[Any], bool]] = None
 
 
 def _is_alias_event(item: Dict[str, Any]) -> bool:

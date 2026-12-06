@@ -23,6 +23,7 @@ export const SITUACAO: Readonly<Record<string, { texto: string; status: string }
   condicionada: { texto: "Condicionada", status: "alerta" },
   sem_cobertura: { texto: "Sem cobertura", status: "erro" },
   entregue: { texto: "Entregue", status: "ok" },
+  excedente: { texto: "Excedente", status: "alerta" },
 });
 
 export const SELO_STATUS: Readonly<Record<string, string>> = Object.freeze({
@@ -107,13 +108,25 @@ export function movimentacoesAbertas(dados?: Dados | null): Movimentacao[] {
   return valores(casos(dados).movimentacoes).filter(m => Boolean(m?.estado && MOV_ABERTAS.has(m.estado)));
 }
 
+// Vaga excedente: reserva/movimentação dela, achadas SEM o filtro de tipo (a série pode estar fora de `equipamentos`).
+export function reservaDaVagaExcedente(dados: Dados | null | undefined, vaga: Vaga): Reserva | undefined {
+  return vaga.situacao === "excedente" && vaga.reserva_id ? reservasAbertas(dados).find(r => r.id === vaga.reserva_id) : undefined;
+}
+
+export function movimentacaoDaVagaExcedente(dados: Dados | null | undefined, vaga: Vaga): Movimentacao | undefined {
+  return vaga.situacao === "excedente" && vaga.movimentacao_id
+    ? movimentacoesAbertas(dados).find(m => m.id === vaga.movimentacao_id && acoesDaMovimentacao(m).includes("cancelar")) : undefined;
+}
+
 export function devolucoesAbertas(dados?: Dados | null): Devolucao[] {
   return valores(casos(dados).devolucoes).filter(d => d?.estado === "prevista");
 }
 
+export const AVISO_EXCEDENTE = "Mais reservas do que vagas: desfaça uma reserva.";
+
 export function contagensAbas(dados?: Dados | null): Record<string, number> {
   return {
-    necessidades: lista(dados?.vagas).length,
+    necessidades: lista<Vaga>(dados?.vagas).filter(v => v?.situacao !== "excedente").length,
     disponiveis: valores(casos(dados).disponibilidade).length,
     reservas: reservasAbertas(dados).length,
     movimento: movimentacoesAbertas(dados).length,
@@ -126,6 +139,7 @@ export function alertas(dados?: Dados | null, pendencias?: PendenciaAlerta[] | n
   const saida: AlertaCobertura[] = [];
   const semCobertura = Number(dados?.contagens?.sem_cobertura) || 0;
   if (semCobertura > 0) saida.push({ tipo: "sem_cobertura", texto: `Vagas sem cobertura: ${semCobertura}`, gravidade: "urgente" });
+  if (lista<Vaga>(dados?.vagas).some(v => v?.situacao === "excedente")) saida.push({ tipo: "excedente", texto: AVISO_EXCEDENTE, gravidade: "atencao" });
   if (lista(dados?.reservas_vencidas).length) saida.push({ tipo: "reservas_vencidas", texto: "Reservas vencidas — revisar", gravidade: "atencao" });
   if (dados?.manutencao && dados.manutencao.verificada === false) {
     saida.push({ tipo: "manutencao", texto: "Manutenção não verificada", detalhe: String(dados.manutencao.aviso || ""), gravidade: "atencao" });
@@ -147,12 +161,12 @@ export function acaoDaVaga(vaga?: Vaga | null): AcaoVaga | null {
 }
 
 // Ações de uma reserva aberta. "local" só quando a máquina já está na cidade da necessidade.
-export function acoesDaReserva(reserva?: Reserva | null, demanda?: Partial<Demanda> | null, disponibilidade?: Disponibilidade | null): string[] {
+export function acoesDaReserva(reserva?: Reserva | null, demanda?: Partial<Demanda> | null, disponibilidade?: Disponibilidade | null, bloqueada = false): string[] {
   if (!reserva) return [];
   if (reserva.estado === "em_espera") return ["cancelar"];
   if (reserva.estado !== "ativa") return [];
   const acoes = ["renovar", "cancelar"];
-  if (reserva.kit_pronto && !reserva.vencida) {
+  if (reserva.kit_pronto && !reserva.vencida && !bloqueada) {
     acoes.push("preparar");
     if (dobrar(demanda?.cidade) && dobrar(disponibilidade?.cidade) === dobrar(demanda?.cidade)) acoes.push("local");
   }

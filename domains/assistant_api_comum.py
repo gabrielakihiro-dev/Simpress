@@ -7,12 +7,12 @@ Leaf module: `assistant_api` re-exports these names, so nothing here may import 
 
 import re
 import unicodedata
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.errors import DomainValidationError
 from domains.assistant_lgpd import SEM_USUARIO, limpar_texto_sensivel
 from domains.os_observacoes import chave_os
-from domains.regras_negocio import cadastro_e_macbook
+from domains.regras_negocio import cadastro_e_macbook, predicado_serie_do_sebrae, serie_do_sebrae
 
 # Limits keep the text returned to the model inside its context window.
 MAX_ITENS_LISTA = 20
@@ -131,3 +131,22 @@ def sanitizar_equipamento(equip: Any) -> Dict[str, Any]:
 def e_macbook(equip: Dict[str, Any]) -> bool:
     """Same test as Simpress (categorize_equipment): 'MACBOOK' in the type or the model."""
     return cadastro_e_macbook(equip.get("categoria"), equip.get("tipo"), equip.get("modelo"))
+
+
+def serie_oculta(serie: Any) -> bool:
+    """Notebook/Mac do Sebrae fica fora da visão Simpress: o Assistente responde como "não encontrado"."""
+    from domains import inventory_state  # local: este módulo é folha e o estado importa muita coisa
+
+    return serie_do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()), inventory_state.cadastro_sebrae())
+
+
+def predicado_serie_oculta() -> Callable[[Any], bool]:
+    """Como `serie_oculta`, com o cadastro lido uma vez (para filtrar listas)."""
+    from domains import inventory_state
+
+    do_sebrae = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return lambda serie: do_sebrae(re.sub(r"[^A-Z0-9]", "", str(serie or "").upper()))
+
+
+def nao_encontrado(serie: Any) -> str:
+    return f"O equipamento com número de série '{serie}' não foi encontrado no cadastro oficial."

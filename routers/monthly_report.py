@@ -6,7 +6,7 @@ from io import BytesIO
 import json
 import logging
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from fastapi import APIRouter, Query
 from fastapi.encoders import jsonable_encoder
@@ -69,6 +69,8 @@ class MonthlyReportServices:
     now: Callable[[], datetime] = datetime.now
     # Sources of the Chamados tab (F5) for the data route only; None = no Dashboard imported.
     sebrae_sources: Callable[[], Optional[Dict[str, Any]]] = lambda: None
+    # Série normalizada -> notebook/Mac do Sebrae; tira essas séries da tendência de sem acesso. Vazio: nada sai.
+    cadastro_sebrae: Callable[[], Mapping[str, bool]] = dict
 
 
 def _read_ticket_report(path: Path) -> Dict[str, Any]:
@@ -180,6 +182,7 @@ def create_monthly_report_router(services: MonthlyReportServices) -> APIRouter:
             today=services.today(),
             comparison_history=services.load_comparison_history(),
             ticket_report=_read_ticket_report(services.ticket_report_path()),
+            cadastro_sebrae=services.cadastro_sebrae(),
         )
 
     @router.get("/api/relatorio-mensal")

@@ -5,7 +5,7 @@ import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Set, Tuple
 
 from domains.regras_negocio import (
     PREFIXOS_HOSTNAME_CURITIBA,
@@ -17,6 +17,7 @@ from domains.regras_negocio import (
     sem_servidor,
     is_missing_cell_value,
     normalize_reference_value,
+    predicado_serie_do_sebrae,
     predicado_serie_sebrae,
     usuario_e_administrador,
 )
@@ -347,8 +348,98 @@ def filter_sebrae_owned_unmatched_items(items: Any) -> List[Dict[str, Any]]:
     e_propria = predicado_serie_sebrae()  # conjunto resolvido uma vez, não a cada item
     return [item for item in items if not isinstance(item, dict) or not e_propria(item.get("serie"))]
 
+def _so_no_endpoint(item: Any) -> bool:
+    return isinstance(item, dict) and item.get("ausente_em") == [COMPARISON_SOURCE_LABELS["detalhes"]]
+
+
+def sem_servidor_da_lista(campo: str, items: Any, cadastro: Optional[Mapping[str, bool]]) -> List[Any]:
+    """Tabela única "qual lista recebe `so_endpoint`", usada pelo detalhe e pela contagem da listagem do histórico.
+
+    `ausentes_em_detalhes` e `sem_acesso_7_dias` vêm do Endpoint; em `registros_ambiguos` vale por item.
+    """
+    if campo == "registros_ambiguos":
+        return [item for item in (items if isinstance(items, list) else [])
+                if sem_servidor([item], cadastro, so_endpoint=_so_no_endpoint(item))]
+    return sem_servidor(items, cadastro, so_endpoint=campo in ("ausentes_em_detalhes", "sem_acesso_7_dias"))
+
+
+def _ambiguidade_so_do_sebrae(issue: Dict[str, Any], do_sebrae: Callable[[Any], bool]) -> bool:
+    """Esconde na leitura só se TODOS os lados (sem a fonte legada "Base principal", como o detalhe) têm série e todas
+    são do Sebrae; lado sem série ou caso misto continua visível."""
+    lados = [s for s in (issue.get("fontes") or []) if isinstance(s, dict) and s.get("fonte") != "Base principal"]
+    return bool(lados) and all(s.get("serie") and do_sebrae(s["serie"]) for s in lados)
+
+
+def separar_duplicidades(
+    ambiguities: List[Dict[str, Any]], records: List[Dict[str, Any]], cadastro_sebrae: Optional[Mapping[str, bool]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Fórmula única do total de ambiguidades (detalhe e listagem do histórico): ambiguidades que não são
+    duplicidade de série, mais os registros (os do evento e os criados a partir das duplicidades sem registro), estes
+    já sem Sebrae/servidor. Total = len(retidas) + len(registros). Só anexa anotação quando o item a traz."""
+    retained: List[Dict[str, Any]] = []
+    duplicate_serial_type = normalize_reference_value("Número de série duplicado")
+    # First record per normalized serial, in list order; records appended below are indexed too.
+    records_by_serial: Dict[str, Dict[str, Any]] = {}
+    displayed_ambiguous_records = records
+
+    def index_record(record: Dict[str, Any]) -> None:
+        for serial in re.split(r"\s*/\s*", str(record.get("serie") or "")):
+            serial_key = normalize_reference_value(serial)
+            if serial_key:
+                records_by_serial.setdefault(serial_key, record)
+
+    for record in displayed_ambiguous_records:
+        index_record(record)
+    do_sebrae = predicado_serie_do_sebrae(cadastro_sebrae)
+    for issue in ambiguities:
+        if normalize_reference_value(issue.get("tipo")) != duplicate_serial_type:
+            if not _ambiguidade_so_do_sebrae(issue, do_sebrae):
+                retained.append(issue)
+            continue
+
+        duplicate_serial = normalize_reference_value(issue.get("chave"))
+        matching_record = records_by_serial.get(duplicate_serial) if duplicate_serial else None
+        annotated = "anotacao_id" in issue
+        if matching_record is None:
+            ambiguous_sources = {
+                str(source.get("fonte")): "ambíguo"
+                for source in (issue.get("fontes") or [])
+                if isinstance(source, dict) and str(source.get("fonte") or "").strip()
+            }
+            appended_record = {
+                "computador": "Sem hostname/Apelido",
+                "serie": str(issue.get("chave") or ""),
+                "fontes": ambiguous_sources,
+                "motivo": issue.get("mensagem") or "A série aparece em mais de uma linha na mesma fonte.",
+            }
+            if annotated:
+                appended_record.update({"anotacao_id": issue["anotacao_id"], "anotacao": issue.get("anotacao", "")})
+            displayed_ambiguous_records.append(appended_record)
+            index_record(appended_record)
+            continue
+
+        if annotated:
+            associated_annotations = matching_record.get("anotacoes_associadas")
+            if not isinstance(associated_annotations, list):
+                associated_annotations = []
+                matching_record["anotacoes_associadas"] = associated_annotations
+            associated_annotations.append({"anotacao_id": issue["anotacao_id"], "anotacao": issue.get("anotacao", "")})
+
+    return retained, sem_servidor_da_lista("registros_ambiguos", displayed_ambiguous_records, cadastro_sebrae)
+
+
+def total_ambiguidades(ambiguities: Any, records: Any, cadastro_sebrae: Optional[Mapping[str, bool]]) -> Optional[int]:
+    """Total do detalhe sobre as listas gravadas; ``None`` se o evento não guardou as duas listas (use o valor bruto)."""
+    if not isinstance(ambiguities, list) or not isinstance(records, list):
+        return None
+    retidas, registros = separar_duplicidades(
+        [i for i in ambiguities if isinstance(i, dict)], [dict(r) for r in records if isinstance(r, dict)], cadastro_sebrae,
+    )
+    return len(retidas) + len(registros)
+
+
 def _series_sem_servidor(grupos: List[Any]) -> List[Any]:
-    """Tira os exemplos `PRNOTETREIN*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
+    """Tira os exemplos `PRNOTETREIN*`/`PRSRV*` de cada grupo; `exemplos` guarda só os 10 primeiros, então desconta a quantidade."""
     saida = []
     for grupo in grupos:
         exemplos = grupo.get("exemplos") if isinstance(grupo, dict) else None
@@ -523,8 +614,12 @@ def comparison_history_for_display(
     *,
     apelidos_manuais: Optional[Dict[str, str]] = None,
     series_com_usuario: Optional[Callable[[List[str]], Set[str]]] = None,
+    cadastro_sebrae: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
-    """Aplica a classificação atual às visualizações sem reescrever o histórico salvo."""
+    """Aplica a classificação atual às visualizações sem reescrever o histórico salvo.
+
+    `cadastro_sebrae` (série normalizada -> notebook/Mac do Sebrae) tira essas linhas da visão; sem ele, nada sai.
+    """
     def backup_admin(items: Any, ausente_do_endpoint: bool = False) -> List[Dict[str, Any]]:
         return filtrar_backup_e_administrador(
             items, apelidos_manuais=apelidos_manuais, series_com_usuario=series_com_usuario,
@@ -667,7 +762,7 @@ def comparison_history_for_display(
                 ambiguous_serials=ambiguous_serials,
             )
         )
-        comparison_view["apelidos_sem_atualizacao"] = sem_servidor(selected_review_items)
+        comparison_view["apelidos_sem_atualizacao"] = sem_servidor(selected_review_items, cadastro_sebrae)
 
     no_recent_verification = comparison.get("sem_acesso_7_dias")
     if isinstance(no_recent_verification, list):
@@ -699,17 +794,21 @@ def comparison_history_for_display(
         }
         comparison_view["filtros_atualizacao_aplicados"] = True
     missing_lists = {
-        key: sem_servidor(backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"))
+        key: sem_servidor_da_lista(
+            key, backup_admin(filter_sebrae_owned_unmatched_items(items), key == "ausentes_no_endpoint"), cadastro_sebrae,
+        )
         for key, items in missing_lists.items()
     }
     comparison_view.update(missing_lists)
     location_mismatches = filter_curitiba_hostname_location_mismatches(
         display_annotatable_items("divergencias_local", comparison.get("divergencias_local"))
     )
-    location_mismatches = sem_servidor(backup_admin(location_mismatches))
+    location_mismatches = sem_servidor(backup_admin(location_mismatches), cadastro_sebrae)
     comparison_view["divergencias_local"] = location_mismatches
     if isinstance(comparison_view.get("sem_acesso_7_dias"), list):
-        comparison_view["sem_acesso_7_dias"] = sem_servidor(backup_admin(comparison_view["sem_acesso_7_dias"]))
+        comparison_view["sem_acesso_7_dias"] = sem_servidor_da_lista(
+            "sem_acesso_7_dias", backup_admin(comparison_view["sem_acesso_7_dias"]), cadastro_sebrae
+        )
     ambiguity_items = comparison.get("correspondencias_ambiguas")
     ambiguous_records = comparison.get("registros_ambiguos")
     if isinstance(ambiguity_items, list):
@@ -730,54 +829,9 @@ def comparison_history_for_display(
     else:
         displayed_ambiguous_records = []
 
-    retained_ambiguities = []
-    duplicate_serial_type = normalize_reference_value("Número de série duplicado")
-    # First record per normalized serial, in list order; records appended below are indexed too.
-    records_by_serial: Dict[str, Dict[str, Any]] = {}
-
-    def index_record(record: Dict[str, Any]) -> None:
-        for serial in re.split(r"\s*/\s*", str(record.get("serie") or "")):
-            serial_key = normalize_reference_value(serial)
-            if serial_key:
-                records_by_serial.setdefault(serial_key, record)
-
-    for record in displayed_ambiguous_records:
-        index_record(record)
-    for issue in displayed_ambiguities:
-        if normalize_reference_value(issue.get("tipo")) != duplicate_serial_type:
-            retained_ambiguities.append(issue)
-            continue
-
-        duplicate_serial = normalize_reference_value(issue.get("chave"))
-        matching_record = records_by_serial.get(duplicate_serial) if duplicate_serial else None
-        if matching_record is None:
-            ambiguous_sources = {
-                str(source.get("fonte")): "ambíguo"
-                for source in (issue.get("fontes") or [])
-                if isinstance(source, dict) and str(source.get("fonte") or "").strip()
-            }
-            appended_record = {
-                "computador": "Sem hostname/Apelido",
-                "serie": str(issue.get("chave") or ""),
-                "fontes": ambiguous_sources,
-                "motivo": issue.get("mensagem") or "A série aparece em mais de uma linha na mesma fonte.",
-                "anotacao_id": issue["anotacao_id"],
-                "anotacao": issue.get("anotacao", ""),
-            }
-            displayed_ambiguous_records.append(appended_record)
-            index_record(appended_record)
-            continue
-
-        associated_annotations = matching_record.get("anotacoes_associadas")
-        if not isinstance(associated_annotations, list):
-            associated_annotations = []
-            matching_record["anotacoes_associadas"] = associated_annotations
-        associated_annotations.append({
-            "anotacao_id": issue["anotacao_id"],
-            "anotacao": issue.get("anotacao", ""),
-        })
-
-    displayed_ambiguous_records = sem_servidor(displayed_ambiguous_records)
+    retained_ambiguities, displayed_ambiguous_records = separar_duplicidades(
+        displayed_ambiguities, displayed_ambiguous_records, cadastro_sebrae
+    )
     if isinstance(ambiguity_items, list):
         comparison_view["correspondencias_ambiguas"] = retained_ambiguities
     if isinstance(ambiguous_records, list) or isinstance(ambiguity_items, list):
@@ -789,14 +843,16 @@ def comparison_history_for_display(
         )
     user_changes = comparison.get("mudancas_usuarios")
     if isinstance(user_changes, list):
-        comparison_view["mudancas_usuarios"] = display_annotatable_items("mudancas_usuarios", user_changes)
+        comparison_view["mudancas_usuarios"] = sem_servidor(
+            display_annotatable_items("mudancas_usuarios", user_changes), cadastro_sebrae
+        )
         summary_user_changes = len(comparison_view["mudancas_usuarios"])
     else:
         summary_user_changes = None
     for field in ("apelidos_atualizados", "divergencias_apelidos_manuais"):
         items = comparison.get(field)
         if isinstance(items, list):
-            comparison_view[field] = [display_history_item(item) for item in items]
+            comparison_view[field] = sem_servidor([display_history_item(item) for item in items], cadastro_sebrae)
     comparison_files = comparison.get("arquivos_enviados")
     if isinstance(comparison_files, dict):
         comparison_view["arquivos_enviados"] = display_history_files({
@@ -815,7 +871,8 @@ def comparison_history_for_display(
     for key, items in missing_lists.items():
         if key in summary or key in comparison:
             summary[key] = len(items)
-    if "correspondencias_ambiguas" in summary or isinstance(ambiguity_items, list):
+    # Mesma regra da listagem (`history_comparisons`): sem as duas listas gravadas, o total fica o bruto.
+    if isinstance(ambiguity_items, list) and isinstance(ambiguous_records, list):
         summary["correspondencias_ambiguas"] = (
             len(retained_ambiguities) + len(displayed_ambiguous_records)
         )
@@ -994,7 +1051,7 @@ def _comparison_records_by_source(
     details_table: Dict[str, Any],
     removed_endpoint_hostnames: FrozenSet[Tuple[str, str]],
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], int]:
-    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*) leave the total too."""
+    """Reads both sources; Endpoint rows the user discarded leave the comparison but stay in the total; server hostnames (PRNOTETREIN*, PRSRV*) leave the total too."""
     source_tables = {
         "endpoint": endpoint_table,
         "detalhes": details_table,

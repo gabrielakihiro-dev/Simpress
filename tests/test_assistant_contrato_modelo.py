@@ -20,8 +20,8 @@ SHA256_POR_SECAO = {
     "ferramentas_locais_ux": "9f553132586c39cedaadae3e17483b41168bf424d532d8dc21780f2ebef4b3ba",
     "system_prompt": "7dab7e2f92478907a5b7506b42d7cbd01e3e67471abd49f713107fdc573dff67",
     "montar_prompt": "56e019827ecfe60d1571adec18c5caeaa3f1ef57d951e976b1036ae66b419033",
-    "membros": "5c94858e9b30915e6f9e997d03b039b68a9d3c7e938928b3b97101d4d3311664",
-    "assinaturas": "72b191c705d69fc8a32506de04684c917a2d4adde572990b2b68355ef7c71412",
+    "membros": "5a49bf59566edae3dab62df09abd5caa09ca01341dac0d031b058d94f1fe0337",
+    "assinaturas": "afdce359bcb6f19de64a8a55b66042bada4c7e9825068c22d3e0bd3466b3a443",
 }
 
 NOMES_DA_FACHADA = (
