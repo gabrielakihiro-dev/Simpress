@@ -322,6 +322,39 @@ class FiltroBackupAdministradorNoPainelTests(unittest.TestCase):
         status = long_unused_status([evento], warning_days=5, limit_days=10)
         self.assertEqual([e["serie"] for e in status["equipamentos"]], ["BRJ-B"])
 
+    def test_long_unused_status_com_cadastro_exclui_serie_do_sebrae(self):
+        from routers.dashboard import long_unused_status
+        evento = {"id": "e1", "horario": "2026-11-01T10:00:00-03:00", "tipo": "atualizacao", "comparacao": {
+            "sem_acesso_7_dias": [
+                {"serie": "CWT0XX0X01", "computador": "PRNOTE-A", "dias_sem_verificacao": 12},
+                {"serie": "BRJ5512X03", "computador": "PRNOTE-B", "dias_sem_verificacao": 12},
+            ],
+        }}
+        cadastro = {"CWT0XX0X01": True, "BRJ5512X03": False}
+        status = long_unused_status([evento], warning_days=5, limit_days=10, cadastro=cadastro)
+        self.assertEqual([e["serie"] for e in status["equipamentos"]], ["BRJ5512X03"])
+        sem_regra = long_unused_status([evento], warning_days=5, limit_days=10)
+        self.assertEqual(len(sem_regra["equipamentos"]), 2)
+
+    def test_snapshots_do_painel_e_dos_backups_excluem_notebook_do_sebrae_mas_nao_o_stats(self):
+        import main
+        from domains import inventory_state
+        cache = {
+            "CWT0XX0X01": {"serial": "CWT0XX0X01", "tipo": "Notebook", "modelo": "HP 640 G10"},
+            "BRJ5512X03": {"serial": "BRJ5512X03", "tipo": "Notebook", "modelo": "HP 640 G10"},
+            "MON0X0X06": {"serial": "MON0X0X06", "tipo": "Monitor", "modelo": "Dell 24"},
+        }
+        with mock.patch.object(inventory_state, "equipamentos_cache", cache), \
+                mock.patch.object(inventory_state, "stats_cache", {"total_equipamentos": len(cache)}):
+            self.assertEqual(
+                [item["serial"] for item in main._dashboard_equipment_snapshot()], ["BRJ5512X03", "MON0X0X06"],
+            )
+            self.assertEqual(
+                [item["serial"] for item in main._backups_equipment_snapshot()], ["BRJ5512X03", "MON0X0X06"],
+            )
+            self.assertEqual(main._get_stats_snapshot()["total_equipamentos"], 2)  # sem o G10 do Sebrae (CWT0XX0X01); cache segue com 3
+            self.assertEqual(len(cache), 3)
+
     def test_absent_serial_keys_sem_item_com_administrador_no_usuario(self):
         from routers.dashboard import _absent_serial_keys
         comparison = {"ausentes_no_endpoint": [
@@ -355,6 +388,25 @@ class HostnamesAtualizadosNoPainelTests(unittest.TestCase):
         itens = [{"serie": "S1", "hostname_anterior": "A", "hostname_novo": "B"}]
         dados = self.client(lambda: {"aplicados": {"S1": "B"}, "itens": itens}).get("/api/painel").json()
         self.assertEqual(dados["hostnames_atualizados"], {"total": 1, "itens": itens})
+
+    def test_selo_e_lista_sem_notebook_do_sebrae(self):
+        itens = [
+            {"serie": "NBSEBRAE01", "hostname_anterior": "A", "hostname_novo": "B"},  # notebook não-G11 no cadastro
+            {"serie": "NBG11OK001", "hostname_anterior": "C", "hostname_novo": "D"},  # G11 no cadastro
+            {"serie": "BRJ5512X01", "hostname_anterior": "E", "hostname_novo": "F"},  # série padrão Simpress
+            {"serie": "FORADOCAD1", "hostname_anterior": "G", "hostname_novo": "H"},  # só no Endpoint, fora do padrão
+        ]
+        cadastro = {"NBSEBRAE01": True, "NBG11OK001": False, "BRJ5512X01": False}
+        router, _ = create_dashboard_router(DashboardServices(
+            get_hostnames_atualizados=lambda: {"itens": itens}, get_cadastro_sebrae=lambda: cadastro,
+            get_equipment=lambda: [], get_stats=lambda: {}, get_comparison_events=lambda: [],
+            categories=CATEGORIES, categorize=categorize,
+        ))
+        app = FastAPI()
+        app.include_router(router)
+        dados = TestClient(app).get("/api/painel").json()["hostnames_atualizados"]
+        self.assertEqual([i["serie"] for i in dados["itens"]], ["NBG11OK001", "BRJ5512X01"])
+        self.assertEqual(dados["total"], 2)
 
     def test_sem_servico_e_nulo_e_erro_vira_lista_vazia_sem_hostname_no_log(self):
         self.assertIsNone(make_client([], []).get("/api/painel").json()["hostnames_atualizados"])

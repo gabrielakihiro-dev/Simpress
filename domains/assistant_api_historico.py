@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
-from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, sanitizar_equipamento
+from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, e_macbook, nao_encontrado, predicado_serie_oculta, sanitizar_equipamento, serie_oculta
 from domains.assistant_lgpd import limpar_texto_sensivel
 from domains.assistant_transporte import ArquivoUpload
 from domains.assistant_validacao import _dict
@@ -213,13 +213,17 @@ class HistoricoMixin:
 
     def listar_anotacoes_historico(self, evento_id: str, serie: Any = "", so_anotadas: Any = False) -> Dict[str, Any]:
         """Rows of one history event with their annotation. Needed to get the `item_id` before saving a note."""
+        serie = str(serie or "").strip().upper()
+        if serie and serie_oculta(serie):  # antes de abrir o evento
+            return {"total": 0, "itens": [], "omitidos": 0}
         linhas, erro = self._linhas_anotaveis(evento_id)
         if erro:
             return {"erro": erro}
-        serie = str(serie or "").strip().upper()
+        oculta = predicado_serie_oculta()
         itens = [
             linha for linha in linhas
             if (not serie or str(linha["serie"]).upper() == serie) and (so_anotadas is not True or linha["anotacao"])
+            and not oculta(linha["serie"])
         ]
         return {"total": len(itens), "itens": _aparar(itens), "omitidos": max(0, len(itens) - MAX_ITENS_LISTA)}
 
@@ -285,6 +289,8 @@ class HistoricoMixin:
         serial = serial.strip().upper()
         if not serial:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"divergente": False, "mensagem": nao_encontrado(serial)}
         evento, detalhe, falha = self._ultimo_evento()
         if falha is not None or evento is None or detalhe is None:
             return falha or {"erro": "Histórico indisponível."}
@@ -335,12 +341,16 @@ class HistoricoMixin:
         host = hostname.strip() if isinstance(hostname, str) else ""
         if not _SERIE_VALIDA.match(serie) or (host and not _HOSTNAME_VALIDO.match(host)):
             return {"erro": "Informe uma série válida (letras, números, ponto, hífen ou sublinhado) e, se quiser, um hostname válido."}
-        ok, dados = self._chamar("GET", f"/api/equipamento/{serie}")
-        if not ok and not str(dados).startswith("Erro 404"):
-            return {"erro": dados}
-        registro = dados if ok and isinstance(dados, dict) else None
+        oculta = serie_oculta(serie)
+        registro = None  # Sebrae: responde como "não encontrado", sem dado do cadastro nem do histórico
+        if not oculta:  # e nem consulta o cadastro
+            ok, dados = self._chamar("GET", f"/api/equipamento/{serie}")
+            if not ok and not str(dados).startswith("Erro 404"):
+                return {"erro": dados}
+            registro = dados if ok and isinstance(dados, dict) else None
         com_s: Optional[Dict[str, Any]] = None
-        if not serie.startswith("S"):
+        # Não busca nem expõe a série com S quando ela é do Sebrae (o guarda não esconde a série Simpress sem S).
+        if not serie.startswith("S") and not oculta and not serie_oculta("S" + serie):
             ok_s, dados_s = self._chamar("GET", f"/api/equipamento/S{serie}")
             if ok_s and isinstance(dados_s, dict) and e_macbook(dados_s):
                 com_s = dados_s  # Endpoint serial without the leading S equals the Simpress one with it (MacBook).
@@ -349,8 +359,6 @@ class HistoricoMixin:
             registro = com_s
 
         causas: Dict[str, str] = {}
-        if is_sebrae_owned_notebook_serial(serie):
-            causas["serie_sebrae_ignorada"] = "A série é de notebook do Sebrae e é ignorada nas comparações."
         if is_curitiba_hostname_exception(host) or (registro is not None and is_curitiba_hostname_exception(str(registro.get("apelido") or ""))):
             causas["hostname_curitiba_sem_divergencia_local"] = (
                 "Hostnames PRNOTESJP*, PRNOTERL* e PRNOTEARC* são de Curitiba e não geram divergência de localidade."
@@ -376,7 +384,7 @@ class HistoricoMixin:
         host_norm = normalize_identifier(host)
 
         evento, detalhe, falha = self._ultimo_evento()
-        comparacao = _dict(_dict(_dict(detalhe).get("evento")).get("comparacao")) if falha is None else {}
+        comparacao = _dict(_dict(_dict(detalhe).get("evento")).get("comparacao")) if falha is None and not oculta else {}
         secoes: List[Dict[str, Any]] = []
         for campo in _SECOES_EXPLICACAO:
             itens = []
@@ -445,12 +453,19 @@ class HistoricoMixin:
 
     def listar_transferencias(self) -> Dict[str, Any]:
         resultado = self._leitura("/api/historico-transferencias")
-        itens = _dict(resultado.get("dados")).get("itens")
+        dados = _dict(resultado.get("dados"))
+        itens = dados.get("itens")
         if isinstance(itens, list):
+            oculta = predicado_serie_oculta()
+            # shortcut: a rota já cortou em limite=50 antes deste filtro; a lista pode vir menor e o total ainda conta escondidos fora da janela. Para corrigir, o filtro teria de ir para a rota.
+            visiveis = [i for i in itens if not (isinstance(i, dict) and oculta(i.get("serial")))]
+            if isinstance(dados.get("total"), int):
+                dados["total"] = max(0, dados["total"] - (len(itens) - len(visiveis)))
+            itens[:] = visiveis
             seriais = sorted({str(item.get("serial") or "").strip().upper() for item in itens if isinstance(item, dict)} - {""})
             hostnames: Dict[str, str] = {}
             for serial in seriais:
-                if "/" in serial:
+                if "/" in serial or oculta(serial):  # Sebrae: nem consulta o cartão
                     continue
                 ok, equip = self._chamar("GET", f"/api/equipamento/{serial}")
                 if ok and isinstance(equip, dict):
@@ -464,7 +479,8 @@ class HistoricoMixin:
         ok, dados = self._chamar("GET", "/api/historico-alteracoes")
         if not ok:
             return {"erro": dados}
-        eventos = [e for e in _dict(dados).get("eventos") or [] if isinstance(e, dict)]
+        oculta = predicado_serie_oculta()
+        eventos = [e for e in _dict(dados).get("eventos") or [] if isinstance(e, dict) and not oculta(e.get("serial"))]
         itens = []
         for e in eventos[: self._limite(limite, 10)]:
             item = {k: e[k] for k in (
@@ -485,7 +501,8 @@ class HistoricoMixin:
             return {"erro": dados}
         apelidos = _dict(_dict(dados).get("apelidos"))
         corte = self._limite(limite, MAX_ITENS_LISTA)
-        itens = [{"serial": str(s), "apelido": str(a)} for s, a in apelidos.items()]
+        oculta = predicado_serie_oculta()
+        itens = [{"serial": str(s), "apelido": str(a)} for s, a in apelidos.items() if not oculta(s)]
         return {"total": len(itens), "itens": _aparar(itens[:corte]), "omitidos": max(0, len(itens) - corte)}
 
     def evolucao_atualizacoes(self, anterior: str = "", atual: str = "") -> Dict[str, Any]:

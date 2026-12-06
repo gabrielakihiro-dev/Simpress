@@ -54,6 +54,8 @@ class CoverageServices:
     agora: Callable[[], str] = lambda: datetime.now().astimezone().isoformat(timespec="seconds")
     # historico_transferencias.json; sem ele, registrar/vincular recusam e não há candidatos.
     history_file: Optional[Callable[[], Path]] = None
+    # Cadastro completo: série normalizada -> notebook/Mac do Sebrae (regra Simpress). Ausente: só `series_sebrae_fora`.
+    cadastro_sebrae: Optional[Callable[[], Mapping[str, bool]]] = None
 
 
 @dataclass(frozen=True)
@@ -303,10 +305,13 @@ def create_coverage_router(services: CoverageServices) -> Tuple[APIRouter, Cover
     def store() -> CoberturaStore:
         return CoberturaStore(services.state_file(), services.archive_file(), services.transaction_root())
 
+    def mapa_sebrae() -> Mapping[str, bool]:
+        return services.cadastro_sebrae() if services.cadastro_sebrae is not None else {}
+
     def contexto() -> Contexto:
         return Contexto(
             hoje=services.hoje(), agora=services.agora(), manutencao=services.manutencao(),
-            cadastro=coverage.indexar_cadastro(services.cadastro()),
+            cadastro=coverage.indexar_cadastro(services.cadastro()), cadastro_sebrae=mapa_sebrae(),
         )
 
     def historico_path() -> Path:
@@ -353,7 +358,7 @@ def create_coverage_router(services: CoverageServices) -> Tuple[APIRouter, Cover
     def ler_cobertura() -> Dict[str, Any]:
         """Vagas calculadas, disponíveis, bloqueios com motivo e os casos (somente leitura)."""
         try:
-            estado = store().ler()
+            estado = coverage.sem_sebrae(store().ler(), mapa_sebrae())  # registro do Sebrae fica no arquivo, fora da tela
         except EstadoIlegivel as error:
             _falhar(error)
         hoje = services.hoje()
@@ -370,7 +375,7 @@ def create_coverage_router(services: CoverageServices) -> Tuple[APIRouter, Cover
         try:
             # Os arquivados só são lidos se o caso não estiver no principal.
             for arquivado, ler in ((False, atual.ler), (True, atual.ler_arquivados)):
-                estado = ler()
+                estado = coverage.sem_sebrae(ler(), mapa_sebrae())
                 achado = coverage.buscar_caso(estado, caso_id)
                 if achado is not None:
                     secao, _ = achado

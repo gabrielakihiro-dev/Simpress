@@ -561,6 +561,21 @@ test("busca por série e cidade e filtro de tipo refazem os cartões", async ({ 
   await expect(contagens).toHaveText(["5", "2", "0", "0", "1"]);
 });
 
+test("excedente de série fora do cadastro mantém Desfazer reserva com o filtro de tipo ligado", async ({ page }) => {
+  await cenario(page);
+  const demanda = await api(page, "/api/cobertura/demandas", { data: "2026-11-21", cidade: "Cidade A", quantidade: 1, perfil: "Notebook", observacao: "Uma vaga" });
+  await api(page, "/api/cobertura/reservas", { demanda_id: demanda.id, serie: "SINT-001" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=1");
+  await api(page, "/api/cobertura/disponibilidade", { serie: "SINT-901", estado: "disponivel", cidade: "Cidade A" });  // fora do cadastro: sem tipo
+  await api(page, "/api/cobertura/reservas", { demanda_id: demanda.id, serie: "SINT-901" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=0");
+  await page.goto("/");
+  await abrirCobertura(page);
+  await chip(page, "Necessidades");
+  await page.getByRole("group", { name: "Tipo de equipamento" }).getByRole("button", { name: "Notebook", exact: true }).click();
+  await expect(page.locator("#cobertura-lista-necessidades").getByRole("button", { name: "Desfazer reserva — SINT-901 em Cidade A", exact: true })).toBeVisible();
+});
+
 test("cada cartão mostra até 4 itens e Ver todos abre o resto", async ({ page }) => {
   await cenario(page);
   for (const serie of ["SINT-004", "SINT-005", "SINT-006"]) await api(page, "/api/cobertura/disponibilidade", { serie, estado: "disponivel", cidade: "Cidade A" });
@@ -611,4 +626,28 @@ test("no celular Registrar necessidade vira barra fixa embaixo e continua à vis
   const depois = await medir();
   expect(depois.fundo).toBeLessThanOrEqual(altura);
   expect(depois.topo).toBeGreaterThanOrEqual(0);
+});
+
+test("série que volta a ser Simpress vira vaga excedente e Desfazer reserva a cancela", async ({ page }) => {
+  await cenario(page);
+  const demanda = await api(page, "/api/cobertura/demandas", { data: "2026-11-21", cidade: "Cidade A", quantidade: 1, perfil: "Padrão", observacao: "Uma vaga" });
+  const demandaId = demanda.id;
+  await api(page, "/api/cobertura/reservas", { demanda_id: demandaId, serie: "SINT-001" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=1");  // vira Sebrae: a reserva some da visão e a vaga reabre
+  await api(page, "/api/cobertura/reservas", { demanda_id: demandaId, serie: "SINT-002" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=0");  // volta a ser Simpress: 2 reservas para 1 vaga
+  await page.goto("/");
+  await abrirCobertura(page);
+  const lista = page.locator("#cobertura-lista-necessidades");
+  await chip(page, "Necessidades");
+  await expect(lista).toContainText("Excedente");
+  await expect(lista).toContainText("Mais reservas do que vagas: desfaça uma reserva.");
+  // O excedente é a reserva mais nova (SINT-002); a série exata, não qualquer SINT-00N.
+  await expect(lista.getByRole("button", { name: "Desfazer reserva — SINT-001 em Cidade A" })).toHaveCount(0);
+  await expect(lista.getByLabel("Reserva extra, acima das vagas da necessidade")).toBeVisible();
+  const largura = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(largura).toBeLessThanOrEqual(0);  // cartão do excedente cabe no celular
+  await lista.getByRole("button", { name: "Desfazer reserva — SINT-002 em Cidade A", exact: true }).click();
+  await confirmacao(page).getByRole("button", { name: "Cancelar reserva", exact: true }).click();
+  await expect(lista).not.toContainText("Excedente");
 });

@@ -23,7 +23,7 @@ from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
 from domains.assistant_api_automacao import MOTIVOS_AUTOMACAO, ROTINAS_VALIDAS, AutomacaoMixin  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_comum import (  # noqa: F401  (re-exported: callers and tests import these names from here)
     _ID_ROTA, _MOTIVOS, MAX_ITENS_LISTA, MAX_TEXTO_CHAMADO, _aparar, _marcas_de, _motivo_codigo, _observacao_de,
-    e_macbook, sanitizar_equipamento,
+    e_macbook, nao_encontrado, predicado_serie_oculta, sanitizar_equipamento, serie_oculta,
 )
 from domains.assistant_api_historico import HistoricoMixin, _exemplo_comparacao, _rotular_item  # noqa: F401  (re-exported: callers and tests import these names from here)
 from domains.assistant_api_regionais import RegionaisMixin
@@ -42,6 +42,7 @@ AVISO_BACKUPS_NO_PAINEL = "Omitido aqui (lista longa); para os Backups regionais
 # shortcut: above 20,000 equipment rows with a user the name list is partial; raise it if the base grows.
 MAX_PAGINAS_NOMES = 200
 MAX_APELIDO = 160
+MSG_PENDENCIA_INEXISTENTE = "Esta pendência não existe mais; atualize o histórico e confira."
 MAX_LINHAS_SEBRAE_MENSAL = 5  # obter_relatorio_mensal: tickets of the month sent along with the F5 counts
 
 
@@ -176,6 +177,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean = serial.strip().upper()
         if not clean:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(clean):  # Sebrae: antes de abrir o Chrome
+            return {"encontrado": False, "mensagem": nao_encontrado(serial)}
         ok, dados = self._chamar("POST", "/api/endpoint/consultar", corpo={"serial": clean})
         if not ok:
             return {"erro": dados}
@@ -188,6 +191,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean = serial.strip().upper()
         if not clean:
             return {"sucesso": False, "erro": "Número de série não informado."}
+        if serie_oculta(clean):  # Sebrae: antes de abrir o Chrome
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         ok, dados = self._chamar("POST", "/api/endpoint/controle-remoto", corpo={"serial": clean})
         if not ok:
             return {"sucesso": False, "erro": dados}
@@ -243,10 +248,13 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         clean_serial = serial.strip().upper()
         if not clean_serial:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(clean_serial):
+            return {"encontrado": False, "mensagem": nao_encontrado(serial)}
         ok, dados = self._chamar("GET", f"/api/equipamento/{clean_serial}")
         if ok and isinstance(dados, dict):
             return {"encontrado": True, "equipamento": sanitizar_equipamento(dados)}
-        if not clean_serial.startswith("S"):
+        # Não busca nem expõe a série com S quando ela é do Sebrae (o guarda não esconde a série Simpress sem S).
+        if not clean_serial.startswith("S") and not serie_oculta("S" + clean_serial):
             ok, dados = self._chamar("GET", f"/api/equipamento/S{clean_serial}")
             if ok and isinstance(dados, dict) and e_macbook(dados):
                 resultado = sanitizar_equipamento(dados)
@@ -259,7 +267,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
                 "observacao": "Série exata não localizada, mas encontramos correspondências aproximadas:",
                 "correspondencias": [sanitizar_equipamento(item) for item in itens[:3]],
             }
-        return {"encontrado": False, "mensagem": f"O equipamento com número de série '{serial}' não foi encontrado no cadastro oficial."}
+        return {"encontrado": False, "mensagem": nao_encontrado(serial)}
 
     def pesquisar_catalogo(
         self, termo: str = "", cidade: Optional[str] = None, categoria: Optional[str] = None, usuario: Optional[str] = None,
@@ -438,6 +446,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serial = serial.strip().upper()
         if not serial or "/" in serial:
             return {"erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"encontrado": False, "mensagem": nao_encontrado(serial)}
         return self._leitura(f"/api/operacoes/chamados/linha-do-tempo/{serial}")
 
     def obter_relatorio_mensal(self, mes: str) -> Dict[str, Any]:
@@ -504,10 +514,14 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         if not ok:
             return {"erro": vinculos}
         serie, chamado = str(serie or "").strip().upper(), str(chamado or "").strip().upper()
+        if serie and serie_oculta(serie):
+            return {"total": 0, "vinculos": []}
+        oculta = predicado_serie_oculta()  # Sebrae nunca aparece, nem sem filtro
         itens = [
             {**{k: limpar_texto_sensivel(v.get(k, "")) for k in ("fonte", "serie", "os", "chamado")},
              "origem": v.get("origem") if v.get("origem") in ("finalizacao", "dashboard") else "manual"} for v in vinculos
             if (not serie or str(v.get("serie", "")).strip().upper() == serie) and (not chamado or str(v.get("chamado", "")).upper() == chamado)
+            and not oculta(v.get("serie"))
         ]
         resultado: Dict[str, Any] = {"total": len(itens), "vinculos": itens[:MAX_ITENS_LISTA]}
         if len(itens) > MAX_ITENS_LISTA:
@@ -556,6 +570,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serial, apelido = serial.strip().upper(), apelido.strip()
         if not serial:
             return {"sucesso": False, "erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         if len(apelido) > MAX_APELIDO:
             return {"sucesso": False, "erro": f"O apelido pode ter no máximo {MAX_APELIDO} caracteres."}
         return self._acao(
@@ -567,6 +583,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serial, usuario = serial.strip().upper(), usuario.strip()
         if not serial:
             return {"sucesso": False, "erro": "Número de série não informado."}
+        if serie_oculta(serial):
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         return self._acao(
             "/api/equipamento/atualizar-usuario", {"serial": serial, "usuario": usuario},
             f"Usuário do serial {serial} atualizado.",
@@ -601,6 +619,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             corpo = validar_vinculo_os(fonte, serie, ordem, chamado)
         except ValueError as falha:
             return {"sucesso": False, "erro": str(falha)}
+        if serie_oculta(corpo["serie"]):  # Sebrae: antes de gravar
+            return {"sucesso": False, "erro": nao_encontrado(corpo["serie"])}
         ok, dados = self._chamar("PUT", "/api/operacoes/chamados/vinculos-os", corpo=corpo)
         if not ok:
             return {"sucesso": False, "erro": dados}
@@ -663,12 +683,26 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             return {"sucesso": False, "erro": dados}
         return {"sucesso": True, "mensagem": f"Representante regional de {cidade} restaurado ao padrão."}
 
+    def pendencia_visivel(self, pendencia_id: str) -> Optional[Dict[str, Any]]:
+        """A pendência pela id na lista da tela (que já esconde o Sebrae); None se não existe ou é de série oculta. ValueError se a lista não abre."""
+        ok, dados = self._chamar("GET", "/api/usuarios/pendencias")
+        if not ok:
+            raise ValueError(dados)
+        achada = next((p for p in _dict(dados).get("pendencias") or [] if isinstance(p, dict) and str(p.get("id")) == str(pendencia_id)), None)
+        return None if achada is None or serie_oculta(achada.get("serie")) else achada
+
     def decidir_pendencia_usuario(self, pendencia_id: str, decisao: str) -> Dict[str, Any]:
         pendencia_id, decisao = str(pendencia_id).strip(), decisao.strip().lower()
         if decisao not in DECISOES_VALIDAS:
             return {"sucesso": False, "erro": f"Decisão inválida. Opções: {', '.join(DECISOES_VALIDAS)}."}
         if not pendencia_id or "/" in pendencia_id:
             return {"sucesso": False, "erro": "Identificador da pendência inválido."}
+        try:
+            visivel = self.pendencia_visivel(pendencia_id)
+        except ValueError as falha:
+            return {"sucesso": False, "erro": str(falha)}
+        if visivel is None:  # inexistente ou de série do Sebrae: a mesma resposta
+            return {"sucesso": False, "erro": MSG_PENDENCIA_INEXISTENTE}
         return self._acao(
             f"/api/usuarios/pendencias/{pendencia_id}/decidir", {"decisao": decisao},
             f"Pendência {pendencia_id}: decisão '{decisao}' registrada.",
@@ -728,6 +762,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         serie, hostname = str(serie or "").strip(), str(hostname or "").strip()
         if not serie or not hostname:
             return {"sucesso": False, "erro": "Informe a série e o hostname."}
+        if serie_oculta(serie):  # Sebrae: antes de gravar
+            return {"sucesso": False, "erro": nao_encontrado(serie)}
         return self._evento_simples("POST", caminho, {"serie": serie, "hostname": hostname}, sucesso)
 
     def remover_hostname_endpoint(self, serie: str, hostname: str) -> Dict[str, Any]:
@@ -741,7 +777,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def pessoa_da_serie(self, serial: str) -> Optional[Dict[str, Any]]:
         """Raw answer of the logged-user lookup for one serial (names stay on the confirmation card, never go to the model)."""
         serial = str(serial or "").strip().upper()
-        if not serial:
+        if not serial or serie_oculta(serial):
             return None
         ok, dados = self._chamar("POST", "/api/equipamentos/usuarios-logados", corpo={"series": [serial]})
         item = _dict(_dict(dados).get("usuarios")).get(serial) if ok else None
@@ -750,9 +786,12 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def usuarios_logados(self, series: Any) -> Dict[str, Any]:
         """Logged user and person name of up to MAX_ITENS_LISTA serials. Only fields the privacy mask knows go out."""
         lista = series if isinstance(series, list) else [series]
-        pedidas = list(dict.fromkeys(str(s).strip().upper() for s in lista if str(s or "").strip()))[:MAX_ITENS_LISTA]
-        if not pedidas:
+        todas = list(dict.fromkeys(str(s).strip().upper() for s in lista if str(s or "").strip()))
+        if not todas:
             return {"erro": "Informe ao menos uma série."}
+        pedidas = [s for s in todas if not serie_oculta(s)][:MAX_ITENS_LISTA]
+        if not pedidas:
+            return {"total": 0, "itens": []}  # tudo Sebrae: vazio, sem chamar a rota
         ok, dados = self._chamar("POST", "/api/equipamentos/usuarios-logados", corpo={"series": pedidas})
         if not ok:
             return {"erro": dados}
@@ -774,7 +813,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
     def equipamento_atual(self, serial: str) -> Optional[Dict[str, Any]]:
         """The row the write will hit, exactly by serial; None when it cannot be read."""
         serial = str(serial or "").strip().upper()
-        if not _ID_ROTA.match(serial):
+        if not _ID_ROTA.match(serial) or serie_oculta(serial):  # Sebrae: o Assistente não lê nem edita
             return None
         ok, dados = self._chamar("GET", f"/api/equipamento/{serial}")
         return dados if ok and isinstance(dados, dict) else None
@@ -796,6 +835,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             corpo = validar_transferencia(campos)
         except ValueError as falha:
             return {"sucesso": False, "erro": str(falha)}
+        if serie_oculta(corpo["serial"]):  # Sebrae: antes de gravar
+            return {"sucesso": False, "erro": nao_encontrado(corpo["serial"])}
         ok, dados = self._chamar("POST", "/api/historico-transferencias", corpo=corpo)
         if not ok:
             return {"sucesso": False, "erro": dados}
@@ -807,6 +848,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             return {"sucesso": False, "erro": "Identificador do evento ou série inválido."}
         if acao not in ACOES_APELIDO_MANUAL:
             return {"sucesso": False, "erro": "Escolha 'manter' ou 'excluir'."}
+        if serie_oculta(serial):  # Sebrae: antes de gravar
+            return {"sucesso": False, "erro": nao_encontrado(serial)}
         feito = "Apelido manual mantido." if acao == "manter" else "Alteração manual removida; o apelido voltou a seguir as planilhas de origem."
         return self._evento_simples("POST", f"/api/historico-comparacoes/{evento_id}/apelido-manual/{serial}", {"acao": acao}, feito)
 

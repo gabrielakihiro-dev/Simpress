@@ -54,7 +54,7 @@ O e-mail pelo Outlook da Home (F1) também passa a aceitar anexos: PDF, Excel, W
 | Local | Cliente (SEBRAE), CNPJ, Horário, Endereço, Nº, UF, CEP, Bairro, Complemento, Cidade | padrão, editável |
 | Local | Contato 1 + Depto + Tel; Contato 2 + Depto | padrão, editável |
 | Local | Tel do Contato 2 | padrão vazio, editável |
-| Dados | Estado das peças (NOVAS ou USADAS) | você escolhe; começa em NOVAS como no modelo |
+| Dados | Estado das peças (NOVAS ou USADAS) | você escolhe; abre no estado salvo em "Salvar como padrão" (padrão NOVAS) |
 | Dados | Nota fiscal, Quantidade, Peso, Observação | você preenche |
 
 Obrigatórios para gerar: Data, Nota fiscal, Quantidade, Peso. Observação é opcional (até 250 caracteres, com contador).

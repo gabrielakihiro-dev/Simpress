@@ -765,7 +765,7 @@ def automation_state(offset=0):
 
 # Cobertura (F10): the real /api/cobertura router over a temporary folder, synthetic data and a fixed date.
 # /__fixture_cobertura?cenario=base|manutencao|ilegivel resets it; &historico=SERIE&cidade=X appends a sheet record.
-COBERTURA = {"client": None, "dir": None}
+COBERTURA = {"client": None, "dir": None, "sebrae": {}}
 COBERTURA_HOJE = (2026, 11, 6)
 COBERTURA_AGORA = "2026-11-06T09:00:00-03:00"
 
@@ -797,11 +797,12 @@ def cobertura_reset(cenario="base"):
         cadastro=lambda: [{"serial": "SINT-001", "retirada_cidade": "Cidade A", "modelo": "EliteBook 640 G10", "tipo": "Notebook"},
                           {"serial": "SINT-002", "retirada_cidade": "Cidade B", "modelo": "ProDesk 400 G9", "tipo": "Micro Computador"}],
         history_file=lambda: state_dir / "historico_transferencias.json",
+        cadastro_sebrae=lambda: COBERTURA["sebrae"],  # &sebrae=SERIE&valor=1|0 vira a série em Sebrae (some da visão) e desvira
     ))
     api = FastAPI()
     api.include_router(router)
     client = TestClient(api)
-    COBERTURA.update(client=client, dir=str(root))
+    COBERTURA.update(client=client, dir=str(root), sebrae={})
     # V1-V4: four slots in Cidade A; SINT-001 is local, SINT-002 needs a transfer, SINT-003 returns later, one is uncovered.
     client.post("/api/cobertura/demandas", json={"data": "2026-11-20", "cidade": "Cidade A", "quantidade": 4,
                                                   "perfil": "Padrão", "observacao": "Necessidade sintética"})
@@ -1158,7 +1159,10 @@ class Handler(BaseHTTPRequestHandler):
                        "query": params.get("q", [""])[0]})
         elif path == "/__fixture_cobertura":
             params = parse_qs(url.query)
-            if "historico" in params:
+            if "sebrae" in params:
+                COBERTURA["sebrae"][params["sebrae"][0]] = params.get("valor", ["1"])[0] == "1"
+                self.send({"sebrae": COBERTURA["sebrae"]})
+            elif "historico" in params:
                 self.send(cobertura_historico(params["historico"][0], params.get("cidade", ["Cidade A"])[0]))
             else:
                 self.send(cobertura_reset(params.get("cenario", ["base"])[0]))

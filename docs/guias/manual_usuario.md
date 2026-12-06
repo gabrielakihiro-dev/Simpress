@@ -197,7 +197,7 @@ Use para gerar a planilha de solicitação de coleta de peças (APOIO_013) e abr
 
 1. Na primeira vez, copie o seu modelo da planilha para `data/planilhas_entrada/_modelos/coleta_pecas.xlsx`. Sem esse arquivo, a tela avisa e não gera nada.
 2. Abra a aba **Transporte** e escolha **Coleta de peças** no topo. (O botão **Transporte** da Home e a tecla **T** sempre abrem a Transferência, mesmo se a Coleta estava aberta.)
-3. Confira os dados fixos (solicitante, local e contatos). Para salvar como padrão, clique em **Salvar como padrão**; eles voltam iguais na próxima vez.
+3. Confira os dados fixos (solicitante, local e contatos). Para salvar como padrão, clique em **Salvar como padrão**; eles voltam iguais na próxima vez, junto com o **Estado das peças** (Novas ou Usadas) que estiver marcado.
 4. Preencha **Data** (ou clique em **Agora**), **Nota fiscal**, **Quantidade** e **Peso**. Escolha **NOVAS** ou **USADAS**. A observação é opcional (até 250 caracteres). A barra mostra o que falta.
 5. Clique em **Gerar planilha**. A planilha é baixada no computador e abre um e-mail novo no Outlook, com a planilha anexada.
 6. Revise o e-mail no Outlook e envie por lá. O sistema não envia nada sozinho.
@@ -206,7 +206,7 @@ No celular, a caixa **Ao gerar, abrir o e-mail no Outlook do computador com a pl
 
 **Se o Outlook não abrir:** a planilha continua baixada e a tela mostra o motivo.
 
-**Campo Conta (05/12/2026):** o campo aparece só com a caixa **Ao gerar, abrir o e-mail no Outlook…** marcada (no celular ela vem desmarcada). A conta do e-mail vem sozinha quando o computador tem uma conta do Outlook do domínio configurado. O domínio fica em `outlook_dominio_coleta` em `config/contas_automacao.json`, ou na variável `SIMPRESS_OUTLOOK_DOMINIO_COLETA`; a tela de configuração não o edita. Sem domínio configurado, ou sem conta desse domínio, aparece o campo **Conta** com o seletor **Escolher conta**; enquanto nada for escolhido, a tela mostra `Escolha a conta do Outlook para o e-mail da coleta.`. Se você clicar em **Gerar planilha** sem escolher, a planilha é baixada e a tela avisa que o e-mail não abriu.
+**Conta do e-mail (06/12/2026):** o e-mail da coleta sai sempre pela conta Simpress; não há campo para escolher a conta. Se a conta Simpress não tiver e-mail configurado, a tela mostra `Configure o e-mail da conta Simpress na Configuração local.` (com a caixa **Ao gerar, abrir o e-mail no Outlook…** marcada; no celular ela vem desmarcada). Nesse caso, ao clicar em **Gerar planilha**, a planilha é baixada e a tela avisa que o e-mail não abriu.
 
 **Para e Cc (05/12/2026):** com a caixa **Ao gerar, abrir o e-mail no Outlook…** marcada, aparecem os campos **Para** e **Cc**, já preenchidos com o modelo de e-mail "Coleta de peças". Digite endereços completos, separados por `;` (até 20 por campo); o formato `Nome <endereço>` salvo pela Home também vale, mas um nome solto, sem `@`, não. O e-mail abre com o que estiver digitado, mesmo sem salvar; o servidor confere o formato e, se algum endereço estiver errado, a planilha é baixada e a tela avisa que o e-mail não abriu. **Salvar modelo** grava Para, Cc e a **Mensagem** no modelo "Coleta de peças" (o mesmo da Home F1, que continua usando nomes do Outlook); o assunto não muda. A Coleta só abre o e-mail, nunca envia.
 

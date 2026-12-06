@@ -57,7 +57,7 @@ Quem lê cada chave (conferido em 14/11/2026):
 
 - `dashboard_email`, `softexpert_email`, `endpoint_usuario`, `dashboard_pasta_url`: `scripts/automacao_rotinas_chrome.py:76-85`.
 - `outlook_email_sebrae`, `outlook_email_simpress`: `domains/outlook_mail.py:41-42`.
-- `outlook_dominio_coleta` (`SIMPRESS_OUTLOOK_DOMINIO_COLETA`, 04/12/2026): domínio da conta padrão da Coleta de peças (F2), lido por `conta_coleta()` em `domains/outlook_mail.py`; só no arquivo local ou na variável (a tela de configuração não o edita e o salvar preserva a chave); sem ele, nenhuma conta padrão.
+- `outlook_dominio_coleta` (`SIMPRESS_OUTLOOK_DOMINIO_COLETA`): sem uso desde 06/12/2026 (a Coleta de peças usa sempre a conta Simpress); a chave, se existir no arquivo local, é preservada ao salvar e ignorada.
 - `endpoint_url` (`SIMPRESS_ENDPOINT_URL`): `endpoint_url()` em `core/config.py` (fonte única com o link padrão); dele saem `ENDPOINT_URL` em `scripts/automacao_rotinas_chrome.py`, a tela de login, Staged Computers (`scripts/staged_computers_endpoint.py`), a checagem de login pelo host e os links da interface (`GET /api/config/local/endpoint/{tela}`, sem reiniciar).
 - Os logins do Dashboard, do UX Simpress e do Oracle usam `EMAIL_DASHBOARD` (`scripts/automacao_rotinas_chrome.py:1047-1231`, `2185`, `2590-2591`).
 
@@ -86,7 +86,7 @@ Assinatura do técnico do Termo de Entrega e do Termo de Devolução (detalhes e
 | Campo | Comportamento |
 |---|---|
 | Nome completo do técnico | Texto, até 60 caracteres, sem espaços nas pontas, sem caractere de controle ou de formatação. Obrigatório quando a origem é `Fonte`. |
-| Origem da assinatura | `Fonte` (o nome digitado, em fonte cursiva) ou `Imagem` (o SVG `data/state/assinatura_tecnico.svg`, como antes). Sem arquivo, vale `Imagem`. |
+| Origem da assinatura | `Fonte` (o nome digitado, em fonte cursiva) ou `Imagem` (o SVG `data/state/assinatura_tecnico.svg`, como antes). Sem arquivo, vale `Imagem`. Escolher um cartão de fonte (clique ou teclado) marca `Fonte`; o rádio `Imagem` permite voltar. |
 | Fonte padrão | Grupo de cinco cartões (`radiogroup`), cada um com prévia do nome: Herr Von Muellerhoff (padrão), Mrs Saint Delafield, Great Vibes, Alex Brush, Homemade Apple. |
 
 - Gravado em `data/state/assinatura_tecnico.json` (fora do Git). Ausente ou inválido = origem `Imagem`.

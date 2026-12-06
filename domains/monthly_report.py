@@ -515,6 +515,7 @@ def _window_average(
 
 def build_trends(
     *, dias: int, today: date, comparison_history: Sequence[Any], ticket_report: Mapping[str, Any],
+    cadastro_sebrae: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
     """Aggregates only: mean OS duration (current vs previous window) and the no-access series."""
     start = today - timedelta(days=dias - 1)
@@ -538,7 +539,7 @@ def build_trends(
         if not start <= moment.date() <= today:
             continue
         # Mesma regra do F3 e do sino (sem Backup e Administrador); evento antigo sem lista usa o resumo.
-        total = len(sem_servidor(filtrar_backup_e_administrador(listed))) if isinstance(listed, list) else raw
+        total = len(sem_servidor(filtrar_backup_e_administrador(listed), cadastro_sebrae, so_endpoint=True)) if isinstance(listed, list) else raw
         points.append((moment, {"horario": str(event.get("horario")), "data": moment.date().isoformat(), "total": total}))
     points.sort(key=lambda entry: entry[0])
     return {

@@ -179,23 +179,10 @@ class ModelosTests(OutlookMailBase):
         self.assertEqual({c["email"] for c in dados["contas"]}, {"pessoa.sebrae@exemplo.invalid", "pessoa.simpress@exemplo.invalid"})
         self.assertEqual(dados["diretorio"], {"disponivel": True, "total": len(DIRETORIO) - 2})
 
-    def test_conta_coleta_vem_do_dominio_da_configuracao_local(self):
-        from core import config as app_config
-
-        arquivo = self.pasta / "contas_automacao.json"
-        sem_env = mock.patch.dict(os.environ, {"SIMPRESS_OUTLOOK_DOMINIO_COLETA": ""})
-        leitura = mock.patch.object(
-            outlook_mail, "local_setting", lambda var, chave: app_config.local_setting(var, chave, path=arquivo),
-        )
-        with sem_env, leitura:
-            self.assertIsNone(self.config()["conta_coleta"])  # sem arquivo: nenhum padrão
-            outlook_mail.CONTAS_REMETENTE["simpress"]["email"] = "pessoa.simpress@coleta.exemplo.invalid"
-            arquivo.write_text(json.dumps({"outlook_dominio_coleta": "@Coleta.Exemplo.Invalid"}), encoding="utf-8")
-            self.assertEqual(self.config()["conta_coleta"], "simpress")
-            arquivo.write_text(json.dumps({"outlook_dominio_coleta": "outro.exemplo.invalid"}), encoding="utf-8")
-            self.assertIsNone(self.config()["conta_coleta"])  # nenhuma conta desse domínio
-            with mock.patch.dict(os.environ, {"SIMPRESS_OUTLOOK_DOMINIO_COLETA": "coleta.exemplo.invalid"}):
-                self.assertEqual(self.config()["conta_coleta"], "simpress")
+    def test_conta_coleta_e_sempre_a_simpress(self):
+        self.assertEqual(self.config()["conta_coleta"], "simpress")
+        self.assertEqual(outlook_mail.conta_coleta(), outlook_mail.CONTA_COLETA)
+        self.assertEqual(outlook_mail.CONTA_PADRAO, "sebrae")  # a Home (F1) segue com o padrão dela
 
     def test_arquivo_so_e_criado_na_primeira_edicao(self):
         self.config()
@@ -363,7 +350,7 @@ class ColetaPecasTests(OutlookMailBase):
     """Para/Cc digitados na Coleta (origem=coleta): e-mails estritos, só abrir, salvos só no modelo da Coleta."""
 
     def coleta(self, **mudancas):
-        return self.enviar(origem="coleta", **mudancas)
+        return self.enviar(origem="coleta", **{"conta": "simpress", **mudancas})
 
     def test_normaliza_e_aceita_vazio(self):
         ok = self.coleta(para=" a@exemplo.test ;b@exemplo.test;; ", cc="")
@@ -405,8 +392,16 @@ class ColetaPecasTests(OutlookMailBase):
         self.assertEqual((r.status_code, r.json()["codigo"]), (422, "coleta_nao_envia"))
         self.assertEqual(self.runner.chamadas, [])
 
+    def test_coleta_recusa_conta_diferente_da_simpress(self):
+        for modo in ("abrir", "enviar"):
+            r = self.coleta(conta="sebrae", modo=modo, confirmado=modo == "enviar", para="a@exemplo.test")
+            self.assertEqual((r.status_code, r.json()["codigo"]), (422, "coleta_conta_simpress"), modo)
+        self.assertEqual(self.runner.chamadas, [])
+        # A Home (F1), sem origem, segue aceitando as duas contas.
+        self.assertEqual(self.enviar(conta="sebrae").status_code, 200)
+
     def test_multipart_da_coleta(self):
-        campos = {"conta": "sebrae", "assunto": "A", "corpo": "C", "modo": "abrir", "confirmado": "false", "origem": "coleta"}
+        campos = {"conta": "simpress", "assunto": "A", "corpo": "C", "modo": "abrir", "confirmado": "false", "origem": "coleta"}
         ruim = self.client.post("/api/outlook/email", data={**campos, "para": "Pessoa Exemplo A"},
                                 files=[("anexos", ("a.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf"))])
         self.assertEqual((ruim.status_code, ruim.json()["codigo"]), (422, "campo_invalido"))
@@ -435,12 +430,16 @@ class ColetaPecasTests(OutlookMailBase):
         self.assertEqual(len(self.config()["modelos"]), 2)
 
     def test_modelo_criado_nasce_como_o_da_tela(self):
-        with mock.patch.object(outlook_mail, "conta_coleta", return_value="simpress"):
-            r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
-        self.assertEqual((r.json()["conta"], r.json()["assunto"]), ("simpress", "Solicitação de Coleta - NF {nf}"))
-        self.client.delete(f"/api/outlook/email/modelos/{r.json()['id']}")
         r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
-        self.assertEqual(r.json()["conta"], outlook_mail.CONTA_PADRAO)
+        self.assertEqual((r.json()["conta"], r.json()["assunto"]), ("simpress", "Solicitação de Coleta - NF {nf}"))
+
+    def test_salvar_coleta_nao_altera_a_conta_de_modelo_existente(self):
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        mid = r.json()["id"]
+        self.client.put(f"/api/outlook/email/modelos/{mid}", json={"conta": "sebrae"})
+        r2 = self.client.put("/api/outlook/email/coleta", json={"para": "a@exemplo.test", "cc": ""})
+        self.assertEqual((r2.json()["id"], r2.json()["conta"]), (mid, "sebrae"))
+        self.assertEqual(self.modelo(mid)["conta"], "sebrae")
 
     def test_salvar_invalido_422_e_nao_grava(self):
         r = self.client.put("/api/outlook/email/coleta", json={"para": "Pessoa", "cc": ""})

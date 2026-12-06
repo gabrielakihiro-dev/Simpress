@@ -684,7 +684,8 @@ class PadroesHistoricoTest(Base):
         resposta = coleta_pecas.ler_padroes(self.padroes, self.modelo)
         self.assertFalse(self.padroes.exists())
         self.assertEqual((resposta["origem"], resposta["modelo"], resposta["arquivo_invalido"]), ("modelo", "ok", False))
-        self.assertEqual(set(resposta["padroes"]), set(CAMPOS_PADRAO))
+        self.assertEqual(set(resposta["padroes"]), set(CAMPOS_PADRAO) | {"estado"})
+        self.assertEqual(resposta["padroes"]["estado"], "NOVAS")
         self.assertEqual(resposta["padroes"]["nome"], f"{MODELO_}Nome {SENTINELA}_TRECHO2")
         self.assertEqual(resposta["padroes"]["cliente"], f"{MODELO_}Cliente")
         self.assertEqual(resposta["padroes"]["contato1_depto"], f"{MODELO_}Depto1")
@@ -696,7 +697,7 @@ class PadroesHistoricoTest(Base):
         self.modelo.unlink()
         resposta = coleta_pecas.ler_padroes(self.padroes, self.modelo)
         self.assertEqual((resposta["origem"], resposta["modelo"]), ("vazio", "ausente"))
-        self.assertEqual(set(resposta["padroes"].values()), {""})
+        self.assertEqual(set(resposta["padroes"].values()), {"", "NOVAS"})
 
     def test_put_grava_e_volta_e_arquivo_corrompido_vai_para_quarentena(self) -> None:
         self.padroes.write_text("{quebrado", encoding="utf-8")
@@ -827,6 +828,30 @@ class RotasTest(Base):
         lido = self.client.get("/api/coleta-pecas/padroes").json()
         self.assertEqual((lido["origem"], lido["padroes"]["nome"]), ("arquivo", "Pessoa Sintética"))
         self.assertEqual(self.client.put("/api/coleta-pecas/padroes", json={"nf": "1"}).status_code, 422)
+
+    def test_put_sem_estado_mantem_o_estado_ja_salvo(self) -> None:
+        corpo = dict.fromkeys(CAMPOS_PADRAO, "")
+        self.assertEqual(self.client.put("/api/coleta-pecas/padroes", json=corpo).json()["padroes"]["estado"], "NOVAS")
+        self.client.put("/api/coleta-pecas/padroes", json=corpo | {"estado": "USADAS"})
+        resposta = self.client.put("/api/coleta-pecas/padroes", json=corpo | {"cidade": "Outra"})
+        self.assertEqual((resposta.status_code, resposta.json()["padroes"]["estado"]), (200, "USADAS"))
+        self.assertEqual(resposta.json()["padroes"]["cidade"], "Outra")
+        self.assertEqual(self.client.put("/api/coleta-pecas/padroes", json=corpo | {"estado": None}).json()["padroes"]["estado"], "USADAS")
+
+    def test_padroes_guardam_o_estado_das_pecas(self) -> None:
+        corpo = dict.fromkeys(CAMPOS_PADRAO, "") | {"estado": "USADAS"}
+        resposta = self.client.put("/api/coleta-pecas/padroes", json=corpo)
+        self.assertEqual((resposta.status_code, resposta.json()["padroes"]["estado"]), (200, "USADAS"))
+        self.assertEqual(json.loads(self.padroes.read_text(encoding="utf-8"))["estado"], "USADAS")
+        lido = self.client.get("/api/coleta-pecas/padroes").json()
+        self.assertEqual((lido["padroes"]["estado"], lido["padroes_modelo"]["estado"]), ("USADAS", "NOVAS"))
+        self.assertEqual(self.client.put("/api/coleta-pecas/padroes", json=corpo | {"estado": "OUTRO"}).status_code, 422)
+        # arquivo antigo (sem o campo) ou com valor inválido volta a NOVAS
+        for antigo in ({"cidade": "Cidade Antiga"}, {"cidade": "Cidade Antiga", "estado": "OUTRO"}):
+            with self.subTest(antigo=antigo):
+                self.padroes.write_text(json.dumps(antigo), encoding="utf-8")
+                padroes = self.client.get("/api/coleta-pecas/padroes").json()["padroes"]
+                self.assertEqual((padroes["cidade"], padroes["estado"]), ("Cidade Antiga", "NOVAS"))
 
 
 if __name__ == "__main__":

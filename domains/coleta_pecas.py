@@ -105,7 +105,7 @@ class _ModeloDiferente(Exception):
     """Modelo fora do formato; ``codigo`` diz só a etapa (nunca conteúdo do modelo)."""
 
 
-class ColetaPadroes(BaseModel):
+class _CamposPadrao(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nome: str = Field(default="", max_length=MAX_PADRAO)
@@ -131,11 +131,21 @@ class ColetaPadroes(BaseModel):
     contato2_tel: str = Field(default="", max_length=MAX_PADRAO)
 
 
+class ColetaPadroes(_CamposPadrao):
+    # Estado das peças que a tela abre selecionado; arquivo sem o campo (ou com valor fora de ESTADOS) vale NOVAS.
+    estado: Literal["NOVAS", "USADAS"] = "NOVAS"
+
+
+class ColetaPadroesEntrada(_CamposPadrao):
+    """Corpo do PUT de padrões: sem ``estado`` mantém o já salvo no arquivo."""
+
+    estado: Optional[Literal["NOVAS", "USADAS"]] = None
+
+
 class ColetaPayload(ColetaPadroes):
     """Padrões + dados da coleta. Data em dd/mm/aaaa; Data, NF, Quantidade e Peso obrigatórios."""
 
     data: str = Field(default="", max_length=10)
-    estado: Literal["NOVAS", "USADAS"] = "NOVAS"
     nf: str = Field(default="", max_length=60)
     quantidade: str = Field(default="", max_length=60)
     peso: str = Field(default="", max_length=60)
@@ -726,9 +736,11 @@ def _ler_json(arquivo: Path) -> Any:
 def _padroes_validos(valor: Any) -> Dict[str, str]:
     if not isinstance(valor, dict):
         raise ValueError("formato")
-    return {
+    padroes = {
         campo: limpar(valor[campo])[:MAX_PADRAO] if isinstance(valor.get(campo), str) else "" for campo in CAMPOS_PADRAO
     }
+    padroes["estado"] = valor["estado"] if valor.get("estado") in ESTADOS else "NOVAS"
+    return padroes
 
 
 def ler_padroes(arquivo: Path, caminho_modelo: Path) -> Dict[str, Any]:
@@ -739,6 +751,7 @@ def ler_padroes(arquivo: Path, caminho_modelo: Path) -> Dict[str, Any]:
     except ErroColeta as erro:
         situacao_modelo = {"modelo_ausente": "ausente", "modelo_ilegivel": "ilegivel"}.get(erro.codigo, "invalido")
         modelo_padroes = dict(vazios)
+    modelo_padroes["estado"] = "NOVAS"  # o modelo não guarda padrão de estado
     arquivo_invalido = False
     try:
         salvo = _ler_json(arquivo)
@@ -775,10 +788,19 @@ def _historico_ok(valor: Any) -> bool:
     return isinstance(valor, dict) and isinstance(valor.get("itens"), list)
 
 
-def salvar_padroes(arquivo: Path, caminho_modelo: Path, padroes: ColetaPadroes) -> Dict[str, Any]:
+def salvar_padroes(arquivo: Path, caminho_modelo: Path, padroes: ColetaPadroes | ColetaPadroesEntrada) -> Dict[str, Any]:
     valores = {campo: limpar(getattr(padroes, campo)) for campo in CAMPOS_PADRAO}
     try:
         with lock_paths([arquivo]):
+            estado = padroes.estado
+            if estado is None:  # PUT sem o campo: preserva o estado já salvo (arquivo ausente/ilegível/inválido: NOVAS)
+                try:
+                    atual = _ler_json(arquivo)
+                except ValueError:
+                    atual = None
+                guardado = atual.get("estado") if isinstance(atual, dict) else None
+                estado = guardado if guardado in ESTADOS else "NOVAS"
+            valores["estado"] = estado
             _gravar(arquivo, valores, lambda atual: isinstance(atual, dict))
     except FileBusyError:
         raise ErroColeta(409, MSG_OCUPADO, codigo="ocupado") from None

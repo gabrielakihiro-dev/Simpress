@@ -256,6 +256,32 @@ export type ColetaPadroes = {
   "contato2"?: string;
   "contato2_depto"?: string;
   "contato2_tel"?: string;
+  "estado"?: "NOVAS" | "USADAS";
+};
+
+export type ColetaPadroesEntrada = {
+  "nome"?: string;
+  "matricula"?: string;
+  "depto"?: string;
+  "centro_custo"?: string;
+  "telefone"?: string;
+  "cliente"?: string;
+  "cnpj"?: string;
+  "horario"?: string;
+  "endereco"?: string;
+  "numero"?: string;
+  "uf"?: string;
+  "cep"?: string;
+  "bairro"?: string;
+  "complemento"?: string;
+  "cidade"?: string;
+  "contato1"?: string;
+  "contato1_depto"?: string;
+  "contato1_tel"?: string;
+  "contato2"?: string;
+  "contato2_depto"?: string;
+  "contato2_tel"?: string;
+  "estado"?: "NOVAS" | "USADAS" | null;
 };
 
 export type ColetaPayload = {
@@ -280,8 +306,8 @@ export type ColetaPayload = {
   "contato2"?: string;
   "contato2_depto"?: string;
   "contato2_tel"?: string;
-  "data"?: string;
   "estado"?: "NOVAS" | "USADAS";
+  "data"?: string;
   "nf"?: string;
   "quantidade"?: string;
   "peso"?: string;
@@ -1552,7 +1578,7 @@ export interface Rotas {
   };
   "PUT /api/coleta-pecas/padroes": {
     consulta: never;
-    corpo: ColetaPadroes;
+    corpo: ColetaPadroesEntrada;
     resposta: PadroesColeta;
   };
   "GET /api/config/cliente": {
