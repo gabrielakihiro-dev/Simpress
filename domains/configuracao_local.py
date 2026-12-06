@@ -401,7 +401,7 @@ def validar_assinatura(dados: Mapping[str, Any]) -> dict:
     nome = nome.strip()
     if len(nome) > LIMITE_NOME_ASSINATURA:
         raise ValueError(f"O nome da assinatura aceita até {LIMITE_NOME_ASSINATURA} caracteres.")
-    if any(unicodedata.category(letra) in ("Cc", "Cf", "Zl", "Zp") for letra in nome):
+    if any(unicodedata.category(letra) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for letra in nome):
         raise ValueError("O nome da assinatura tem caracteres inválidos.")
     if origem == "fonte" and not nome:
         raise ValueError("Informe o nome para assinar com fonte cursiva.")

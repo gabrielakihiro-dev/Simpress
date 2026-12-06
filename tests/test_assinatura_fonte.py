@@ -54,3 +54,17 @@ class AssinaturaFonteTests(ConfiguracaoBase):
             self.assertEqual(self.put().status_code, 200)
         self.assertIn("assinatura gravada", "\n".join(log.output))
         self.assertNotIn("Lucas", "\n".join(log.output))
+
+    def test_limite_de_60_caracteres(self):
+        nome60 = (NOME + " ").ljust(60, "x")[:60]
+        self.assertEqual(len(nome60), 60)
+        self.assertEqual(self.put(nome=nome60).status_code, 200)
+        self.assertEqual(self.put(nome="a" * 61).status_code, 422)
+
+    def test_surrogate_isolado_da_422_em_portugues_sem_backup(self):
+        self.put()  # cria o arquivo; uma recusa não pode gerar .bak
+        corpo = json.dumps({"origem": "fonte", "nome": "Nome\ud800Dois", "fonte": "great-vibes"})  # ASCII: \ud800 escapado
+        resposta = self.client.put(URL, content=corpo, headers={"Content-Type": "application/json"})
+        self.assertEqual(resposta.status_code, 422)
+        self.assertIn("caracteres inválidos", resposta.text)
+        self.assertEqual(list(self.backups.glob("assinatura_tecnico.json.*.bak")), [])
