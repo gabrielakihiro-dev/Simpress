@@ -364,9 +364,10 @@ def sem_servidor_da_lista(campo: str, items: Any, cadastro: Optional[Mapping[str
 
 
 def _ambiguidade_so_do_sebrae(issue: Dict[str, Any], do_sebrae: Callable[[Any], bool]) -> bool:
-    """Esconde na leitura só se TODAS as séries citadas em `fontes[].serie` são do Sebrae; o caso misto continua."""
-    series = [s.get("serie") for s in (issue.get("fontes") or []) if isinstance(s, dict) and s.get("serie")]
-    return bool(series) and all(do_sebrae(serie) for serie in series)
+    """Esconde na leitura só se TODOS os lados (sem a fonte legada "Base principal", como o detalhe) têm série e todas
+    são do Sebrae; lado sem série ou caso misto continua visível."""
+    lados = [s for s in (issue.get("fontes") or []) if isinstance(s, dict) and s.get("fonte") != "Base principal"]
+    return bool(lados) and all(s.get("serie") and do_sebrae(s["serie"]) for s in lados)
 
 
 def separar_duplicidades(

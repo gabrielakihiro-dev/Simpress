@@ -561,6 +561,21 @@ test("busca por série e cidade e filtro de tipo refazem os cartões", async ({ 
   await expect(contagens).toHaveText(["5", "2", "0", "0", "1"]);
 });
 
+test("excedente de série fora do cadastro mantém Desfazer reserva com o filtro de tipo ligado", async ({ page }) => {
+  await cenario(page);
+  const demanda = await api(page, "/api/cobertura/demandas", { data: "2026-11-21", cidade: "Cidade A", quantidade: 1, perfil: "Notebook", observacao: "Uma vaga" });
+  await api(page, "/api/cobertura/reservas", { demanda_id: demanda.id, serie: "SINT-001" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=1");
+  await api(page, "/api/cobertura/disponibilidade", { serie: "SINT-901", estado: "disponivel", cidade: "Cidade A" });  // fora do cadastro: sem tipo
+  await api(page, "/api/cobertura/reservas", { demanda_id: demanda.id, serie: "SINT-901" });
+  await api(page, "/__fixture_cobertura?sebrae=SINT001&valor=0");
+  await page.goto("/");
+  await abrirCobertura(page);
+  await chip(page, "Necessidades");
+  await page.getByRole("group", { name: "Tipo de equipamento" }).getByRole("button", { name: "Notebook", exact: true }).click();
+  await expect(page.locator("#cobertura-lista-necessidades").getByRole("button", { name: "Desfazer reserva — SINT-901 em Cidade A", exact: true })).toBeVisible();
+});
+
 test("cada cartão mostra até 4 itens e Ver todos abre o resto", async ({ page }) => {
   await cenario(page);
   for (const serie of ["SINT-004", "SINT-005", "SINT-006"]) await api(page, "/api/cobertura/disponibilidade", { serie, estado: "disponivel", cidade: "Cidade A" });

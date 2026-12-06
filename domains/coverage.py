@@ -706,6 +706,7 @@ def cancelar_devolucao(estado: Estado, ctx: Contexto, devolucao_id: str, rev: An
         if reserva.get("devolucao_id") == devolucao_id and reserva.get("estado") == "em_espera":
             reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat(), "motivo_cancelamento": "devolucao_cancelada"})
             _tocar(reserva, ctx)
+            _talvez_encerrar_demanda(novo, ctx, reserva.get("demanda_id"))
     return novo, devolucao
 
 
@@ -886,8 +887,15 @@ def _talvez_encerrar_demanda(estado: Estado, ctx: Contexto, demanda_id: Any) -> 
     entregues = sum(
         1 for m in visivel["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") in MOVIMENTACAO_ENTREGUE
     )
-    # Com excedente a necessidade fica aberta: encerrar deixaria reservas ativas órfãs.
-    if entregues >= int(demanda.get("quantidade") or 0) and _vagas_ocupadas(visivel, str(demanda_id)) <= int(demanda.get("quantidade") or 0):
+    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão.
+    # Movimentação recebida a mais não impede (N=1 com 2 entregues encerra).
+    pendente = any(
+        r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera") for r in visivel["reservas"].values()
+    ) or any(
+        m.get("demanda_id") == demanda_id and m.get("estado") not in MOVIMENTACAO_ENTREGUE | {"cancelada"}
+        for m in visivel["movimentacoes"].values()
+    )
+    if entregues >= int(demanda.get("quantidade") or 0) and not pendente:
         demanda.update({"estado": "encerrada", "fechado_em": ctx.hoje.isoformat()})
         _tocar(demanda, ctx)
 
@@ -916,6 +924,7 @@ def mudar_estado_movimentacao(
             reserva.update({"estado": "ativa", "valida_ate": mov.get("reserva_valida_ate"), "movimentacao_id": None, "fechado_em": None})
             _tocar(reserva, ctx)
         _tocar(mov, ctx)
+        _talvez_encerrar_demanda(novo, ctx, mov.get("demanda_id"))  # sem reserva a vaga foi liberada
         return novo, mov
     permitidos = PROXIMOS_ESTADOS.get(str(mov.get("tipo")), {}).get(atual, frozenset())
     if novo_estado not in permitidos:
@@ -996,6 +1005,7 @@ def resolver_divergencia(
     else:
         mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
         _gravar_disponibilidade(novo, ctx, original, "a_confirmar", origem)
+        _talvez_encerrar_demanda(novo, ctx, mov.get("demanda_id"))
     _tocar(mov, ctx)
     return novo, mov
 

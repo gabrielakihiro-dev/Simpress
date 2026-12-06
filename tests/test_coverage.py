@@ -667,6 +667,68 @@ class CoberturaExcedenteTests(unittest.TestCase):
         self.assertNotIn("Prazo perdido", cobertura["vagas"][2]["selos"])
         self.assertIn("Prazo perdido", cobertura["vagas"][1]["selos"])
 
+class CoberturaEncerramentoTests(unittest.TestCase):
+    """Decisão 06/12/2026: encerra com N entregues e nada pendente; toda transição que libera vaga reavalia."""
+
+    @staticmethod
+    def c():
+        return Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae={})
+
+    def preparar(self, estado, demanda, serie):
+        c = self.c()
+        estado, _ = cov.registrar_disponibilidade(estado, c, serie=serie, situacao="disponivel", cidade="Cidade A")
+        estado, reserva = cov.reservar(estado, c, demanda_id=demanda["id"], serie=serie)
+        estado, reserva = kit_completo(estado, reserva)
+        return cov.preparar_movimentacao(estado, c, reserva["id"], reserva["rev"], tipo="local")
+
+    def mudar(self, estado, mov, novo, **kw):
+        c = self.c()
+        kw.setdefault("recebido_por", "Pessoa Sintética")
+        kw.setdefault("data", "2026-11-06")
+        return cov.mudar_estado_movimentacao(estado, c, mov["id"], estado["movimentacoes"][mov["id"]]["rev"], novo, **kw)
+
+    def duas_preparadas(self):
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), self.c(), data="2026-11-20", cidade="Cidade A", quantidade=2)
+        estado, m1 = self.preparar(estado, demanda, "SINT-001")
+        estado, m2 = self.preparar(estado, demanda, "SINT-002")
+        estado["demandas"][demanda["id"]]["quantidade"] = 1  # N=1 com duas movimentações (histórico com excedente já resolvido)
+        return estado, demanda, m1, m2
+
+    def test_n1_com_duas_entregues_encerra(self):
+        estado, demanda, m1, m2 = self.duas_preparadas()
+        estado, _ = self.mudar(estado, m1, "recebida")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")  # m2 ainda aberta
+        estado, _ = self.mudar(estado, m2, "recebida")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")  # antes: 2 > 1, nunca encerrava
+
+    def test_cancelar_divergencia_encerra_a_necessidade(self):
+        estado, demanda, m1, m2 = self.duas_preparadas()
+        estado, _ = self.mudar(estado, m1, "recebida")
+        estado, _ = self.mudar(estado, m2, "recebida_com_divergencia", divergencia={"tipo": "avaria"})
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")
+        estado, _ = cov.resolver_divergencia(estado, self.c(), m2["id"], estado["movimentacoes"][m2["id"]]["rev"], "cancelar")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+
+    def test_cancelar_movimentacao_sem_reserva_encerra(self):
+        estado, demanda, m1, m2 = self.duas_preparadas()
+        estado, _ = self.mudar(estado, m1, "recebida")
+        estado["movimentacoes"][m2["id"]]["reserva_id"] = None  # movimentação sem reserva (vaga solta)
+        estado, _ = self.mudar(estado, m2, "cancelada")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+
+    def test_cancelar_devolucao_com_reserva_em_espera_encerra(self):
+        c = self.c()
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c, data="2026-11-20", cidade="Cidade A", quantidade=2)
+        estado, m1 = self.preparar(estado, demanda, "SINT-001")
+        estado, devolucao = cov.registrar_devolucao(estado, c, serie="SINT-009", data_prevista="2026-11-15", cidade="Cidade A")
+        estado, reserva = cov.reservar(estado, c, demanda_id=demanda["id"], devolucao_id=devolucao["id"])
+        self.assertEqual(reserva["estado"], "em_espera")
+        estado["demandas"][demanda["id"]]["quantidade"] = 1
+        estado, _ = self.mudar(estado, m1, "recebida")
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "aberta")  # reserva em espera pendente
+        estado, _ = cov.cancelar_devolucao(estado, c, devolucao["id"], estado["devolucoes"][devolucao["id"]]["rev"])
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+
 
 if __name__ == "__main__":
     unittest.main()

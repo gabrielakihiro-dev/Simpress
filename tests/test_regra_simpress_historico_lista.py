@@ -110,6 +110,15 @@ class HistoricoListaTests(unittest.TestCase):
         visao = self._servicos().comparison_history_for_display(evento)
         self.assertEqual(len(visao["comparacao"]["correspondencias_ambiguas"]), 1)
 
+    def test_ambiguidade_ignora_base_principal_e_lado_sem_serie_fica_visivel(self):
+        def issue(*fontes):
+            return {"tipo": "Série divergente para o mesmo hostname/Apelido", "chave": "PRNOTEAAA01", "mensagem": "x", "fontes": list(fontes)}
+        base = {"fonte": "Base principal", "serie": "NBG11OK001"}
+        endpoint = {"fonte": "Endpoint", "serie": "NBSEBRAE01"}
+        self.assertEqual(self._ambiguo([issue(base, endpoint)], [], 1), (0, 0))  # Base principal não conta, como no detalhe
+        self.assertEqual(self._ambiguo([issue(endpoint, {"fonte": "EquipamentosDetalhes"})], [], 1), (1, 1))  # lado sem série: fica
+        self.assertEqual(self._ambiguo([issue(endpoint, {"fonte": "EquipamentosDetalhes", "serie": ""})], [], 1), (1, 1))
+
     def test_ambiguidade_com_so_uma_das_listas_fica_bruta_na_lista_e_no_detalhe(self):
         servicos = self._servicos()
         for chave in ("correspondencias_ambiguas", "registros_ambiguos"):

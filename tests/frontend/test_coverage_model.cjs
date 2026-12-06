@@ -102,3 +102,15 @@ test("kit, datas, série e mensagens de erro", () => {
   assert.match(m.mensagemErro({ detail: [{ loc: ["body"] }] }, 422), /Dados inválidos/);
   assert.match(m.mensagemErro(null, 0), /Sem resposta/);
 });
+
+test("vaga excedente acha reserva e movimentação sem filtro de tipo (série fora de equipamentos)", () => {
+  const d = { casos: {
+    reservas: { r7: { id: "r7", estado: "ativa", serie: "SINT-777" }, r8: { id: "r8", estado: "cancelada" } },
+    movimentacoes: { m7: { id: "m7", estado: "preparada", tipo: "local", serie: "SINT-778" }, m8: { id: "m8", estado: "recebida" } },
+  } };
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "excedente", reserva_id: "r7" }).id, "r7");
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "atendivel", reserva_id: "r7" }), undefined);
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "excedente", reserva_id: "r8" }), undefined);
+  assert.equal(m.movimentacaoDaVagaExcedente(d, { situacao: "excedente", movimentacao_id: "m7" }).id, "m7");
+  assert.equal(m.movimentacaoDaVagaExcedente(d, { situacao: "excedente", movimentacao_id: "m8" }), undefined);
+});

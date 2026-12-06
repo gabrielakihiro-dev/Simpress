@@ -48,6 +48,8 @@ export interface Visao {
   reservas: Reserva[];
   movimentos: Movimentacao[];
   devolucoes: Devolucao[];
+  reservaExcedente: (vaga: Vaga) => Reserva | undefined;
+  movimentacaoExcedente: (vaga: Vaga) => Movimentacao | undefined;
   demandas: Record<string, Demanda>;
   comExcedente: ReadonlySet<string>; // necessidades com excedente, sem o filtro de busca/tipo
   disponibilidades: Record<string, Disponibilidade>;
@@ -87,6 +89,8 @@ export function montarVisao(dados: Dados | null, textoBusca: string, tipo: Tipo)
       .filter(m => tipoDaSerie(m) && achaBusca(m.serie, m.destino_cidade))
       .sort((a, b) => String(a.criada_em).localeCompare(String(b.criada_em))),
     devolucoes: modelo.devolucoesAbertas(dados).filter(d => tipoDaSerie(d) && achaBusca(d.serie, d.cidade)),
+    reservaExcedente: vaga => modelo.reservaDaVagaExcedente(dados, vaga),
+    movimentacaoExcedente: vaga => modelo.movimentacaoDaVagaExcedente(dados, vaga),
     demandas,
     comExcedente: new Set((dados?.vagas || []).filter(v => v.situacao === "excedente").map(v => v.demanda_id)),
     disponibilidades,
@@ -141,9 +145,8 @@ function ItemNecessidade({ vaga, visao, ctx }: { vaga: Vaga; visao: Visao; ctx: 
   const acao = modelo.acaoDaVaga(vaga);
   const espera = acao?.tipo === "reservar_espera" ? acao : null;
   const cancelavel = Boolean(demanda) && vaga.indice === 1 && demanda?.estado === "aberta";
-  const excedente = vaga.situacao === "excedente" ? visao.reservas.find(r => r.id === vaga.reserva_id) : undefined;
-  const movExcedente = vaga.situacao === "excedente" && vaga.movimentacao_id
-    ? visao.movimentos.find(m => m.id === vaga.movimentacao_id && modelo.acoesDaMovimentacao(m).includes("cancelar")) : undefined;
+  const excedente = visao.reservaExcedente(vaga);
+  const movExcedente = visao.movimentacaoExcedente(vaga);
   return (
     <li className="cob__item">
       <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k" aria-label={vaga.situacao === "excedente" ? "Reserva extra, acima das vagas da necessidade" : undefined}>{vaga.situacao === "excedente" ? "extra" : `${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>

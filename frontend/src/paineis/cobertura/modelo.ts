@@ -108,6 +108,16 @@ export function movimentacoesAbertas(dados?: Dados | null): Movimentacao[] {
   return valores(casos(dados).movimentacoes).filter(m => Boolean(m?.estado && MOV_ABERTAS.has(m.estado)));
 }
 
+// Vaga excedente: reserva/movimentação dela, achadas SEM o filtro de tipo (a série pode estar fora de `equipamentos`).
+export function reservaDaVagaExcedente(dados: Dados | null | undefined, vaga: Vaga): Reserva | undefined {
+  return vaga.situacao === "excedente" && vaga.reserva_id ? reservasAbertas(dados).find(r => r.id === vaga.reserva_id) : undefined;
+}
+
+export function movimentacaoDaVagaExcedente(dados: Dados | null | undefined, vaga: Vaga): Movimentacao | undefined {
+  return vaga.situacao === "excedente" && vaga.movimentacao_id
+    ? movimentacoesAbertas(dados).find(m => m.id === vaga.movimentacao_id && acoesDaMovimentacao(m).includes("cancelar")) : undefined;
+}
+
 export function devolucoesAbertas(dados?: Dados | null): Devolucao[] {
   return valores(casos(dados).devolucoes).filter(d => d?.estado === "prevista");
 }
