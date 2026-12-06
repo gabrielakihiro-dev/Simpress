@@ -86,7 +86,7 @@ Assinatura do técnico do Termo de Entrega e do Termo de Devolução (detalhes e
 | Campo | Comportamento |
 |---|---|
 | Nome completo do técnico | Texto, até 60 caracteres, sem espaços nas pontas, sem caractere de controle ou de formatação. Obrigatório quando a origem é `Fonte`. |
-| Origem da assinatura | `Fonte` (o nome digitado, em fonte cursiva) ou `Imagem` (o SVG `data/state/assinatura_tecnico.svg`, como antes). Sem arquivo, vale `Imagem`. |
+| Origem da assinatura | `Fonte` (o nome digitado, em fonte cursiva) ou `Imagem` (o SVG `data/state/assinatura_tecnico.svg`, como antes). Sem arquivo, vale `Imagem`. Escolher um cartão de fonte (clique ou teclado) marca `Fonte`; o rádio `Imagem` permite voltar. |
 | Fonte padrão | Grupo de cinco cartões (`radiogroup`), cada um com prévia do nome: Herr Von Muellerhoff (padrão), Mrs Saint Delafield, Great Vibes, Alex Brush, Homemade Apple. |
 
 - Gravado em `data/state/assinatura_tecnico.json` (fora do Git). Ausente ou inválido = origem `Imagem`.
