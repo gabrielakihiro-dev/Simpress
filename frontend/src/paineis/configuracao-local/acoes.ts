@@ -2,6 +2,7 @@
 // data-on-* do corpo. Os valores digitados são lidos do DOM na hora de salvar, como no código antigo.
 import { flushSync } from "react-dom";
 import { apiFetch } from "../../api";
+import { ASSINATURA_VAZIA, NOME_MAX, gravarConfigAssinatura, lerConfigAssinatura } from "../../comum/assinatura-tecnico";
 import { ler, mudar, mudarStatus, novaRevisao, type Cliente, type EstadoChave, type Leitura, type Secao } from "./estado";
 
 // Funções da aplicação publicadas em window por frontend/src/aplicacao/app.ts.
@@ -56,22 +57,24 @@ export async function abrirConfiguracaoLocal(): Promise<void> {
   abrindo = true;
   try {
     try {
-      const [leitura, cliente] = await Promise.all([
+      const [leitura, cliente, assinatura] = await Promise.all([
         apiFetch<Leitura>("/api/config/local", { errorMessage: "Não foi possível ler a configuração local." }),
         apiFetch<Cliente>("/api/config/cliente").catch(() => null),
+        lerConfigAssinatura().catch(() => null),
       ]);
       // Desenha antes de abrir: abrirModalAcessivel procura o campo do foco no DOM.
       flushSync(() => {
         mudar({
-          leitura, cliente, carga: "", cargaErro: false, aberto: true,
+          leitura, cliente, assinatura: assinatura || ASSINATURA_VAZIA, carga: "", cargaErro: false, aberto: true,
           atalhos: typeof app().abrirConfiguracaoContatoOrigem === "function",
-          revisao: novaRevisao("contas", "links", "cliente", "chaves"),
+          revisao: novaRevisao("contas", "links", "cliente", "chaves", "assinatura"),
         });
         statusContas(leitura);
         statusCliente();
         // Contas e cliente têm aviso próprio; as outras seções começam sem recado antigo.
         mudarStatus("links", "");
         mudarStatus("assistente", "");
+        mudarStatus("assinatura", assinatura ? "" : "Não foi possível ler a assinatura atual. Preencha os campos e salve.", assinatura ? "" : "erro");
       });
     } catch (error) {
       flushSync(() => mudar({
@@ -247,5 +250,17 @@ export async function removerChaveAssistenteConfiguracaoLocal(id: string): Promi
     flushSync(() => gravarAssistente(assistente));
     el(`cfg-local-chave-${chave.id}`)?.focus();
     return `Chave do ${chave.nome} removida.`;
+  });
+}
+
+// O PUT devolve o valor lido; erro 422 do servidor (nome longo, caractere de controle...) chega como mensagem da seção.
+export function salvarAssinaturaConfiguracaoLocal(): Promise<void> {
+  return salvarSecao("assinatura", async () => {
+    const { origem, fonte } = ler().assinatura;
+    const nome = ler().assinatura.nome.trim();
+    if (origem === "fonte" && !nome) throw new ErroDeCampo("Informe o nome completo do técnico.", el("cfg-local-assinatura-nome") as HTMLElement);
+    if (nome.length > NOME_MAX) throw new ErroDeCampo(`O nome pode ter até ${NOME_MAX} caracteres.`, el("cfg-local-assinatura-nome") as HTMLElement);
+    mudar({ assinatura: await gravarConfigAssinatura({ origem, nome, fonte }) });
+    return "Assinatura do técnico salva.";
   });
 }

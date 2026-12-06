@@ -117,7 +117,7 @@ const TABELA = {
     assincronas: [
       "abrirConfiguracaoLocal", "fecharConfiguracaoLocal", "salvarContasConfiguracaoLocal",
       "salvarLinksConfiguracaoLocal", "salvarClienteConfiguracaoLocal", "salvarAssistenteConfiguracaoLocal",
-      "removerChaveAssistenteConfiguracaoLocal",
+      "removerChaveAssistenteConfiguracaoLocal", "salvarAssinaturaConfiguracaoLocal",
     ],
   },
   // Saúde local (Prontidão da base): ponte para o painel React em frontend/src/paineis/saude-local/.

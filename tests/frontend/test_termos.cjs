@@ -115,7 +115,7 @@ test("ponte: se o React não carregou, a ação não rejeita nem escreve no cons
   assert.deepEqual(erros, []);
 });
 
-test("termos: nada é guardado nem enviado (sem storage, cookie, fetch nem innerHTML; só o GET fixo da assinatura)", () => {
+test("termos: nada é guardado nem enviado (sem storage, cookie, fetch nem innerHTML; só os GET fixos da assinatura)", () => {
   for (const proibido of [
     "localStorage", "sessionStorage", "indexedDB", "document.cookie", "fetch(", "innerHTML", "XMLHttpRequest", "sendBeacon",
     "http://", "https://", "new Image", "window.open", "location.", "WebSocket", "EventSource", "import(",
@@ -128,6 +128,12 @@ test("termos: nada é guardado nem enviado (sem storage, cookie, fetch nem inner
   dosTermos.push(pontes[0]);
   const todos = dosTermos.join("\n");
   assert.deepEqual(todos.match(/["'`]\/api\/[^"'`]*["'`]/g), ['"/api/assinatura-tecnico"']);
+  // A origem da assinatura (imagem ou fonte) vem do GET fixo da Configuração local, lido por apiFetch no módulo comum:
+  // nada é enviado nem gravado pelos termos (o PUT é só da Configuração local).
+  const comum = fs.readFileSync(path.join(pasta, "..", "..", "comum", "assinatura-tecnico.ts"), "utf8");
+  assert.deepEqual(comum.match(/["'`]\/api\/[^"'`]*["'`]/g), ['"/api/config/local/assinatura"']);
+  assert.match(todos, /lerConfigAssinatura\(\)/);
+  assert.ok(!/gravarConfigAssinatura|method:\s*["']PUT/.test(todos), "os termos não gravam a assinatura");
   // A imagem vem como blob: pelo auxiliar comum (apiFetch leva o X-Simpress-Sessao); o painel não faz fetch.
   assert.deepEqual(todos.match(/\.(src|href)\s*=[^=;]*/g), [".src = await urlDeBlobDaApi(URL_ASSINATURA, controle.signal)"]);
 });

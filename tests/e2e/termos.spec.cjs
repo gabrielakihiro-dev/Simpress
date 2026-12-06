@@ -206,16 +206,24 @@ async function gerarPdf(page, termo) {
   return (await impressoes(page))[0];
 }
 
+// Origem da assinatura (Configuração local): o PDF lê este GET antes de decidir entre imagem e fonte.
+const rotaConfigAssinatura = (page, config) =>
+  page.route("**/api/config/local/assinatura", route => route.fulfill({ json: { origem: "imagem", nome: "", fonte: "herr-von-muellerhoff", ...config } }));
+
 for (const [termo, rotulo] of [["entrega", "Assinatura do técnico responsável"], ["devolucao", "Assinatura do Técnico"]]) {
   test(`PDF do termo de ${termo} traz a assinatura do técnico só no bloco do técnico`, async ({ page }) => {
     const pedidos = [];
-    page.on("request", req => { if (req.url().includes("/api/assinatura-tecnico")) pedidos.push({ metodo: req.method(), url: req.url(), corpo: req.postData() }); });
+    await rotaConfigAssinatura(page, {});
+    page.on("request", req => { if (/\/api\/(assinatura-tecnico|config\/local\/assinatura)$/.test(req.url())) pedidos.push({ metodo: req.method(), url: req.url(), corpo: req.postData() }); });
     await abrirTermos(page);
     const impressao = await gerarPdf(page, termo);
     expect(impressao.blocos).toBe(2);
     expect(impressao.imagens).toEqual([{ bloco: 1, rotulo, carregada: true, alt: "", classe: "tp__assinatura-img" }]);
-    // Única requisição: GET sem query nem corpo, então nada do termo sai da página.
-    expect(pedidos).toEqual([{ metodo: "GET", url: new URL("/api/assinatura-tecnico", page.url()).href, corpo: null }]);
+    // Só dois GET, sem query nem corpo (a origem e, no modo imagem, o SVG): nada do termo sai da página nem é gravado.
+    expect(pedidos).toEqual([
+      { metodo: "GET", url: new URL("/api/config/local/assinatura", page.url()).href, corpo: null },
+      { metodo: "GET", url: new URL("/api/assinatura-tecnico", page.url()).href, corpo: null },
+    ]);
   });
 
   test(`folha impressa do termo de ${termo}: imagem de 14 mm sobre a linha do técnico, sem empurrar o layout`, async ({ page }) => {
@@ -273,6 +281,82 @@ for (const [termo, rotulo] of [["entrega", "Assinatura do técnico responsável"
     expect(m.rotulo).toBe(rotulo);
   });
 }
+
+// Assinatura em fonte cursiva: o nome (sintético) vai num span sobre a linha do técnico; o SVG não é pedido.
+const FONTES = ["herr-von-muellerhoff", "mrs-saint-delafield", "great-vibes", "alex-brush", "homemade-apple"];
+const NOME_SINTETICO = "Lucas Almeida dos Santos";
+const NOME_LONGO = "Anastacio Bartolomeu Cavalcanti Fernandes de Albuquerque Xvi"; // 60 caracteres
+
+async function medirFonte(page) {
+  await page.emulateMedia({ media: "print" });
+  return page.evaluate(() => {
+    const bloco = document.querySelectorAll("#termos-impressao .tp__assinatura")[1];
+    const texto = bloco.querySelector(".assin-fonte__texto");
+    const r = texto.getBoundingClientRect();
+    const b = bloco.getBoundingClientRect();
+    return {
+      marcador: bloco.querySelector("[data-baseline]").getBoundingClientRect().top,
+      linha: b.top,
+      esquerda: r.left - b.left,
+      direita: b.right - r.right,
+      fundo: getComputedStyle(texto).backgroundColor,
+      fonte: getComputedStyle(texto).fontFamily,
+      tamanho: parseFloat(getComputedStyle(texto).fontSize),
+      imagens: document.querySelectorAll("#termos-impressao img").length,
+      colaborador: document.querySelectorAll("#termos-impressao .tp__assinatura")[0].querySelectorAll(".assin-fonte").length,
+    };
+  });
+}
+
+for (const fonte of FONTES) {
+  test(`PDF com assinatura em fonte ${fonte}: base das letras na linha do técnico e sem pedir o SVG`, async ({ page }) => {
+    const pedidos = [];
+    page.on("request", req => { if (/\/api\/assinatura-tecnico/.test(req.url()) || (req.url().includes("/api/config/local/assinatura") && req.method() !== "GET")) pedidos.push(req.method() + " " + req.url()); });
+    await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_SINTETICO, fonte });
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await abrirTermos(page);
+    const impressao = await gerarPdf(page, "entrega");
+    expect(impressao.imagens).toEqual([]);
+    const m = await medirFonte(page);
+    expect(Math.abs(m.marcador - m.linha)).toBeLessThanOrEqual(1);
+    expect(m.fundo).toBe("rgba(0, 0, 0, 0)");
+    expect(m.colaborador).toBe(0);
+    expect(pedidos).toEqual([]);
+  });
+}
+
+test("PDF com nome longo (60 caracteres) mantém a assinatura dentro da coluna do técnico, nos dois termos", async ({ page }) => {
+  expect(NOME_LONGO).toHaveLength(60);
+  await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_LONGO, fonte: "herr-von-muellerhoff" });
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await abrirTermos(page);
+  for (const termo of ["entrega", "devolucao"]) {
+    await page.emulateMedia({ media: "screen" });
+    await gerarPdf(page, termo);
+    const m = await medirFonte(page);
+    expect(m.esquerda, termo).toBeGreaterThanOrEqual(0);
+    expect(m.direita, termo).toBeGreaterThanOrEqual(0);
+    expect(m.tamanho, termo).toBeLessThan(30); // reduziu para caber
+    expect(Math.abs(m.marcador - m.linha), termo).toBeLessThanOrEqual(1.5); // tamanho reduzido fica fracionário
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  }
+});
+
+test("PDF com fonte que não carrega a tempo imprime assim mesmo com a fonte substituta", async ({ page }) => {
+  await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_SINTETICO, fonte: "alex-brush" });
+  await page.route("**/static/vendor/fonts/alex-brush-*", async route => {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    await route.abort().catch(() => {});
+  });
+  await abrirTermos(page);
+  const inicio = Date.now();
+  const impressao = await gerarPdf(page, "devolucao");
+  expect(Date.now() - inicio).toBeLessThan(2900);
+  expect(impressao.blocos).toBe(2);
+  const m = await medirFonte(page);
+  expect(m.direita).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(m.marcador - m.linha)).toBeLessThanOrEqual(1);
+});
 
 for (const status of [404, 422]) {
   test(`PDF sai sem imagem quando a assinatura responde ${status}`, async ({ page }) => {

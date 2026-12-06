@@ -1,5 +1,6 @@
 // Estado do modal Configuração local (store externo, lido pelo corpo com useSyncExternalStore).
 // Contrato da API e regras: docs/cockpit-prompts/19-configuracao-local.md.
+import { ASSINATURA_VAZIA, type ConfigAssinatura } from "../../comum/assinatura-tecnico";
 
 export interface Campo {
   rotulo: string;
@@ -36,7 +37,7 @@ export interface Cliente {
   cliente_fontes?: Record<string, string>;
 }
 
-export type Secao = "contas" | "links" | "cliente" | "assistente";
+export type Secao = "contas" | "links" | "cliente" | "assistente" | "assinatura";
 export type TipoStatus = "" | "ok" | "erro";
 export interface Status {
   texto: string;
@@ -53,9 +54,11 @@ export interface Estado {
   aberto: boolean;
   atalhos: boolean;
   ocupado: boolean;
+  /** Rascunho da assinatura do técnico (nome e fonte digitados); o valor salvo vem do GET ao abrir. */
+  assinatura: ConfigAssinatura;
   status: Record<Secao, Status>;
   /** Revisão por grupo: muda quando os campos devem voltar ao valor do servidor (como o replaceChildren antigo). */
-  revisao: Record<"contas" | "links" | "cliente" | "chaves", number>;
+  revisao: Record<"contas" | "links" | "cliente" | "chaves" | "assinatura", number>;
 }
 
 const SEM_STATUS: Status = { texto: "", tipo: "" };
@@ -68,8 +71,9 @@ let estado: Estado = {
   aberto: false,
   atalhos: false,
   ocupado: false,
-  status: { contas: SEM_STATUS, links: SEM_STATUS, cliente: SEM_STATUS, assistente: SEM_STATUS },
-  revisao: { contas: 0, links: 0, cliente: 0, chaves: 0 },
+  assinatura: ASSINATURA_VAZIA,
+  status: { contas: SEM_STATUS, links: SEM_STATUS, cliente: SEM_STATUS, assistente: SEM_STATUS, assinatura: SEM_STATUS },
+  revisao: { contas: 0, links: 0, cliente: 0, chaves: 0, assinatura: 0 },
 };
 const ouvintes = new Set<() => void>();
 
