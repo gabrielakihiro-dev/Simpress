@@ -349,6 +349,7 @@ class HistoricoMixin:
                 return {"erro": dados}
             registro = dados if ok and isinstance(dados, dict) else None
         com_s: Optional[Dict[str, Any]] = None
+        # Não busca nem expõe a série com S quando ela é do Sebrae (o guarda não esconde a série Simpress sem S).
         if not serie.startswith("S") and not oculta and not serie_oculta("S" + serie):
             ok_s, dados_s = self._chamar("GET", f"/api/equipamento/S{serie}")
             if ok_s and isinstance(dados_s, dict) and e_macbook(dados_s):

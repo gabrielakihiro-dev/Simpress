@@ -188,5 +188,43 @@ class AcoesEConsultasOcultasTests(unittest.TestCase):
         self.assertNotIn("/api/equipamento/NBG10-001", [c[1] for c in self.fake.calls])
 
 
+class SerieSComSebraeIrmaTests(unittest.TestCase):
+    """XYZ789 (Simpress, ZBook G11) e SXYZ789 (MacBook do Sebrae): o cartão da irmã com S nunca é buscado nem exposto."""
+
+    def setUp(self):
+        cadastro = {
+            "XYZ789": {"serial": "XYZ789", "tipo": "Notebook", "modelo": "HP ZBook G11"},
+            "SXYZ789": {"serial": "SXYZ789", "tipo": "Notebook", "modelo": "MacBook Pro 16"},
+        }
+        patcher = mock.patch("domains.inventory_state.cadastro_sebrae", return_value=situacao_sebrae_do_cadastro(cadastro))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def api(self, *series):
+        fake = FakeExplica({s: registro(s, modelo="MacBook Pro 16" if s.startswith("S") else "HP ZBook G11") for s in series}, {})
+        return SimpressApi(fake), fake
+
+    def test_so_a_serie_simpress_e_visivel(self):
+        self.assertFalse(serie_oculta("XYZ789"))
+        self.assertTrue(serie_oculta("SXYZ789"))
+
+    def test_xyz789_simpress_e_encontrada_nas_duas_ferramentas(self):
+        api, _ = self.api("XYZ789", "SXYZ789")
+        self.assertTrue(api.consultar_equipamento("XYZ789")["encontrado"])
+        self.assertEqual(codigos(api.explicar_divergencia("XYZ789")), ["sem_causa_conhecida"])
+
+    def test_consultar_nao_vaza_o_cartao_do_sebrae_com_s(self):
+        api, fake = self.api("SXYZ789")  # a rota de XYZ789 responde 404
+        resultado = api.consultar_equipamento("XYZ789")
+        self.assertEqual(resultado["encontrado"], False)
+        self.assertNotIn("/api/equipamento/SXYZ789", [c[1] for c in fake.calls])
+
+    def test_explicar_nao_usa_o_cartao_do_sebrae_com_s(self):
+        api, fake = self.api("SXYZ789")
+        resultado = api.explicar_divergencia("XYZ789")
+        self.assertEqual(codigos(resultado), ["ausente_na_simpress"])
+        self.assertNotIn("/api/equipamento/SXYZ789", [c[1] for c in fake.calls])
+
+
 if __name__ == "__main__":
     unittest.main()

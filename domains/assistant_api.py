@@ -253,7 +253,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         ok, dados = self._chamar("GET", f"/api/equipamento/{clean_serial}")
         if ok and isinstance(dados, dict):
             return {"encontrado": True, "equipamento": sanitizar_equipamento(dados)}
-        if not clean_serial.startswith("S") and not serie_oculta("S" + clean_serial):  # MacBook do Sebrae com S também some
+        # Não busca nem expõe a série com S quando ela é do Sebrae (o guarda não esconde a série Simpress sem S).
+        if not clean_serial.startswith("S") and not serie_oculta("S" + clean_serial):
             ok, dados = self._chamar("GET", f"/api/equipamento/S{clean_serial}")
             if ok and isinstance(dados, dict) and e_macbook(dados):
                 resultado = sanitizar_equipamento(dados)
