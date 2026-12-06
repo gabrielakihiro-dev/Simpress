@@ -68,6 +68,12 @@ LIMITES = {"nome": 80, "para": 1000, "cc": 1000, "assunto": 200, "corpo": 4000}
 LIMITE_PESSOA = 200  # Nome da pessoa e Setor do envio (não salvos)
 MAX_CONTATOS = 8
 MAX_TOKENS = 50
+MAX_ENDERECOS = 20
+_EMAIL = r"[^\s@,;<>\"()]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}"
+# ``a@b.com`` ou ``Nome <a@b.com>`` (o formato que a Home F1 grava); nome solto, sem @, não vale.
+PADRAO_ENDERECO = re.compile(rf"{_EMAIL}|[^<>@;,\"\u2028\u2029]+<{_EMAIL}>")
+ASSUNTO_COLETA = "Solicitação de Coleta - NF {nf}"  # igual a ASSUNTO_PADRAO("{nf}") em coleta-pecas/regras-puro.ts
+NOME_MODELO_COLETA = "Coleta de peças"  # igual a MODELO_EMAIL em frontend/src/paineis/coleta-pecas/acoes.ts
 PADRAO_ID = re.compile(r"^[a-z0-9_-]{1,40}$")
 ROTULOS = {
     "nome": "Nome do modelo", "para": "Para", "cc": "Cc", "assunto": "Assunto", "corpo": "Mensagem",
@@ -95,6 +101,7 @@ MSG_OCUPADO = "Já há um e-mail sendo preparado. Aguarde."
 MSG_SEM_ENVIO = "O envio real está desativado neste computador."
 MSG_ANEXO_FALHOU = "O Outlook não conseguiu anexar os arquivos. Nada foi aberto nem enviado; tente de novo."
 # Sem texto aprovado: mensagens técnicas, escolhidas aqui.
+MSG_COLETA_NAO_ENVIA = "A Coleta de peças só abre o e-mail no Outlook; ela não envia."
 MSG_CONFIRMAR = "O envio exige confirmação."
 MSG_MODELOS_ILEGIVEIS = (
     "O arquivo de modelos de e-mail está ilegível e foi preservado. Restaure uma cópia válida antes de alterar os modelos."
@@ -128,11 +135,31 @@ def _texto(valor: Any, chave: str, maximo: int, *, permitidos: str = "") -> str:
     rotulo = ROTULOS[chave]
     if not isinstance(valor, str):
         raise _invalido(f"O campo {rotulo} precisa ser um texto.")
+    if "\n" in permitidos:  # o multipart do navegador manda CRLF nas quebras de linha
+        valor = valor.replace("\r\n", "\n").replace("\r", "\n")
     if any(unicodedata.category(c) == "Cc" and c not in permitidos for c in valor):
         raise _invalido(f"O campo {rotulo} não pode ter caracteres de controle.")
     if len(valor) > maximo:
         raise _invalido(f"O campo {rotulo} passa de {maximo} caracteres.")
     return valor
+
+
+def validar_enderecos(valor: Any, chave: str) -> str:
+    """Para/Cc digitados à mão na Coleta de peças: endereços ``local@dominio.tld`` separados por ``;`` (vazio vale).
+
+    Só a Coleta usa isto: o F1 grava nomes do Entra em para/cc. A mensagem cita o rótulo, nunca o endereço digitado.
+    """
+    texto = _texto(valor, chave, LIMITES[chave])
+    rotulo = ROTULOS[chave]
+    enderecos = [parte.strip() for parte in texto.split(";") if parte.strip()]
+    if len(enderecos) > MAX_ENDERECOS:
+        raise _invalido(f"O campo {rotulo} aceita até {MAX_ENDERECOS} endereços.")
+    if any(unicodedata.category(c) == "Cf" for c in texto) or not all(PADRAO_ENDERECO.fullmatch(e) for e in enderecos):
+        raise _invalido(f"No campo {rotulo}, digite e-mails completos separados por ;.")
+    junto = "; ".join(enderecos)
+    if len(junto) > LIMITES[chave]:  # o "; " acrescenta caracteres depois do limite já conferido
+        raise _invalido(f"O campo {rotulo} passa de {LIMITES[chave]} caracteres.")
+    return junto
 
 
 def _campo_modelo(chave: str, valor: Any) -> str:
@@ -174,6 +201,19 @@ CAMPOS_PADRAO_CABO = {
     "assunto": "Instalação do Cabo de Segurança",
     "corpo": CORPO_CABO,
 }
+
+
+def conta_coleta() -> Optional[str]:
+    """Id da conta cujo e-mail termina em ``@<domínio>`` da Coleta de peças (F2); None sem domínio ou sem essa conta.
+
+    O domínio vem de ``SIMPRESS_OUTLOOK_DOMINIO_COLETA`` ou ``outlook_dominio_coleta`` em config/contas_automacao.json
+    (git-ignorado); sem ele não há padrão, e o domínio nunca fica no código nem na tela (teste de privacidade).
+    """
+    dominio = local_setting("SIMPRESS_OUTLOOK_DOMINIO_COLETA", "outlook_dominio_coleta").lstrip("@").casefold()
+    if not dominio:
+        return None
+    sufixo = "@" + dominio
+    return next((chave for chave, dados in CONTAS_REMETENTE.items() if dados["email"].casefold().endswith(sufixo)), None)
 
 
 def contas_publicas() -> list[dict[str, Any]]:
@@ -325,6 +365,29 @@ class ModelosEmail:
             modelo = self._achar(modelos, modelo_id)
             if "nome" in novos and self._nome_em_uso(modelos, novos["nome"], ignorar=modelo["id"]):
                 raise ErroOutlook(422, MSG_NOME_DUPLICADO, codigo="nome_duplicado")
+            modelo.update(novos)
+            modelo["atualizado_em"] = self._agora()
+            return dict(modelo)
+
+        return self._transacao(acao)
+
+    def salvar_coleta(self, para: Any, cc: Any) -> dict[str, str]:
+        """Grava Para/Cc no modelo da Coleta (criado se faltar, mesmo apagado no F1); assunto, corpo e conta ficam."""
+        novos = {"para": validar_enderecos(para, "para"), "cc": validar_enderecos(cc, "cc")}
+
+        def acao(modelos: list[dict[str, str]]) -> dict[str, str]:
+            modelo = next((m for m in modelos if m["nome"].casefold() == NOME_MODELO_COLETA.casefold()), None)
+            if modelo is None:
+                if len(modelos) >= MAX_MODELOS:
+                    raise ErroOutlook(422, MSG_LIMITE, codigo="limite_modelos")
+                ids = {m["id"] for m in modelos}
+                novo_id = secrets.token_hex(6)
+                while novo_id in ids:
+                    novo_id = secrets.token_hex(6)
+                # Igual ao que a tela cria (acoes.ts): conta da Coleta, ou a padrão, e o assunto padrão com {nf}.
+                modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": conta_coleta() or CONTA_PADRAO,
+                          "para": "", "cc": "", "assunto": ASSUNTO_COLETA, "corpo": "", "atualizado_em": ""}
+                modelos.append(modelo)
             modelo.update(novos)
             modelo["atualizado_em"] = self._agora()
             return dict(modelo)
@@ -512,9 +575,16 @@ class EmailOutlook:
         if not CONTAS_REMETENTE[conta]["email"]:
             rotulo = CONTAS_REMETENTE[conta]["rotulo"]
             raise ErroOutlook(422, MSG_CONTA_NAO_CONFIGURADA.format(rotulo=rotulo), codigo="conta_nao_configurada")
+        origem = dados.get("origem")
+        coleta = origem == "coleta"
+        if origem not in (None, "", "coleta"):
+            raise _invalido("Origem do pedido inválida.")
+        if coleta and modo != "abrir":
+            raise ErroOutlook(422, MSG_COLETA_NAO_ENVIA, codigo="coleta_nao_envia")
+        endereco = validar_enderecos if coleta else lambda v, c: _texto(v, c, LIMITES[c])
         campos = {
-            "para": _texto(dados.get("para") or "", "para", LIMITES["para"]),
-            "cc": _texto(dados.get("cc") or "", "cc", LIMITES["cc"]),
+            "para": endereco(dados.get("para") or "", "para"),
+            "cc": endereco(dados.get("cc") or "", "cc"),
             "assunto": _texto(dados.get("assunto") or "", "assunto", LIMITES["assunto"]),
             "corpo": _texto(dados.get("corpo") or "", "corpo", LIMITES["corpo"], permitidos="\n\t"),
             "nome_pessoa": _texto(dados.get("nome") or "", "nome_pessoa", LIMITE_PESSOA).strip(),

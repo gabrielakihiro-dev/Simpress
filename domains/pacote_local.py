@@ -60,6 +60,7 @@ ALLOWLIST: tuple[str, ...] = tuple(_rel(path) for path in (
     config.ENDPOINT_UPLOAD_FILE,
     config.TEMPLATE_FILE,
     config.INPUT_DIR / "_modelos" / "transferencia.xlsx",  # modelo importado; vence TEMPLATE_FILE
+    config.COLETA_PECAS_MODEL_FILE,  # modelo APOIO_013 da coleta de peças (fora do Git)
     config.EXPORT_MODEL_FILE,
     config.CUSTOM_UNIDADES_FILE,
     config.MODIFIED_APELIDOS_FILE,
@@ -80,6 +81,8 @@ ALLOWLIST: tuple[str, ...] = tuple(_rel(path) for path in (
     config.ASSISTANT_WEB_SEARCH_FILE,
     config.REGIONAL_REPRESENTATIVE_DEFAULTS_FILE,
     config.OUTLOOK_MODELO_CABO_DEFAULTS_FILE,
+    config.COLETA_PECAS_PADROES_FILE,
+    config.COLETA_PECAS_HISTORICO_FILE,
     # Sem constante em core/config.py: os mesmos nomes que main.py e os domínios usam.
     STATE_DIR / "ux_solicitante.json",
     STATE_DIR / "os_observacoes.json",

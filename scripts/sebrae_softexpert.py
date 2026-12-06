@@ -1534,6 +1534,14 @@ def _arquivo_no_modal(frame: "Frame", nome_pdf: str) -> bool:
     return any(campos.nth(i).input_value(timeout=1000).strip() == nome_pdf for i in range(campos.count()))
 
 
+def _rotulo_pdf(pdf: Path) -> str:
+    """LGPD (05/12/2026): o nome do arquivo pode trazer nome de pessoa; log e mensagens levam só "PDF" e o tamanho em bytes."""
+    try:
+        return f"PDF ({pdf.stat().st_size} bytes)"
+    except OSError:
+        return "PDF"
+
+
 def _anexar_pdf(page: "Page", pdf: Path, escritas: List[str]) -> None:
     """Anexo > "+" (Incluir) > modal "Anexo" > arquivo no campo ARQUIVO > Enviar do modal > espera o modal fechar."""
     _ir_para_menu(page, NOME_ANEXO, "Anexo")
@@ -1584,24 +1592,24 @@ def _anexar_pdf(page: "Page", pdf: Path, escritas: List[str]) -> None:
 
     achado = _esperar(page, frame_do_item, ESPERA_ANEXO_MS)
     if achado is None:
-        raise SoftExpertErro(f"Anexo: {pdf.name} não apareceu no campo ARQUIVO do modal; nada foi enviado.")
+        raise SoftExpertErro("Anexo: o PDF não apareceu no campo ARQUIVO do modal; nada foi enviado.")
     # O Enviar do upload é o do modal "Anexo"; qualquer outro "Enviar" da página fica de fora.
     enviar = _conteiner_do_upload(achado, pdf.name).get_by_role("button", name=NOME_ENVIAR_ANEXO).filter(visible=True)
     if enviar.count() != 1:
-        raise SoftExpertErro(f"Anexo: esperado 1 botão Enviar junto de {pdf.name}, achei {enviar.count()}; nada foi clicado.")
+        raise SoftExpertErro(f"Anexo: esperado 1 botão Enviar junto do PDF, achei {enviar.count()}; nada foi clicado.")
     try:
         _rotinas().aguardar_estabilidade_pre_clique(lambda: enviar.count() == 1, "Enviar anexo")
     except _rotinas().RotinaErro as erro:
         raise SoftExpertErro(str(erro)) from erro
     with _liberar_escrita("enviar"):  # "anexo" anotado logo antes do click: se ele falhar depois de enviar, o PDF não sobe de novo
         clicar(enviar, "Enviar anexo", lambda: escritas.append("anexo"))
-    _log(f"Anexo {pdf.name}: Enviar clicado; aguardando concluir.")
+    _log(f"Anexo {_rotulo_pdf(pdf)}: Enviar clicado; aguardando concluir.")
 
     def concluido() -> bool:
         return not _visivel(_conteiner_do_upload(achado, pdf.name))
 
     if not _esperar(page, concluido, ESPERA_ANEXO_MS):
-        raise SoftExpertErro(f"Anexo: o envio de {pdf.name} não terminou em {ESPERA_ANEXO_MS // 1000} s; nada foi finalizado.")
+        raise SoftExpertErro(f"Anexo: o envio do PDF não terminou em {ESPERA_ANEXO_MS // 1000} s; nada foi finalizado.")
 
 
 def _tratar_dialogo_finalizar(inesperados: List[str]) -> Callable[[Any], None]:
@@ -1753,7 +1761,7 @@ def finalizar_chamado(
     if pdf is not None:
         caminho_pdf = Path(pdf)
         if caminho_pdf.suffix.lower() != ".pdf" or not caminho_pdf.is_file() or caminho_pdf.stat().st_size == 0:
-            raise SoftExpertErro(f"{numero}: o anexo {str(pdf)!r} não é um PDF existente e não vazio; nada foi aberto.")
+            raise SoftExpertErro(f"{numero}: o anexo não é um PDF existente e não vazio; nada foi aberto.")  # sem nome nem caminho (LGPD)
     escritas: List[str] = []  # o que já foi gravado no SoftExpert: distingue "nada aconteceu" de "confira lá"
     try:
         return _finalizar(page, numero, texto, caminho_pdf, enviar_email, confirmar_final, escritas)
@@ -1854,7 +1862,7 @@ def _finalizar(
             _anexar_pdf(formulario, pdf, escritas)
             _ir_para_menu(formulario, NOME_ATENDIMENTO_TI, "Atendimento - Chamados TI")
         campos = _ler_atendimento(formulario, descricao, enviar)
-        base = {"campos": campos, "solicitante": solicitante, "enviar_email": enviar, "pdf": pdf.name if pdf else None}
+        base = {"campos": campos, "solicitante": solicitante, "enviar_email": enviar, "pdf": pdf is not None}  # sem o nome do arquivo (LGPD)
         if not confirmar_final:
             captura = _capturar(formulario, numero, "antes_de_finalizar")
             anexo = "; o PDF não foi enviado (só sobe na finalização)" if pdf is not None else ""

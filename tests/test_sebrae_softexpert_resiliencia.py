@@ -566,5 +566,76 @@ class EscritaAntesDoCliqueTests(unittest.TestCase):
                 self.assertEqual(contexto.exception.escritas, ["finalizar"])
 
 
+
+class NomeDoPdfForaDoLogTests(unittest.TestCase):
+    """LGPD (revisão de 05/12/2026): o nome do PDF anexado pode trazer nome de pessoa; nunca vai a log, erro nem resultado."""
+
+    NOME = "Pessoa Ficticia Exemplo"
+
+    def setUp(self):
+        import tempfile
+        self.pasta = Path(tempfile.mkdtemp())
+        self.pdf = self.pasta / f"{self.NOME}.pdf"
+        self.pdf.write_bytes(b"%PDF-1.4\n%fake\n")
+        self.logs: list = []
+
+    def _anexar(self, esperas, contagem=1):
+        conteiner = mock.MagicMock()
+        conteiner.get_by_role.return_value.filter.return_value.count.return_value = contagem
+        with (
+            mock.patch.object(S, "_ir_para_menu"),
+            mock.patch.object(S, "_botao_unico"),
+            mock.patch.object(R, "etapa_resiliente"),
+            mock.patch.object(S, "_esperar", side_effect=list(esperas)),
+            mock.patch.object(S, "_conteiner_do_upload", return_value=conteiner),
+            mock.patch.object(S, "clicar"),
+            mock.patch.object(R, "aguardar_estabilidade_pre_clique"),
+            mock.patch.object(S, "_log", side_effect=self.logs.append),
+        ):
+            S._anexar_pdf(mock.MagicMock(), self.pdf, [])
+
+    def _sem_nome(self, *textos):
+        juntos = " ".join([*self.logs, *textos])
+        self.assertNotIn(self.NOME, juntos)
+        self.assertNotIn(str(self.pasta), juntos)
+
+    def test_envio_concluido_loga_so_pdf_e_tamanho(self):
+        self._anexar([mock.MagicMock(), True])
+        self.assertTrue(any("Anexo PDF" in t and f"{self.pdf.stat().st_size} bytes" in t for t in self.logs), self.logs)
+        self._sem_nome()
+
+    def test_erros_do_anexo_nao_levam_o_nome(self):
+        for nome, esperas, contagem in (("campo", [None], 1), ("enviar", [mock.MagicMock()], 2), ("prazo", [mock.MagicMock(), None], 1)):
+            with self.subTest(nome):
+                with self.assertRaises(S.SoftExpertErro) as contexto:
+                    self._anexar(esperas, contagem)
+                self._sem_nome(str(contexto.exception))
+
+    def test_pdf_invalido_em_finalizar_chamado_nao_leva_o_caminho(self):
+        invalido = self.pasta / f"{self.NOME}.txt"
+        with self.assertRaises(S.SoftExpertErro) as contexto:
+            S.finalizar_chamado(mock.MagicMock(), "UTIC-2026-1", "feito", pdf=invalido)
+        self._sem_nome(str(contexto.exception))
+
+    def test_detalhes_do_resultado_nao_levam_o_nome(self):
+        with (
+            mock.patch.object(S, "_aguardar_lista"),
+            mock.patch.object(S, "_localizar_chamado", return_value=(mock.MagicMock(texto="t"), mock.MagicMock())),
+            mock.patch.object(S, "_abrir_formulario", return_value=mock.MagicMock()),
+            mock.patch.object(S, "_aguardar_estavel"),
+            mock.patch.object(S, "_abrir_aba_registro"),
+            mock.patch.object(S, "_conferir_finalizacao", return_value="API SEBRAE"),
+            mock.patch.object(S, "_ir_para_menu"),
+            mock.patch.object(S, "_preencher_atendimento"),
+            mock.patch.object(S, "_ler_atendimento", return_value={}),
+            mock.patch.object(S, "_capturar", return_value=""),
+            mock.patch.object(S, "_fechar_formulario"),
+            mock.patch.object(S, "_log", side_effect=self.logs.append),
+        ):
+            resultado = S.finalizar_chamado(mock.MagicMock(), "UTIC-2026-1", "feito", pdf=self.pdf, confirmar_final=False)
+        self.assertEqual(resultado["status"], S.STATUS_PRONTO, resultado)
+        self.assertIs(resultado["detalhes"]["pdf"], True)
+        self._sem_nome(repr(resultado))
+
 if __name__ == "__main__":
     unittest.main()

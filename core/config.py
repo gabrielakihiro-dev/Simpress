@@ -203,6 +203,11 @@ REGIONAL_REPRESENTATIVE_DEFAULTS_FILE = STATE_DIR / "representantes_regionais_pa
 # Local (git-ignored, read-only) default text of the Outlook "Modelo 1 - Cabo": any of conta, para, cc, assunto, corpo.
 # Shape: config/outlook_modelo_cabo_padrao.exemplo.json. Without this file the generic code default is used.
 OUTLOOK_MODELO_CABO_DEFAULTS_FILE = STATE_DIR / "outlook_modelo_cabo_padrao.json"
+# Coleta de peças (Transporte F2): modelo local APOIO_013 (fora do Git, tem dados pessoais), dados padrão do formulário
+# e histórico só com data, NF, quantidade, estado e horário (domains/coleta_pecas.py).
+COLETA_PECAS_MODEL_FILE = INPUT_DIR / "_modelos" / "coleta_pecas.xlsx"
+COLETA_PECAS_PADROES_FILE = STATE_DIR / "coleta_pecas_padroes.json"
+COLETA_PECAS_HISTORICO_FILE = STATE_DIR / "coleta_pecas_historico.json"
 # Attachments of one Outlook e-mail live only while it is prepared, in a random subfolder deleted right after. Outside the
 # repository on purpose: never in static/, in the local package, in backups nor in a OneDrive-synced Desktop. Resolved
 # once so the 8.3 short name of %TEMP% (C:\Users\ADMINI~1) never reaches the PowerShell prefix check.

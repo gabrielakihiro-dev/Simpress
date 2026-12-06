@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from dataclasses import replace
@@ -77,8 +78,26 @@ class EstadoTest(unittest.TestCase):
         self.assertNotIn("123.456.789-09", bruto)
         lido = novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
         self.assertEqual([(a["numero"], a["habilitada_em"]) for a in lido], [("UTIC-2026-1099", "26/10/2026, 09:15:00")])
-        self.assertEqual(set(lido[0]), {"numero", "titulo", "habilitada_em"})
+        self.assertEqual(set(lido[0]), {"numero", "titulo", "habilitada_em", "status_dashboard"})
+        self.assertEqual(lido[0]["status_dashboard"], "")
         self.assertEqual(novos.ler_novos(self.caminhos.novos, abertos={"UTIC-2026-1099"})["ausentes_dashboard"], [])
+
+    def test_ausente_com_d_finalizado_no_dashboard_leva_status_dashboard_finalizado(self):
+        ausentes = [{"numero": "UTIC-2026-1099", "titulo": "a", "habilitada_em": ""}, {"numero": "UTIC-2026-1100", "titulo": "b", "habilitada_em": ""}]
+        novos.salvar_novos(self.caminhos.novos, [], [], 0, {}, ausentes_dashboard=ausentes)
+        lido = novos.ler_novos(self.caminhos.novos, finalizados={"UTIC-2026-1100"})["ausentes_dashboard"]
+        self.assertEqual([(a["numero"], a["status_dashboard"]) for a in lido], [("UTIC-2026-1099", ""), ("UTIC-2026-1100", "FINALIZADO")])
+        # aberto no Dashboard vence: sai do aviso mesmo se também constar como finalizado
+        self.assertEqual(novos.ler_novos(self.caminhos.novos, abertos={"UTIC-2026-1100"}, finalizados={"UTIC-2026-1100"})["ausentes_dashboard"][0]["numero"], "UTIC-2026-1099")
+
+    def test_existentes_guardam_finalizados_e_arquivo_antigo_sem_a_chave_le_vazio(self):
+        novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-1"], "d.xlsx", finalizados=["UTIC-2026-1", "UTIC-2026-1"])
+        self.assertEqual(novos.ler_existentes(self.caminhos.existentes)["numeros_finalizados"], frozenset({"UTIC-2026-1"}))
+        novos.salvar_existentes(self.caminhos.existentes, ["UTIC-2026-1"], "d.xlsx")
+        bruto = json.loads(self.caminhos.existentes.read_text(encoding="utf-8"))
+        bruto.pop("numeros_finalizados", None)
+        self.caminhos.existentes.write_text(json.dumps(bruto), encoding="utf-8")
+        self.assertEqual(novos.ler_existentes(self.caminhos.existentes)["numeros_finalizados"], frozenset())
 
     def test_arquivo_sem_ausentes_dashboard_le_lista_vazia(self):
         novos.salvar_novos(self.caminhos.novos, [], [], 0, {})

@@ -1250,3 +1250,13 @@ test("Consultas encadeadas: a lista mostra a contagem e cada ferramenta uma vez,
     expect(audit.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })), theme).toEqual([]);
   }
 });
+
+test("abrir_coleta_pecas: o Assistente abre F2 Transporte na Coleta de peças", async ({ page }) => {
+  await mockAssistente(page, { estado: PRONTO, mensagem: { texto: "Abri a Coleta de peças.", ferramentas: ["abrir_coleta_pecas"], pendente: null } });
+  await page.route("**/api/coleta-pecas/padroes", route => route.fulfill({ json: { padroes: {}, origem: "modelo", padroes_modelo: {}, modelo: "ok", arquivo_invalido: false } }));
+  await page.goto("/");
+  await abrirAssistente(page);
+  await page.locator("#assistente-texto").fill("abra a coleta de peças");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#coleta-titulo")).toBeVisible();
+});

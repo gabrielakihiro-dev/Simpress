@@ -6,7 +6,11 @@ Desenho: https://claude.ai/artifact/WY2S1AXYTDGqg5vVwjGLpB
 (8 quadros: coleta, dados padrão, e-mail com anexos e celular, cada um no tema claro e no escuro).
 **Aprovado pelo usuário em 04/12/2026** (decisões 1 a 7 da seção 9, com os acréscimos abaixo).
 
-> **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) pendente e deve seguir esta cópia.
+> **Status (04/12/2026):** PR 1 (anexos na Home F1) implementado. PR 2 (Coleta de peças) implementado, aguardando revisão.
+>
+> **Status do PR 2 (05/12/2026, conferido no código):** fora deste PR, sem tela: `Coletas geradas` (a tela de histórico; o arquivo `data/state/coleta_pecas_historico.json` já é gravado a cada geração, mas não há tela para vê-lo), o seletor `Modelo de e-mail` e `Editar modelos de e-mail`. O modelo de e-mail "Coleta de peças" é criado de novo se for excluído e o localStorage for limpo (sinalizador `simpress_coleta_modelo_email_criado`). O assunto `Solicitação de Coleta - NF {nf}` aparece com `{nf}` literal se o modelo for aberto na Home F1, porque só a Coleta troca o `{nf}` pelo número da NF.
+>
+> **Ajustes do PR 2 (05/12/2026):** Transporte (botão e tecla T) abre a Transferência; "Gerar planilha" fica desativado até os dados padrão carregarem (`Tentar ler os dados padrão de novo` libera); geração que falha invalida a planilha anterior; falha no modelo de e-mail abre o e-mail com o assunto padrão; "Voltar ao modelo da planilha" fica desativado sem modelo válido; Ctrl+Enter e campos da Coleta não tocam no rascunho da Transferência. Detalhes: `docs/cockpit-prompts/04-transporte-tres-colunas.md` e `docs/guias/manual_usuario.md` §6A.
 
 ## Registro da aprovação (04/12/2026)
 
@@ -131,7 +135,8 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
 - Se o Outlook não abrir, a planilha continua baixada e a tela diz o motivo; nada se perde.
 - Modelo de e-mail "Coleta de peças": o sistema cria na primeira vez, se não existir; se você excluir, o e-mail abre só
   com o assunto padrão (`Solicitação de Coleta - NF <número>`) e corpo vazio. Como `outlook_email_modelos.json`
-  está fora do backup hoje, isso não muda.
+  está fora do backup hoje, isso não muda. O botão "Salvar modelo" (05/12/2026) recria o modelo excluído, com a conta da
+  Coleta (ou a padrão) e esse assunto; ele grava só Para e Cc.
 
 ## 7. Anexos no e-mail pelo Outlook (Home F1 e Coleta)
 
@@ -195,6 +200,8 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
    - `Planilha baixada no celular.` / `Planilha baixada no celular. E-mail aberto no Outlook do computador, com a planilha anexada.`
    - Assunto padrão do e-mail: `Solicitação de Coleta - NF <número>`
    - `O arquivo gerado sai só com a aba APOIO_013.` (aviso na prévia)
+   - `Salvar modelo` (botão), `Modelo do e-mail salvo.` e a dica `Separe os endereços com ;` (campos Para e Cc, 05/12/2026)
+   - `Não foi possível ler o modelo do e-mail; o botão Salvar modelo fica desligado.` (leitura do modelo falhou)
    - `Planilha Exportada com Sucesso!` (já aprovado)
 7. Assistente (F9): nesta primeira versão só explica e abre a tela de coleta; não gera planilha, não anexa e não envia.
 

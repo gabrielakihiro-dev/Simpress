@@ -28,78 +28,64 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 11 partes desde a react-final-3 (17/11/2026): o shard 1 passou de 15 min na #282. Pela soma de testes do
-        # run 44160983306, o 11 recebeu react-g9 e react-bf4 (do 1), react-g7b e ticket-requests (do 8) e react-g2
-        # (do 10): previsão de teste 1 ~6,9 · 8 ~11,0 · 10 ~9,9 · 11 ~5,3 min, mais ~1,4 min de preparo.
-        # Antes: 10 partes de ~11 min de teste (~12,4 min de job, com ~1,4 min de preparo); limite do usuário: 15 min.
-        # Com 8 partes a soma (~110 min) dava ~15 por parte: o run 43809541042 de 16/11/2026 teve job 6 com 17,5 min.
-        # Divisão pelo tempo de relógio de cada spec nesse run (desktop + mobile; react-g10 estimado em ~2 min):
-        # previsão de job 1 ~12,4 · 2 ~12,3 · 3 ~12,5 · 4 ~12,7 · 5 ~12,3 · 6 ~13,5 · 7 ~12,4 · 8 ~12,3 · 9 ~12,6 · 10 ~12,4.
-        # react-g7b.spec.cjs (G7b, ~1,3 min local) entrou no 6, o menor (~12,2 antes dele).
-        # react-g9.spec.cjs (G9, ~1 min local) entrou no 1, o menor no run 43819394801 do G10 (8,4 min).
-        # Spec novo: some-o ao grupo de menor soma e reconfira os tempos na CI; o teste avisa se faltar.
-        # react-bf1.spec.cjs foi adicionado ao shard 2, um dos menores pela última medição de relógio.
-        # react-bf2.spec.cjs (BF2, ~0,8 min local) foi adicionado ao shard 5, um dos menores (~12,3) sem spec novo recente.
-        # BF3 (run 43940572955 da main): o shard 6 passou de 15 min (15m17), então react-g7b.spec.cjs foi
-        # para o 8 (8m58); react-bf3.spec.cjs (~2,3 min local, desktop + mobile) entrou no 9, um dos menores
-        # no run 43962071291 (9,7 min), para não somar com o react-bf2 no 5.
-        # react-bf4.spec.cjs (BF4, desktop + mobile) entrou no 1, o menor no run 44006280253 da main (7m57; o 10 teve 8m08).
-        # react-final-c.spec.cjs (React final C, desktop + mobile, 10 testes) entrou no 10, o segundo menor nesse run; reconfira na CI.
-        # 12 partes (17/11/2026, revisão do PR #284): os 6 testes "OS nova sugerida" saíram do sebrae-dashboard (9) para o
-        # chamados-os (7). O 12 leva chamados-os e ux-chamados (do 7), react-bf2 (do 5) e react-infra (do 6).
-        # Divisão sem medição nova: reconfira na CI.
-        # pacote-local.spec.cjs (Pacote local, 26/11/2026, 12 testes desktop + mobile, ~1 min local) entrou no 1; reconfira na CI.
-        # react-b2.spec.cjs (Bloco 4c B2, 29/11/2026, 3 testes desktop + mobile, ~10 s local) entrou no 4; reconfira na CI.
-        # react-cartao-equipamento.spec.cjs (E2-B4, 8 testes desktop + mobile, ~40 s local) entrou no 12, o menor no run 47034956022
-        # da main (6m06; o 11 teve 7m15); reconfira na CI.
-        # react-transporte.spec.cjs (E2-B5, 12 testes; 13 desde o E2-B6, 26 execuções em desktop + mobile, ~1 min local) entrou no 12: base 6m06
-        # (medida antes do react-cartao-equipamento, ~40 s, e do react-transporte, ~1 min) + ~1m40 = ~7m46 estimados, acima do 11 (7m15) e
-        # longe do teto de 30 min; a CI deve reconfirmar e, se o 12 passar a ser o maior, mover um spec.
+        # 12 partes balanceadas por tempo de relógio (04/12/2026): mediana de 3 runs da main por spec (desktop + mobile),
+        # distribuídas pelo algoritmo guloso "maior primeiro, no shard menos carregado" (LPT). Cada parte soma ~10,6 min de teste
+        # (de 637 a 640 s; antes, de 309 a 1001 s) mais ~1,5 min de preparo (~88 s), ou seja, ~12,1 min por job.
+        # sebrae-dashboard.spec.cjs (~848 s sozinho; shard 9 levava ~18 min) foi dividido em duas metades de ~7 min, que dividem
+        # os helpers em tests/e2e/support/sebrae-dashboard.cjs: sebrae-dashboard.spec.cjs (lista, finalização, SharePoint,
+        # rascunho e leitura de antigos; ~422 s) e sebrae-dashboard-destaques-finalizados.spec.cjs (chips, cartão do antigo,
+        # destaques, conflitos, envio e finalizados; ~436 s).
+        # Spec novo (ou que ficou lento): some a mediana dele ao shard de menor soma (ou refaça o LPT com as medianas novas) e
+        # reconfira os tempos na CI; o teste tests/frontend/test_ui_browser_shards.cjs falha se o spec ficar fora das listas ou repetido.
+        # Teto fixo do usuário: 30 min por parte (timeout-minutes); passar de 15 min é aceito.
+        # Soma estimada de teste por shard (s): 1 640 · 2 640 · 3 639 · 4 639 · 5 639 · 6 638 · 7 638 · 8 638 · 9 638 · 10 638 · 11 638 · 12 637.
         include:
           - shard: 1
             specs: >-
-              assistente.spec.cjs resumo-os.spec.cjs regional-representative.spec.cjs cursor.spec.cjs
-              saude-local.spec.cjs
-              pacote-local.spec.cjs
+              monthly-report.spec.cjs react-g4.spec.cjs react-g2.spec.cjs react-transporte.spec.cjs
+              info-tips-resumo.spec.cjs origin-contact.spec.cjs
           - shard: 2
             specs: >-
-              backups-regionais.spec.cjs react-g5.spec.cjs react-g6.spec.cjs alias-history.spec.cjs
-              theme-toggle.spec.cjs react-bf1.spec.cjs
+              cockpit-tools.spec.cjs coleta-pecas.spec.cjs react-bf1.spec.cjs react-g7b.spec.cjs cursor.spec.cjs
           - shard: 3
             specs: >-
-              cockpit-layout.spec.cjs dossie-equipamento.spec.cjs info-tips-ferramentas.spec.cjs
-              react-g3.spec.cjs busca-unificada.spec.cjs
+              info-tips-todos.spec.cjs os-subabas.spec.cjs busca-unificada.spec.cjs
+              regional-representative.spec.cjs react-final-c.spec.cjs
           - shard: 4
             specs: >-
-              cockpit-tools.spec.cjs react-g4.spec.cjs outlook-email.spec.cjs outlook-email-anexos.spec.cjs configuracao-local.spec.cjs
-              react-b2.spec.cjs
+              ui.spec.cjs chrome-automation.spec.cjs pacote-local.spec.cjs info-tips-ferramentas.spec.cjs
+              react-g3.spec.cjs
           - shard: 5
             specs: >-
-              info-tips-todos.spec.cjs react-piloto.spec.cjs color-contrast.spec.cjs
-              endpoint-lookup.spec.cjs asset-updates.spec.cjs
+              lembretes.spec.cjs react-bf2.spec.cjs theme-toggle.spec.cjs
           - shard: 6
             specs: >-
-              lembretes.spec.cjs chrome-automation.spec.cjs react-g1.spec.cjs origin-contact.spec.cjs
+              assistente.spec.cjs react-g6.spec.cjs saude-local.spec.cjs configuracao-local.spec.cjs
+              react-historico-apelidos.spec.cjs react-regras-chamados.spec.cjs
           - shard: 7
             specs: >-
-              monthly-report.spec.cjs cobertura.spec.cjs react-g10.spec.cjs
-              react-historico-apelidos.spec.cjs react-contatos-regionais.spec.cjs
+              asset-updates.spec.cjs react-infra.spec.cjs react-g7.spec.cjs termos.spec.cjs react-g9.spec.cjs
+              react-bf4.spec.cjs color-contrast.spec.cjs
           - shard: 8
             specs: >-
-              react-g7.spec.cjs termos.spec.cjs os-subabas.spec.cjs react-g8.spec.cjs
+              alias-history.spec.cjs react-cartao-equipamento.spec.cjs
+              sebrae-dashboard-destaques-finalizados.spec.cjs react-g10.spec.cjs
           - shard: 9
             specs: >-
-              sebrae-dashboard.spec.cjs info-tips-resumo.spec.cjs react-bf3.spec.cjs
+              cockpit-layout.spec.cjs react-bf3.spec.cjs react-g8.spec.cjs react-g1.spec.cjs
+              endpoint-lookup.spec.cjs
           - shard: 10
             specs: >-
-              ui.spec.cjs ux-ticket.spec.cjs first-access.spec.cjs react-final-c.spec.cjs
+              backups-regionais.spec.cjs dossie-equipamento.spec.cjs ux-ticket.spec.cjs
+              outlook-email-anexos.spec.cjs ux-chamados.spec.cjs react-b2.spec.cjs
           - shard: 11
             specs: >-
-              react-g9.spec.cjs react-bf4.spec.cjs react-g7b.spec.cjs ticket-requests.spec.cjs react-g2.spec.cjs
+              sebrae-dashboard.spec.cjs outlook-email.spec.cjs react-piloto.spec.cjs first-access.spec.cjs
+              ticket-requests.spec.cjs
           - shard: 12
             specs: >-
-              chamados-os.spec.cjs ux-chamados.spec.cjs react-bf2.spec.cjs react-regras-chamados.spec.cjs react-infra.spec.cjs
-              react-cartao-equipamento.spec.cjs react-transporte.spec.cjs
+              chamados-os.spec.cjs cobertura.spec.cjs react-g5.spec.cjs resumo-os.spec.cjs
+              react-contatos-regionais.spec.cjs
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

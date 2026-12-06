@@ -490,7 +490,7 @@ class LeituraTest(unittest.TestCase):
         self.assertNotIn("Ana Souza", bruto)
         self.assertNotIn('"texto"', bruto)
         ausentes = sebrae_novos.ler_novos(self.caminhos.novos)["ausentes_dashboard"]
-        self.assertEqual(ausentes, [{"numero": "UTIC-2026-0002", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00"}])
+        self.assertEqual(ausentes, [{"numero": "UTIC-2026-0002", "titulo": "Impressora sem conexão", "habilitada_em": "26/10/2026, 09:15:00", "status_dashboard": ""}])
 
     def test_linha_aberta_de_chave_linha_n_nao_vira_ausente_no_dashboard(self):
         # UTIC repetido no Dashboard (linha antiga FINALIZADO + linha nova EM ABERTO): a aberta tem chave linha:<n>

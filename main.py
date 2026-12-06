@@ -97,6 +97,9 @@ from core.config import (
     REGIONAL_REPRESENTATIVE_DEFAULTS_FILE,
     OUTLOOK_MODELO_CABO_DEFAULTS_FILE,
     OUTLOOK_ANEXOS_TMP_DIR,
+    COLETA_PECAS_MODEL_FILE,
+    COLETA_PECAS_PADROES_FILE,
+    COLETA_PECAS_HISTORICO_FILE,
 )
 from core.limpeza_temporarios import limpar_pastas_anexos_outlook
 from routers.inventory_history import (
@@ -246,6 +249,7 @@ from domains import outlook_anexos
 from routers.assinatura_tecnico import create_assinatura_tecnico_router
 from domains.lembretes import ler_resumo_agendados
 from routers.lembretes import create_lembretes_router
+from routers.coleta_pecas import create_coleta_pecas_router
 from routers.modelos_chamado import create_modelos_chamado_router
 from domains.ux_ticket import TicketsUX
 from domains.ux_ticket_browser import conectar_ux_ticket
@@ -1643,6 +1647,9 @@ app.include_router(create_outlook_mail_router(
     STATE_DIR / "outlook_email_modelos.json", ENTRA_USERS_FILE, arquivo_padrao_cabo=OUTLOOK_MODELO_CABO_DEFAULTS_FILE,
 ))
 app.include_router(create_lembretes_router(STATE_DIR / "lembretes.json"))
+app.include_router(create_coleta_pecas_router(
+    COLETA_PECAS_MODEL_FILE, COLETA_PECAS_PADROES_FILE, COLETA_PECAS_HISTORICO_FILE,
+))
 # Versionado de propósito: o padrão salvo pelo usuário entra no próximo commit.
 app.include_router(create_modelos_chamado_router(BASE_DIR / "config" / "modelos_chamado.json"))
 app.include_router(create_assinatura_tecnico_router(STATE_DIR / "assinatura_tecnico.svg"))
