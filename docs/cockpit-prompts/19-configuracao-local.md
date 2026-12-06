@@ -79,7 +79,20 @@ Arquivo ilegível (26/11/2026): se `config/cliente.json` ou `config/representant
 | CNPJ de faturamento | formato `00.000.000/0000-00` (já existe) e, novo, dígito verificador válido |
 | Séries do Sebrae fora das comparações | lista, uma por linha; letras e dígitos maiúsculos (já existe) |
 
-### Seção 3: Assistente com IA (`.env`)
+### Seção 3: Assinatura do técnico (06/12/2026)
+
+Assinatura do técnico do Termo de Entrega e do Termo de Devolução (detalhes e impressão em `17-termos.md`, "Assinatura do técnico"). Salva sozinha, com o botão `Salvar assinatura do técnico`. Não entra no cartão da prontidão nem no Assistente.
+
+| Campo | Comportamento |
+|---|---|
+| Nome completo do técnico | Texto, até 60 caracteres, sem espaços nas pontas, sem caractere de controle ou de formatação. Obrigatório quando a origem é `Fonte`. |
+| Origem da assinatura | `Fonte` (o nome digitado, em fonte cursiva) ou `Imagem` (o SVG `data/state/assinatura_tecnico.svg`, como antes). Sem arquivo, vale `Imagem`. |
+| Fonte padrão | Grupo de cinco cartões (`radiogroup`), cada um com prévia do nome: Herr Von Muellerhoff (padrão), Mrs Saint Delafield, Great Vibes, Alex Brush, Homemade Apple. |
+
+- Gravado em `data/state/assinatura_tecnico.json` (fora do Git). Ausente ou inválido = origem `Imagem`.
+- Erros: 422 em português, sem repetir o nome digitado.
+
+### Seção 4: Assistente com IA (`.env`)
 
 | Campo | Comportamento |
 |---|---|
@@ -117,6 +130,8 @@ Todos os endpoints exigem o cookie `simpress_sessao_<porta>` e o cabeçalho `X-S
 | `GET` e `PUT /api/config/cliente` (já existem) | lê e grava `config/cliente.json` |
 | `PUT /api/config/local/assistente` | grava as chaves no `.env`; corpo vazio numa chave mantém o valor |
 | `DELETE /api/config/local/assistente/{chave}` | remove a chave do `.env` |
+| `GET /api/config/local/assinatura` | lê `data/state/assinatura_tecnico.json`: `{origem, nome, fonte}`; ausente ou inválido = `{origem: "imagem", nome: "", fonte: "herr-von-muellerhoff"}`. Não entra em `GET /api/config/local` |
+| `PUT /api/config/local/assinatura` | grava `{origem, nome, fonte}` (sem campos extras); 422 em português sem repetir o nome |
 
 Erros de validação: 422 com o campo e a mensagem, sem repetir o valor recebido.
 
@@ -128,6 +143,7 @@ Erros de validação: 422 com o campo e a mensagem, sem repetir o valor recebido
 - Chave de IA vinda de variável de ambiente não é gravada nem removida pelo site (422, nada muda; a mensagem traz só o rótulo): altere a variável.
 - `Usar também no Outlook` desmarcado remove o espelho `outlook_email_*` quando ele é igual à conta, mesmo com o campo em branco; espelho diferente da conta (escolhido à mão) fica. Caixa ausente no pedido, com o campo em branco, não mexe no espelho. Conta vinda de variável de ambiente nunca é copiada para o espelho do arquivo com o campo em branco.
 - O log registra só `configuracao_local: <seção> gravada`, sem valores.
+- A assinatura também faz backup antes de sobrepor, em `data/state/config_backups/` (`assinatura_tecnico.json.<AAAAMMDD-HHMMSS>.bak`, 5 mais recentes), com gravação atômica. O log grava só `configuracao_local: assinatura gravada`.
 
 ## Quando a automação passa a usar o valor novo
 
@@ -144,6 +160,7 @@ O `.env` é lido em cada carga de `OpenRouterSettings.load` (`read_env_file`), s
 - Nenhum e-mail, nome ou CNPJ real em código, testes, docs, PR ou log. Testes usam `@exemplo.invalid`.
 - Nada de dado pessoal em `static/**`; o front recebe os valores só pela API.
 - `git status` não pode mostrar `config/*.json`, `.env` nem os backups.
+- Nome da assinatura do técnico: nunca em log, storage do navegador, `static/**` nem testes (os testes usam nome sintético).
 
 ## Assistente (F9)
 
@@ -291,7 +308,7 @@ Entra (allowlist fixa em `domains/pacote_local.py`, `ALLOWLIST`, e pastas inteir
 
 - **Configurações** (`config/`): `cliente.json`, `contas_automacao.json` (contas e links das automações, sem senha), `contato_origem.json`, `representantes_regionais.json`.
 - **Planilhas atuais:** `EquipamentosDetalhes_atual.xlsx`, `InvAllComputersSummary_atual.xlsx`, `(MODELO) - TRANSFERENCIA SIMPRESS.xlsx`, `data/planilhas_entrada/_modelos/transferencia.xlsx` (modelo importado, vence o modelo padrão), `data/planilhas_entrada/_modelos/coleta_pecas.xlsx` (modelo da coleta de peças, se existir) e `modelos/EquipamentosDetalhes-exportacao.xlsx` (se existir).
-- **Dados do estado** (`data/state/`): unidades, apelidos modificados, usuários manuais e a pendência de usuário (`usuarios_pendencias.json`, par dos manuais), usuários do Entra, nomes manuais, hostnames removidos, histórico de alterações, histórico de comparações (o que o Resumo usa), histórico de transferências, cobertura e cobertura arquivada, backups regionais (decisões), configurações do Assistente (instruções, notas, busca na web), representantes e modelo de cabo padrão, solicitante do UX, observações de OS, vínculos de chamados e OS, códigos de PowerShell, lembretes, observações do Sebrae, chamados do Sebrae já encerrados (sem texto nem nome), padrões e histórico da coleta de peças (`coleta_pecas_padroes.json`, `coleta_pecas_historico.json`, este só com data, NF, quantidade, estado e horário) e `historico_chamados.json` (relatório de chamados e OS).
+- **Dados do estado** (`data/state/`): unidades, apelidos modificados, usuários manuais e a pendência de usuário (`usuarios_pendencias.json`, par dos manuais), usuários do Entra, nomes manuais, hostnames removidos, histórico de alterações, histórico de comparações (o que o Resumo usa), histórico de transferências, cobertura e cobertura arquivada, backups regionais (decisões), configurações do Assistente (instruções, notas, busca na web), representantes e modelo de cabo padrão, solicitante do UX, observações de OS, vínculos de chamados e OS, códigos de PowerShell, lembretes, observações do Sebrae, chamados do Sebrae já encerrados (sem texto nem nome), assinatura do técnico (`assinatura_tecnico.json`), padrões e histórico da coleta de peças (`coleta_pecas_padroes.json`, `coleta_pecas_historico.json`, este só com data, NF, quantidade, estado e horário) e `historico_chamados.json` (relatório de chamados e OS).
 - **Anexos do Sebrae** (pasta `data/state/sebrae_anexos/`, em `PASTAS`): PDFs anexados aos chamados, no formato `<chamado>/<versão>/<nome>.pdf` ou no legado `<chamado>/<nome>.pdf`. Entram só os PDFs de chamado em aberto e não finalizado (filtro em Exportar). Atenção: os nomes dos arquivos e o conteúdo dos PDFs têm dado pessoal, sem máscara. Podem deixar o `.zip` grande; o limite de 300 MB vale. Validação de conteúdo: PDF válido (ver Exportar), e também o limite de 60 MB por arquivo, o de 300 MB no total e o SHA-256. Em outra máquina, o `sebrae_finalizacao.json` (fora do pacote) não vem junto, então os PDFs voltam como arquivo solto, sem vínculo com o chamado. Isso também acontece com o PDF trocado ou removido depois da exportação.
 - **Anotações pendentes do histórico** (pasta `data/state/anotacoes_historico_pendentes/`, em `PASTAS`): anotações ainda não publicadas na pasta compartilhada (só `.json` com registro válido de anotação). Restauradas, são publicadas pela sincronização normal do app. Revisões são imutáveis, então republicar uma que já existe não muda nada.
 
@@ -337,6 +354,9 @@ Nota: a tupla `FORA` existe para documentar. A inclusão no pacote é decidida s
 - Backend: validação (CNPJ, contrato, e-mail, usuário, URL), gravação atômica com backup, segredo nunca devolvido nem logado, chave vazia mantém a atual, variável de ambiente deixa o campo só leitura, 401 sem cookie, status Pendente lista o que falta.
 - Front (Playwright): `tests/e2e/react-g2.spec.cjs`, "Configuração local em React: comportamento" (campos gerados da API, chave vazia e nunca exibida, payloads, 422 sem toast, foco ao fechar, duplo clique, `Remover chave` com confirmação) e baselines de screenshot em 390 e 1366 px, claro e escuro. Substitui o antigo `tests/frontend/test_configuracao_local.cjs` (DOM falso).
 - E2E: `tests/e2e/configuracao-local.spec.cjs` com a API simulada e com estado: Pendente lista o que falta, preencher e salvar deixa Em dia, a chave some do campo, validação do cliente, `Remover chave` com confirmação, auditoria axe do modal e ausência de rolagem horizontal de 320 a 2560 px nos dois temas. As capturas (painel e modal, claro e escuro) saem só com `SIMPRESS_CAPTURAS_DIR=<pasta fora de static/>` definida; o teste que as salva é pulado sem ela.
+
+- Assinatura do técnico: `tests/test_assinatura_fonte.py` (ausente ou corrompido devolve o padrão; PUT válido grava e GET lê; 422 sem repetir o nome; origem imagem aceita nome vazio; log sem o nome) e `tests/e2e/configuracao-local.spec.cjs` (cinco prévias, escolha da fonte por setas, salvar, 422 com mensagem).
+- Os snapshots `*-win32.png` de `configuracao-local` no `react-g2` ficam desatualizados até o usuário regravar no Windows (`docs/desenvolvimento/regras-agentes.md`, "Capturas de referência win32").
 
 ## Documentos alinhados
 
