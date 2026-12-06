@@ -127,6 +127,18 @@ class AcoesEConsultasOcultasTests(unittest.TestCase):
             self.assertFalse(serie_oculta("ABC123"))  # c: sem S, não-MacBook
         self.assertEqual(len(self.fake.calls), 1)
 
+    def test_alias_do_macbook_nao_esconde_serie_simpress_que_ja_esta_no_cadastro(self, _):
+        cadastro = {
+            "XYZ789": {"serial": "XYZ789", "tipo": "Notebook", "modelo": "HP ZBook G11"},  # Simpress
+            "SXYZ789": {"serial": "SXYZ789", "tipo": "Notebook", "modelo": "MacBook Pro 16"},  # MacBook do Sebrae
+        }
+        mapa = situacao_sebrae_do_cadastro(cadastro)
+        self.assertTrue(mapa["SXYZ789"])
+        self.assertFalse(mapa["XYZ789"])  # a guarda `alias not in situacao` impede o alias de sobrescrever
+        with mock.patch("domains.inventory_state.cadastro_sebrae", return_value=mapa):
+            self.assertFalse(serie_oculta("XYZ789"))
+            self.assertTrue(serie_oculta("SXYZ789"))
+
     def test_vinculos_os_escondem_a_serie_do_sebrae_com_e_sem_filtro(self, _):
         with mock.patch.object(SimpressApi, "_vinculos_os", return_value=(True, [
                 {"serie": "NBG10-001", "os": "1", "chamado": "UTIC-2026-1", "fonte": "oracle"},

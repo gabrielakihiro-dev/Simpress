@@ -887,7 +887,7 @@ def _talvez_encerrar_demanda(estado: Estado, ctx: Contexto, demanda_id: Any) -> 
     entregues = sum(
         1 for m in visivel["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") in MOVIMENTACAO_ENTREGUE
     )
-    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão.
+    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão na visão visível (reserva/movimentação de série escondida fica como está).
     # Movimentação recebida a mais não impede (N=1 com 2 entregues encerra).
     pendente = any(
         r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera") for r in visivel["reservas"].values()
