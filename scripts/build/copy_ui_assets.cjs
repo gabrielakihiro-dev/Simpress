@@ -100,4 +100,36 @@ const fontCss = `
 }
 `.trimStart();
 
-fs.writeFileSync(path.join(vendorDir, "fonts.css"), fontCss, "utf8");
+// Fontes cursivas da assinatura do tecnico (Configuracao local): so os subsets latin e latin-ext, pesos estaticos.
+const signatureFonts = [
+  ["herr-von-muellerhoff", "Herr Von Muellerhoff"],
+  ["mrs-saint-delafield", "Mrs Saint Delafield"],
+  ["great-vibes", "Great Vibes"],
+  ["alex-brush", "Alex Brush"],
+  ["homemade-apple", "Homemade Apple"],
+];
+let signatureCss = "";
+for (const [id, family] of signatureFonts) {
+  const packageName = `@fontsource/${id}`;
+  const packageCss = fs.readFileSync(path.join(root, "node_modules", packageName, "400.css"), "utf8");
+  for (const subset of ["latin-ext", "latin"]) {
+    const file = `${id}-${subset}-400-normal.woff2`;
+    if (!fs.existsSync(path.join(root, "node_modules", packageName, "files", file))) continue;
+    const block = packageCss.match(new RegExp(`/\\* ${id}-${subset}-400-normal \\*/\\s*@font-face \\{[^}]*\\}`));
+    const range = block && block[0].match(/unicode-range:\s*([^;]+);/);
+    if (!range) throw new Error(`unicode-range ausente: ${id} ${subset}`);
+    copyPackageFile(packageName, `files/${file}`, `fonts/${file}`);
+    signatureCss += `@font-face {
+  font-family: "${family}";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/static/vendor/fonts/${file}") format("woff2");
+  unicode-range: ${range[1]};
+}
+`;
+  }
+  copyPackageFile(packageName, "LICENSE", `LICENSE-fontsource-${id}.txt`);
+}
+
+fs.writeFileSync(path.join(vendorDir, "fonts.css"), fontCss + signatureCss, "utf8");

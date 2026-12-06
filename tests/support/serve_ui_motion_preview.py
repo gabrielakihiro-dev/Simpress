@@ -118,6 +118,9 @@ def origin_contact_config():
             "cliente_configurado": client["cliente_configurado"], "modelo_transferencia_disponivel": True}
 
 
+# Assinatura do técnico (GET/PUT /api/config/local/assinatura), em memória.
+FIXTURE_ASSINATURA = {"origem": "imagem", "nome": "", "fonte": "herr-von-muellerhoff"}
+
 # Regional representatives edited by the user, in memory only (GET/PUT/DELETE /api/config/representantes-regionais).
 regional_changes = {}
 REGIONAL_FIELDS = ("nome", "email", "telefone", "horario", "almoco", "pausaDuracao")
@@ -1044,6 +1047,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"annotation": DEMO_ANNOTATION})
         elif path == "/api/unidades":
             self.send([])
+        elif path == "/api/config/local/assinatura":
+            self.send(FIXTURE_ASSINATURA)
         elif path == "/api/config/transferencia":
             self.send(origin_contact_config())
         elif path == "/api/config/cliente":
@@ -1179,6 +1184,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         global DEMO_ANNOTATION
         path = urlsplit(self.path).path
+        if path == "/api/config/local/assinatura":
+            size = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(size) or b"{}")
+            nome = str(payload.get("nome") or "").strip()
+            if payload.get("origem") not in ("fonte", "imagem") or len(nome) > 60 or (payload["origem"] == "fonte" and not nome):
+                self.send({"detail": "Assinatura inválida."}, 422)
+            else:
+                FIXTURE_ASSINATURA.update({"origem": payload["origem"], "nome": nome, "fonte": payload.get("fonte") or FIXTURE_ASSINATURA["fonte"]})
+                self.send(FIXTURE_ASSINATURA)
+            return
         if path == "/api/operacoes/chamados/observacoes":
             size = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(size) or b"{}")
