@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { abrirEmailComPlanilha, baixar, gerarPlanilha, acharModelo, lerConfigEmail, lerPadroes, salvarModeloEmail, salvarPadroes, type Conta, type Planilha } from "./acoes";
+import { abrirEmailComPlanilha, baixar, CONTA_COLETA, gerarPlanilha, acharModelo, lerConfigEmail, lerPadroes, salvarModeloEmail, salvarPadroes, type Conta, type EstadoPecas, type Planilha } from "./acoes";
 import type { ApiFetchError } from "../../api";
 import {
   CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
@@ -80,7 +80,6 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [tentativa, setTentativa] = useState(0);
   const [contas, setContas] = useState<Conta[]>([]);
   const [contaServidor, setContaServidor] = useState<string | null>(null);
-  const [contaEscolhida, setContaEscolhida] = useState("");
   const [padroes, setPadroes] = useState<Valores>(vazios);
   const [modelo, setModelo] = useState<Valores>(vazios);
   const [situacaoModelo, setSituacaoModelo] = useState<"ok" | "ausente" | "invalido" | "ilegivel">("ok");
@@ -88,7 +87,8 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [valores, setValores] = useState<Valores>(vazios);
   const [rascunho, setRascunho] = useState<Valores>(vazios);
   const [data, setData] = useState("");
-  const [estado, setEstado] = useState<"NOVAS" | "USADAS">("NOVAS");
+  const [estado, setEstado] = useState<EstadoPecas>("NOVAS");
+  const [estadoPadrao, setEstadoPadrao] = useState<EstadoPecas>("NOVAS"); // o salvo em "Salvar como padrão"
   const [nf, setNf] = useState("");
   const [quantidade, setQuantidade] = useState("");
   const [peso, setPeso] = useState("");
@@ -115,7 +115,9 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setSituacaoModelo(resposta.modelo);
     setArquivoInvalido(resposta.arquivo_invalido);
     setRascunho(p);
-    if (primeira) setValores(p);
+    const e: EstadoPecas = resposta.padroes.estado === "USADAS" ? "USADAS" : "NOVAS";
+    setEstadoPadrao(e);
+    if (primeira) { setValores(p); setEstado(e); }
     setAviso(null); // releitura bem-sucedida apaga o erro anterior; salvar põe o aviso de sucesso logo depois
   };
 
@@ -147,17 +149,17 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     if (primeiraVista.current) { primeiraVista.current = false; return; }
     titulo.current?.focus();
   }, [vista]);
-  const contaId = contaServidor || contaEscolhida;
+  const contaId = contaServidor || CONTA_COLETA;
 
   const dados = { data, nf, quantidade, peso };
   const faltando = camposFaltando(dados);
   const rascunhoSujo = useMemo(() => CAMPOS_FIXOS.some(c => rascunho[c] !== padroes[c]), [rascunho, padroes]);
 
-  async function salvar(origem: Valores, depois: (r: Awaited<ReturnType<typeof lerPadroes>>) => void) {
+  async function salvar(origem: Valores, estadoSalvo: EstadoPecas, depois: (r: Awaited<ReturnType<typeof lerPadroes>>) => void) {
     setOcupado(true);
     setAviso(null);
     try {
-      const r = await salvarPadroes(origem);
+      const r = await salvarPadroes(origem, estadoSalvo);
       aplicar(r, false);
       depois(r);
       setAviso({ texto: TEXTO.padroesSalvos, tipo: "ok" });
@@ -235,7 +237,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setOcupado(false);
   }
 
-  const contasComEmail = contas.filter(c => c.email);
+  const semEmailSimpress = configCarregada && !contas.find(c => c.id === contaId)?.email;
   const avisoModelo = situacaoModelo === "ausente"
     ? "O modelo da planilha não foi encontrado. Copie o arquivo para data/planilhas_entrada/_modelos/coleta_pecas.xlsx."
     : situacaoModelo === "ilegivel" ? "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo."
@@ -306,10 +308,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
             <div className="coleta__secao-corpo"><GrupoCampos campos={SOLICITANTE} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={editarPadroes} /></div></section>
           <section className="coleta__secao coleta__secao--fixa"><h3 className="coleta__secao-titulo">Local da coleta</h3>
             <div className="coleta__secao-corpo"><GrupoCampos campos={LOCAL} prefixo="padrao" valores={rascunho} base={padroes} rotuloDiferente="nao-salvo" aoMudar={editarPadroes} /></div></section>
-          <p className="coleta__destaque"><strong>Não têm padrão:</strong> Data, Estado das peças, Nota fiscal, Quantidade, Peso e Observação. Você preenche a cada coleta.</p>
+          <p className="coleta__destaque"><strong>Não têm padrão:</strong> Data, Nota fiscal, Quantidade, Peso e Observação. Você preenche a cada coleta.</p>
           <p className="coleta__aviso" role="status" id="coleta-status" data-tipo={aviso?.tipo}>{aviso?.texto}</p>
           <div className="coleta__acoes">
-            <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !carregado || !rascunhoSujo} onClick={() => void salvar(rascunho, () => undefined)}>Salvar padrões</button>
+            <button type="button" className="ck-btn ck-btn--primario" id="coleta-salvar-padroes" disabled={ocupado || !carregado || !rascunhoSujo} onClick={() => void salvar(rascunho, estadoPadrao, () => undefined)}>Salvar padrões</button>
             <button type="button" className="ck-btn ck-btn--secundario" id="coleta-voltar-modelo" disabled={ocupado || !carregado || situacaoModelo !== "ok"} onClick={() => setRascunho(modelo)}>Voltar ao modelo da planilha</button>
             <span className="coleta__nota">Fica salvo só neste computador, em <code>data/state/coleta_pecas_padroes.json</code>.</span>
           </div>
@@ -375,16 +377,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
               )}
               {abrirEmail && (
                 <div className="coleta__email-campos">
-                  {!contaServidor && contasComEmail.length > 0 && (
-                    <div className="ck-campo coleta__campo">
-                      <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-conta">Conta</label>
-                      <select id="coleta-conta" className="ck-entrada" value={contaEscolhida} onChange={e => setContaEscolhida(e.target.value)}>
-                        <option value="">Escolher conta</option>
-                        {contasComEmail.map(c => <option key={c.id} value={c.id}>{c.rotulo || c.id}</option>)}
-                      </select>
-                      {!contaEscolhida && <p className="coleta__nota">{TEXTO.escolherConta}</p>}
-                    </div>
-                  )}
+                  {semEmailSimpress && <p className="coleta__nota" id="coleta-sem-email-conta" role="status">{TEXTO.contaSimpressSemEmail}</p>}
                   {([["para", "Para", para, setPara], ["cc", "Cc", cc, setCc]] as const).map(([id, rotulo, valor, mudar]) => (
                     <div className="ck-campo coleta__campo" key={id}>
                       <label className="ck-campo__rotulo coleta__rotulo" htmlFor={`coleta-${id}`}>{rotulo}</label>
@@ -407,10 +400,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                 </label>
                 <div className="coleta__acoes">
                   <button type="button" className="ck-btn ck-btn--primario coleta__gerar" id="coleta-gerar" disabled={!carregado} aria-disabled={ocupado || undefined} aria-busy={ocupado} onClick={() => void gerar()}>Gerar planilha</button>
-                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-como-padrao" disabled={ocupado || !carregado} onClick={() => void salvar(valores, () => undefined)}>Salvar como padrão</button>
+                  <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-como-padrao" disabled={ocupado || !carregado} onClick={() => void salvar(valores, estado, () => undefined)}>Salvar como padrão</button>
                 </div>
                 {baixadas.length > 0 && <button type="button" className="coleta__link" id="coleta-reabrir-email" disabled={ocupado} onClick={() => void reabrirEmail()}>{TEXTO.reabrir}</button>}
-                <button type="button" className="coleta__link" id="coleta-voltar-padrao" disabled={ocupado} onClick={() => setValores(padroes)}>Voltar aos dados padrão</button>
+                <button type="button" className="coleta__link" id="coleta-voltar-padrao" disabled={ocupado} onClick={() => { setValores(padroes); setEstado(estadoPadrao); }}>Voltar aos dados padrão</button>
               </div>
             </aside>
           </div>

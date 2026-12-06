@@ -57,7 +57,7 @@ Quem lê cada chave (conferido em 14/11/2026):
 
 - `dashboard_email`, `softexpert_email`, `endpoint_usuario`, `dashboard_pasta_url`: `scripts/automacao_rotinas_chrome.py:76-85`.
 - `outlook_email_sebrae`, `outlook_email_simpress`: `domains/outlook_mail.py:41-42`.
-- `outlook_dominio_coleta` (`SIMPRESS_OUTLOOK_DOMINIO_COLETA`, 04/12/2026): domínio da conta padrão da Coleta de peças (F2), lido por `conta_coleta()` em `domains/outlook_mail.py`; só no arquivo local ou na variável (a tela de configuração não o edita e o salvar preserva a chave); sem ele, nenhuma conta padrão.
+- `outlook_dominio_coleta` (`SIMPRESS_OUTLOOK_DOMINIO_COLETA`): sem uso desde 06/12/2026 (a Coleta de peças usa sempre a conta Simpress); a chave, se existir no arquivo local, é preservada ao salvar e ignorada.
 - `endpoint_url` (`SIMPRESS_ENDPOINT_URL`): `endpoint_url()` em `core/config.py` (fonte única com o link padrão); dele saem `ENDPOINT_URL` em `scripts/automacao_rotinas_chrome.py`, a tela de login, Staged Computers (`scripts/staged_computers_endpoint.py`), a checagem de login pelo host e os links da interface (`GET /api/config/local/endpoint/{tela}`, sem reiniciar).
 - Os logins do Dashboard, do UX Simpress e do Oracle usam `EMAIL_DASHBOARD` (`scripts/automacao_rotinas_chrome.py:1047-1231`, `2185`, `2590-2591`).
 

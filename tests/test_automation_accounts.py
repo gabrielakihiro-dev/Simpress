@@ -18,7 +18,6 @@ EXAMPLE_KEYS = {
     "endpoint_url",
     "outlook_email_sebrae",
     "outlook_email_simpress",
-    "outlook_dominio_coleta",
 }
 
 
