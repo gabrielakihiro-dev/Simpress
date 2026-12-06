@@ -18,6 +18,7 @@ async function interceptarImpressao(page) {
   await page.evaluate(() => {
     window.__impressoes = [];
     window.print = () => {
+      window.__impressaoEm = performance.now();
       const folha = document.getElementById("termos-impressao");
       const blocos = [...folha.querySelectorAll(".tp__assinatura")];
       window.__impressoes.push({
@@ -369,14 +370,18 @@ for (const fonte of FONTES) {
 test("PDF com fonte que não carrega a tempo imprime assim mesmo com a fonte substituta", async ({ page }) => {
   await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_SINTETICO, fonte: "alex-brush" });
   await page.route("**/static/vendor/fonts/alex-brush-*", async route => {
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    await new Promise(resolve => setTimeout(resolve, 6000)); // bem acima do prazo de 3 s: esperar a fonte estoura o limite abaixo
     await route.abort().catch(() => {});
   });
   await page.setViewportSize({ width: 794, height: 1123 });
   await abrirTermos(page);
-  const inicio = Date.now();
+  // Tempo do clique em "Gerar PDF" até window.print, medido na página (o preenchimento dos campos e o CI lento ficam de fora).
+  await page.evaluate(() => {
+    document.addEventListener("click", evento => { if (evento.target.closest("button")?.textContent.includes("Gerar PDF")) window.__cliqueEm = performance.now(); }, true);
+  });
   const impressao = await gerarPdf(page, "devolucao");
-  expect(Date.now() - inicio).toBeLessThan(2900);
+  const espera = await page.evaluate(() => window.__impressaoEm - window.__cliqueEm);
+  expect(espera).toBeLessThan(2800); // ~1,5 s de espera máxima pela fonte; o prazo único é 3 s
   expect(impressao.blocos).toBe(2);
   const m = await medirFonte(page);
   expect(m.direita).toBeGreaterThanOrEqual(0);
