@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { abrirEmailComPlanilha, baixar, gerarPlanilha, acharModelo, lerConfigEmail, lerPadroes, salvarModeloEmail, salvarPadroes, type Conta, type Planilha } from "./acoes";
 import type { ApiFetchError } from "../../api";
 import {
-  CAMPOS_FIXOS, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
+  CAMPOS_FIXOS, CORPO_PADRAO, LOCAL, MAX_OBS, ROTULOS, SOLICITANTE, TEXTO, baixada, camposFaltando, completar, dataLocal, falta, faltam, vazios,
   type CampoFixo, type Valores,
 } from "./regras-puro";
 
@@ -100,10 +100,11 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   const [falhaEmail, setFalhaEmail] = useState("");
   const [para, setPara] = useState("");
   const [cc, setCc] = useState("");
-  const enderecosMexidos = useRef({ para: false, cc: false }); // o usuário digitou neste campo: a leitura do modelo não sobrescreve
+  const [corpo, setCorpo] = useState(CORPO_PADRAO);
+  const enderecosMexidos = useRef({ para: false, cc: false, corpo: false }); // o usuário digitou neste campo: a leitura do modelo não sobrescreve
   const [erroConfig, setErroConfig] = useState(false);
   const [configCarregada, setConfigCarregada] = useState(false); // Salvar modelo só liga depois da leitura: antes, gravaria vazio por cima
-  const [enderecoInvalido, setEnderecoInvalido] = useState<"para" | "cc" | null>(null);
+  const [enderecoInvalido, setEnderecoInvalido] = useState<"para" | "cc" | "corpo" | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const primeiraVista = useRef(true);
   const planilha = useRef<{ arquivo: Planilha; nf: string } | null>(null); // só na memória da tela; o servidor não guarda a planilha
@@ -139,6 +140,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       const m = acharModelo(c.modelos);
       if (!enderecosMexidos.current.para) setPara(m?.para ?? "");
       if (!enderecosMexidos.current.cc) setCc(m?.cc ?? "");
+      if (!enderecosMexidos.current.corpo) setCorpo(m?.corpo || CORPO_PADRAO);
     }).catch(() => { if (vivo) { setErroConfig(true); setConfigCarregada(false); } }); // sem a leitura, Salvar modelo fica desligado: não grava vazio por cima
     return () => { vivo = false; };
   }, [ativo]);
@@ -174,16 +176,17 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     setAviso(null);
     setEnderecoInvalido(null);
     try {
-      const m = await salvarModeloEmail(para, cc);
-      enderecosMexidos.current = { para: true, cc: true }; // uma leitura tardia não repõe os valores antigos
+      const m = await salvarModeloEmail(para, cc, enderecosMexidos.current.corpo ? corpo : undefined);
+      enderecosMexidos.current = { ...enderecosMexidos.current, para: true, cc: true }; // uma leitura tardia não repõe os valores antigos
       setPara(m.para ?? "");
       setCc(m.cc ?? "");
+      setCorpo(m.corpo || CORPO_PADRAO);
       setAviso({ texto: TEXTO.modeloSalvo, tipo: "ok" });
     } catch (e) {
       setAviso({ texto: mensagem(e, "Não foi possível salvar o modelo do e-mail."), tipo: "erro" });
       const erro = e as ApiFetchError;
       if (erro.status === 422 && (erro.data as { codigo?: string } | undefined)?.codigo === "campo_invalido") {
-        const campo = /campo Cc\b/.test(erro.message) ? "cc" : "para"; // o servidor cita o rótulo; sem ele, o Para
+        const campo = /campo Cc\b/.test(erro.message) ? "cc" : /campo Mensagem\b/.test(erro.message) ? "corpo" : "para"; // o servidor cita o rótulo; sem ele, o Para
         setEnderecoInvalido(campo);
         document.getElementById(`coleta-${campo}`)?.focus();
       }
@@ -193,7 +196,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
   }
 
   // Sem digitação, null: o e-mail usa o Para/Cc do modelo lido no clique (a tela pode não tê-lo lido ainda).
-  const enderecosDigitados = () => ({ para: enderecosMexidos.current.para ? para : null, cc: enderecosMexidos.current.cc ? cc : null });
+  const enderecosDigitados = () => ({ para: enderecosMexidos.current.para ? para : null, cc: enderecosMexidos.current.cc ? cc : null, corpo: enderecosMexidos.current.corpo ? corpo : null });
 
   async function gerar() {
     if (ocupado || !carregado) return;
@@ -392,6 +395,10 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
                     </div>
                   ))}
                   <p className="coleta__nota" id="coleta-dica-enderecos">{TEXTO.dicaEnderecos}</p>
+                  <div className="ck-campo coleta__campo">
+                    <label className="ck-campo__rotulo coleta__rotulo" htmlFor="coleta-corpo">{TEXTO.rotuloCorpo}</label>
+                    <textarea id="coleta-corpo" className="ck-entrada" rows={5} maxLength={4000} aria-invalid={enderecoInvalido === "corpo" || undefined} value={corpo} onChange={e => { enderecosMexidos.current.corpo = true; setEnderecoInvalido(null); setCorpo(e.target.value); }} />
+                  </div>
                   {erroConfig && <p className="coleta__nota" id="coleta-sem-modelo" role="status">{TEXTO.semModelo}</p>}
                   <button type="button" className="ck-btn ck-btn--secundario" id="coleta-salvar-email" disabled={ocupado || !configCarregada} onClick={() => void salvarEmail()}>{TEXTO.salvarModelo}</button>
                 </div>

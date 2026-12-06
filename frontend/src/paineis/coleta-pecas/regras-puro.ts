@@ -23,6 +23,7 @@ export const completar = (parcial: Partial<Record<CampoFixo, string>> | undefine
 export const MAX_OBS = 250;
 export const MODELO_EMAIL = "Coleta de peças";
 export const ASSUNTO_PADRAO = (nf: string) => `Solicitação de Coleta - NF ${nf}`;
+export const CORPO_PADRAO = "Olá,\n\nSolicito a coleta de peças no Sebrae conforme o Anexo.\n\nAtt."; // igual a CORPO_COLETA em domains/outlook_mail.py
 
 export const TEXTO = {
   padroesSalvos: "Dados padrão salvos neste computador.",
@@ -43,6 +44,7 @@ export const TEXTO = {
   salvarModelo: "Salvar modelo",
   modeloSalvo: "Modelo do e-mail salvo.",
   abrirCelular: "Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada",
+  rotuloCorpo: "Mensagem",
 };
 export const faltam = (n: number) => (n === 1 ? "Falta 1 campo" : `Faltam ${n} campos`);
 export const falta = (nomes: string[]) => `Falta preencher: ${nomes.join(", ")}.`;

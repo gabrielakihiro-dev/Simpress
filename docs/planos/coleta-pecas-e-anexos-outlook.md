@@ -134,9 +134,12 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
 - Depois de gerar, a tela mostra o nome do arquivo baixado (não a pasta, que o navegador decide).
 - Se o Outlook não abrir, a planilha continua baixada e a tela diz o motivo; nada se perde.
 - Modelo de e-mail "Coleta de peças": o sistema cria na primeira vez, se não existir; se você excluir, o e-mail abre só
-  com o assunto padrão (`Solicitação de Coleta - NF <número>`) e corpo vazio. Como `outlook_email_modelos.json`
-  está fora do backup hoje, isso não muda. O botão "Salvar modelo" (05/12/2026) recria o modelo excluído, com a conta da
-  Coleta (ou a padrão) e esse assunto; ele grava só Para e Cc.
+  com o assunto padrão (`Solicitação de Coleta - NF <número>`); o corpo é o do campo Mensagem (06/12/2026), que vem do texto padrão se o modelo não tiver corpo.
+  Como `outlook_email_modelos.json` está fora do backup hoje, isso não muda. O botão "Salvar modelo" (05/12/2026) recria o
+  modelo excluído, com a conta da Coleta (ou a padrão), esse assunto e o corpo padrão; ele grava Para, Cc e a Mensagem
+  (06/12/2026; sem `corpo` no envio, mantém o gravado).
+- Mensagem (06/12/2026): o campo "Mensagem" vem do corpo salvo no modelo "Coleta de peças" ou, se vazio, do texto padrão.
+  Ao gerar, o e-mail usa o texto do campo, mesmo sem salvar (`{nf}` trocado pela NF). Continua só abrindo o e-mail; log sem corpo.
 
 ## 7. Anexos no e-mail pelo Outlook (Home F1 e Coleta)
 
@@ -201,6 +204,7 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
    - Assunto padrão do e-mail: `Solicitação de Coleta - NF <número>`
    - `O arquivo gerado sai só com a aba APOIO_013.` (aviso na prévia)
    - `Salvar modelo` (botão), `Modelo do e-mail salvo.` e a dica `Separe os endereços com ;` (campos Para e Cc, 05/12/2026)
+   - `Mensagem` (rótulo do textarea do corpo do e-mail) e o texto padrão, sem assinatura (a do Outlook): `Olá,` / `Solicito a coleta de peças no Sebrae conforme o Anexo.` / `Att.` (texto do usuário, 06/12/2026)
    - `Não foi possível ler o modelo do e-mail; o botão Salvar modelo fica desligado.` (leitura do modelo falhou)
    - `Planilha Exportada com Sucesso!` (já aprovado)
 7. Assistente (F9): nesta primeira versão só explica e abre a tela de coleta; não gera planilha, não anexa e não envia.

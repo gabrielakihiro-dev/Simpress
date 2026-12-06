@@ -65,6 +65,14 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
   return s;
 }
 
+const CORPO_PADRAO = "Olá,\n\nSolicito a coleta de peças no Sebrae conforme o Anexo.\n\nAtt.";
+const modeloCorpo = corpo => [{ id: "coleta", nome: "Coleta de peças", assunto: "", corpo, para: "", cc: "" }];
+// Corpo multilinha: vai até o próximo delimitador do multipart; decodifica UTF-8.
+const campoLongo = (multipart, nome) => {
+  const m = multipart.match(new RegExp(`name="${nome}"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`));
+  return m ? Buffer.from(m[1], "latin1").toString("utf8").replace(/\r\n/g, "\n") : undefined;
+};
+
 const campo = (multipart, nome) => (multipart.match(new RegExp(`name="${nome}"\\r\\n\\r\\n([^\\r]*)\\r\\n`)) || [])[1];
 
 async function preencher(page) {
@@ -378,7 +386,7 @@ test("Para e Cc: aparecem só com a caixa marcada, vêm do modelo, salvam e vão
   await page.locator("#coleta-cc").fill("c@exemplo.test");
   await page.locator("#coleta-salvar-email").click();
   await expect(page.locator("#coleta-status")).toHaveText("Modelo do e-mail salvo.");
-  expect(s.coletaPut).toEqual([{ para: "a@exemplo.test; b@exemplo.test", cc: "c@exemplo.test" }]);
+  expect(s.coletaPut).toEqual([{ para: "a@exemplo.test; b@exemplo.test", cc: "c@exemplo.test" }]); // Mensagem não mexida: sem a chave corpo
   await page.locator("#coleta-agora").click();
   await preencher(page);
   await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
@@ -471,7 +479,7 @@ test("celular 320x568: o foco em Cc, na dica e em Salvar modelo não fica sob o 
   await preparar(page);
   await page.locator("#coleta-abrir-email").check();
   await page.locator("#coleta-para").focus();
-  for (const id of ["coleta-cc", "coleta-salvar-email"]) {
+  for (const id of ["coleta-cc", "coleta-corpo", "coleta-salvar-email"]) {
     await page.keyboard.press("Tab");
     await expect(page.locator(`#${id}`)).toBeFocused();
     const coberto = await page.evaluate(alvo => {
@@ -482,4 +490,131 @@ test("celular 320x568: o foco em Cc, na dica e em Salvar modelo não fica sob o 
     }, id);
     expect(coberto, `${id} coberto pelo rodapé`).toBe(false);
   }
+});
+
+test("Mensagem: modelo sem corpo mostra o texto padrão exato", async ({ page, isMobile }) => {
+  await preparar(page, { modelos: modeloCorpo("") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await expect(page.getByLabel("Mensagem", { exact: true })).toHaveValue(CORPO_PADRAO);
+  await expect(page.locator("#coleta-corpo")).toHaveAttribute("maxlength", "4000");
+});
+
+test("Mensagem: o corpo salvo no modelo aparece no campo", async ({ page, isMobile }) => {
+  await preparar(page, { modelos: modeloCorpo("Corpo do modelo\nsegunda linha") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await expect(page.locator("#coleta-corpo")).toHaveValue("Corpo do modelo\nsegunda linha");
+});
+
+test("Mensagem: editar e Salvar modelo envia o corpo no PUT e repõe o campo com a resposta", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-corpo").fill("Texto novo\nNF {nf}");
+  await page.locator("#coleta-salvar-email").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Modelo do e-mail salvo.");
+  expect(s.coletaPut).toHaveLength(1);
+  expect(s.coletaPut[0]).toMatchObject({ corpo: "Texto novo\nNF {nf}" });
+  expect(Object.keys(s.coletaPut[0]).sort()).toEqual(["cc", "corpo", "para"]);
+  await expect(page.locator("#coleta-corpo")).toHaveValue("Texto novo\nNF {nf}");
+});
+
+test("Mensagem: editada, vai no e-mail (com {nf} trocado), em modo abrir, sem confirmar, origem coleta", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("Corpo do modelo") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-corpo").fill("Coleta da NF {nf}.\nObrigado.");
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  const mail = s.email[0];
+  expect(campoLongo(mail, "corpo")).toBe("Coleta da NF 123456.\nObrigado.");
+  expect(campo(mail, "modo")).toBe("abrir");
+  expect(campo(mail, "confirmado")).toBe("false");
+  expect(campo(mail, "origem")).toBe("coleta");
+});
+
+test("Mensagem: sem editar, o e-mail usa o corpo do modelo lido no clique", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("Corpo antigo"), modelosDepois: modeloCorpo("Corpo lido no clique") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect(campoLongo(s.email[0], "corpo")).toBe("Corpo lido no clique");
+  expect(campo(s.email[0], "origem")).toBe("coleta");
+});
+
+test("Mensagem: sem editar e com modelo sem corpo, o e-mail usa o texto padrão", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect(campoLongo(s.email[0], "corpo")).toBe(CORPO_PADRAO);
+});
+
+test("422 da Mensagem (passa de 4000) marca e foca só o textarea", async ({ page, isMobile }) => {
+  await preparar(page, { coleta: { status: 422, json: { detail: "O campo Mensagem passa de 4000 caracteres.", codigo: "campo_invalido" } } });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-salvar-email").click();
+  await expect(page.locator("#coleta-status")).toHaveText("O campo Mensagem passa de 4000 caracteres.");
+  await expect(page.locator("#coleta-corpo")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#coleta-corpo")).toBeFocused();
+  await expect(page.locator("#coleta-para")).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#coleta-cc")).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("Mensagem: modelo da F1 com tabulação, mexendo só no Para, salva sem corpo e sem erro", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("Linha	com tab") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-para").fill("so@exemplo.test");
+  await page.locator("#coleta-salvar-email").click();
+  await expect(page.locator("#coleta-status")).toHaveText("Modelo do e-mail salvo.");
+  expect(s.coletaPut).toHaveLength(1);
+  expect(Object.keys(s.coletaPut[0]).sort()).toEqual(["cc", "para"]);
+});
+
+test("Mensagem: digitar antes da configuração chegar não é sobrescrito", async ({ page, isMobile }) => {
+  await preparar(page, { modelos: modeloCorpo("Corpo do modelo"), configAtrasoMs: 1500 });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-corpo").fill("Digitado cedo");
+  await page.waitForTimeout(2200);
+  await expect(page.locator("#coleta-salvar-email")).toBeEnabled();
+  await expect(page.locator("#coleta-corpo")).toHaveValue("Digitado cedo");
+});
+
+test("Mensagem: Abrir o e-mail de novo usa o corpo editado", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("Corpo do modelo") });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  await page.locator("#coleta-corpo").fill("Editado depois da NF {nf}");
+  await page.locator("#coleta-reabrir-email").click();
+  await expect.poll(() => s.email.length).toBe(2);
+  expect(campoLongo(s.email[1], "corpo")).toBe("Editado depois da NF 123456");
+});
+
+test("Mensagem: campo mexido e esvaziado usa o corpo do modelo", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("Corpo do modelo") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-corpo").fill("algo");
+  await page.locator("#coleta-corpo").fill("");
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect(campoLongo(s.email[0], "corpo")).toBe("Corpo do modelo");
+});
+
+test("Mensagem: campo mexido e esvaziado, com modelo sem corpo, usa o padrão", async ({ page, isMobile }) => {
+  const s = await preparar(page, { modelos: modeloCorpo("") });
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await page.locator("#coleta-corpo").fill("");
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect.poll(() => s.email.length).toBe(1);
+  expect(campoLongo(s.email[0], "corpo")).toBe(CORPO_PADRAO);
 });

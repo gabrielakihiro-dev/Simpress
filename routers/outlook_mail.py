@@ -52,6 +52,7 @@ class SalvarColetaPayload(BaseModel):
 
     para: StrictStr
     cc: StrictStr
+    corpo: Optional[StrictStr] = None
 
 
 class ResolverPayload(BaseModel):
@@ -171,7 +172,7 @@ def create_outlook_mail_router(
 
     @router.put("/email/coleta")
     def salvar_coleta(payload: SalvarColetaPayload) -> Any:
-        return executar(lambda: modelos.salvar_coleta(payload.para, payload.cc))
+        return executar(lambda: modelos.salvar_coleta(payload.para, payload.cc, payload.corpo))
 
     @router.delete("/email/modelos/{modelo_id}")
     def excluir_modelo(modelo_id: str) -> Any:

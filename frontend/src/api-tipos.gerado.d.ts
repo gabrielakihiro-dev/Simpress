@@ -1064,6 +1064,7 @@ export type RotinaPayload = {
 export type SalvarColetaPayload = {
   "para": string;
   "cc": string;
+  "corpo"?: string | null;
 };
 
 export type SalvarModeloPayload = {

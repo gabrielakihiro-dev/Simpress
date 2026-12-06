@@ -456,6 +456,54 @@ class ColetaPecasTests(OutlookMailBase):
         r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
         self.assertEqual((r.status_code, r.json()["codigo"]), (422, "limite_modelos"))
 
+    def test_salvar_corpo_grava_e_sem_corpo_mantem(self):
+        url = "/api/outlook/email/coleta"
+        r = self.client.put(url, json={"para": "", "cc": "", "corpo": "Linha 1\n\nLinha 3"})
+        self.assertEqual((r.status_code, r.json()["corpo"]), (200, "Linha 1\n\nLinha 3"))
+        self.assertEqual(self.modelo(r.json()["id"])["corpo"], "Linha 1\n\nLinha 3")
+        r2 = self.client.put(url, json={"para": "a@exemplo.test", "cc": ""})
+        self.assertEqual(r2.json()["corpo"], "Linha 1\n\nLinha 3")
+        r3 = self.client.put(url, json={"para": "", "cc": "", "corpo": None})
+        self.assertEqual(r3.json()["corpo"], "Linha 1\n\nLinha 3")
+        r4 = self.client.put(url, json={"para": "", "cc": "", "corpo": ""})
+        self.assertEqual((r4.status_code, r4.json()["corpo"]), (200, ""))
+
+    def test_salvar_corpo_normaliza_crlf(self):
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "corpo": "A\r\nB\rC"})
+        self.assertEqual(r.json()["corpo"], "A\nB\nC")
+
+    def test_salvar_corpo_recusa_controle_tab_limite_e_tipo(self):
+        url = "/api/outlook/email/coleta"
+        for ruim in ("A\tB", "A\x07B", "A\x00B", "A\x1bB"):
+            with self.subTest(ruim=repr(ruim)):
+                r = self.client.put(url, json={"para": "", "cc": "", "corpo": ruim})
+                self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
+                self.assertIn("campo Mensagem", r.json()["detail"])
+        r = self.client.put(url, json={"para": "", "cc": "", "corpo": "x" * 4001})
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "campo_invalido"))
+        self.assertEqual(self.client.put(url, json={"para": "", "cc": "", "corpo": "x" * 4000}).status_code, 200)
+        self.assertEqual(self.client.put(url, json={"para": "", "cc": "", "corpo": 5}).status_code, 422)
+
+    def test_modelo_criado_por_salvar_coleta_recebe_o_corpo_padrao(self):
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": ""})
+        self.assertEqual(r.json()["corpo"], outlook_mail.CORPO_COLETA)
+        self.client.delete(f"/api/outlook/email/modelos/{r.json()['id']}")
+        r = self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "corpo": "Meu texto"})
+        self.assertEqual(r.json()["corpo"], "Meu texto")
+
+    def test_log_do_salvar_corpo_nao_tem_o_texto(self):
+        segredo = "TEXTO-SECRETO-DO-CORPO"
+        with capturar_logs() as linhas:
+            self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "corpo": segredo})
+            self.client.put("/api/outlook/email/coleta", json={"para": "", "cc": "", "corpo": segredo + "\t"})
+        self.assertFalse(any(segredo in linha for linha in linhas), linhas)
+
+    def test_corpo_padrao_do_python_igual_ao_do_front(self):
+        fonte = (Path(__file__).resolve().parents[1] / "frontend/src/paineis/coleta-pecas/regras-puro.ts").read_text(encoding="utf-8")
+        achado = re.search(r'export const CORPO_PADRAO = ("(?:[^"\\\n]|\\.)*");', fonte)
+        self.assertIsNotNone(achado)
+        self.assertEqual(json.loads(achado.group(1)), outlook_mail.CORPO_COLETA)
+
 
 class TextoCrlfTests(unittest.TestCase):
     def test_corpo_normaliza_crlf_e_cr_para_lf_e_campo_de_uma_linha_recusa_cr(self):
