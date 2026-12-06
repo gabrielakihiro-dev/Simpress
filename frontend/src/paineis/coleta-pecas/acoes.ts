@@ -68,7 +68,7 @@ export async function abrirEmailComPlanilha({ blob, nome }: Planilha, nf: string
   const formulario = new FormData();
   const campos: Record<string, string> = {
     conta: conta.id, para: digitados.para ?? modelo?.para ?? "", cc: digitados.cc ?? modelo?.cc ?? "",
-    assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(digitados.corpo?.trim() ? digitados.corpo : (modelo?.corpo || CORPO_PADRAO), nf),
+    assunto: comNf(modelo?.assunto || ASSUNTO_PADRAO("{nf}"), nf), corpo: comNf(digitados.corpo?.trim() ? digitados.corpo : (modelo?.corpo?.trim() ? modelo.corpo : CORPO_PADRAO), nf),
     nome: "", setor: "", modo: "abrir", confirmado: "false", origem: "coleta",
   };
   for (const [chave, valor] of Object.entries(campos)) formulario.append(chave, valor);

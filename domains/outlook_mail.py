@@ -369,11 +369,11 @@ class ModelosEmail:
     def salvar_coleta(self, para: Any, cc: Any, corpo: Any = None) -> dict[str, str]:
         """Grava Para/Cc (e o corpo, se enviado) no modelo da Coleta (criado se faltar, mesmo apagado no F1); assunto e conta ficam.
 
-        ``corpo`` None mantém o gravado; só quebra de linha é aceita (CRLF vira ``\n``). O corpo nunca vai ao log.
+        ``corpo`` None mantém o gravado; quebra de linha e tabulação são aceitas (CRLF vira ``\n``). O corpo nunca vai ao log.
         """
         novos = {"para": validar_enderecos(para, "para"), "cc": validar_enderecos(cc, "cc")}
         if corpo is not None:
-            novos["corpo"] = _texto(corpo, "corpo", LIMITES["corpo"], permitidos="\n")
+            novos["corpo"] = _texto(corpo, "corpo", LIMITES["corpo"], permitidos="\n\t")
 
         def acao(modelos: list[dict[str, str]]) -> dict[str, str]:
             modelo = next((m for m in modelos if m["nome"].casefold() == NOME_MODELO_COLETA.casefold()), None)

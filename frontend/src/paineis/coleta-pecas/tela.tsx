@@ -142,7 +142,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       const m = acharModelo(c.modelos);
       if (!enderecosMexidos.current.para) setPara(m?.para ?? "");
       if (!enderecosMexidos.current.cc) setCc(m?.cc ?? "");
-      if (!enderecosMexidos.current.corpo) setCorpo(m?.corpo || CORPO_PADRAO);
+      if (!enderecosMexidos.current.corpo) setCorpo(m?.corpo?.trim() ? m.corpo : CORPO_PADRAO);
     }).catch(() => { if (vivo) { setErroConfig(true); setConfigCarregada(false); } }); // sem a leitura, Salvar modelo fica desligado: não grava vazio por cima
     return () => { vivo = false; };
   }, [ativo]);
@@ -182,7 +182,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
       enderecosMexidos.current = { ...enderecosMexidos.current, para: true, cc: true }; // uma leitura tardia não repõe os valores antigos
       setPara(m.para ?? "");
       setCc(m.cc ?? "");
-      setCorpo(m.corpo || CORPO_PADRAO);
+      setCorpo(m.corpo?.trim() ? m.corpo : CORPO_PADRAO);
       setAviso({ texto: TEXTO.modeloSalvo, tipo: "ok" });
     } catch (e) {
       setAviso({ texto: mensagem(e, "Não foi possível salvar o modelo do e-mail."), tipo: "erro" });

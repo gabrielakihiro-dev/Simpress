@@ -136,7 +136,7 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
 - Modelo de e-mail "Coleta de peças": o sistema cria na primeira vez, se não existir; se você excluir, o e-mail abre só
   com o assunto padrão (`Solicitação de Coleta - NF <número>`); o corpo é o do campo Mensagem (06/12/2026), que vem do texto padrão se o modelo não tiver corpo.
   Como `outlook_email_modelos.json` está fora do backup hoje, isso não muda. O botão "Salvar modelo" (05/12/2026) recria o
-  modelo excluído, com a conta da Coleta (ou a padrão), esse assunto e o corpo padrão; ele grava Para, Cc e a Mensagem
+  modelo excluído, sempre com a conta fixa `CONTA_COLETA` ("simpress"), esse assunto e o corpo padrão; ele grava Para, Cc e a Mensagem
   (06/12/2026; sem `corpo` no envio, mantém o gravado).
 - Mensagem (06/12/2026): o campo "Mensagem" vem do corpo salvo no modelo "Coleta de peças" ou, se vazio, do texto padrão.
   Ao gerar, o e-mail usa o texto do campo, mesmo sem salvar (`{nf}` trocado pela NF). Continua só abrindo o e-mail; log sem corpo.
