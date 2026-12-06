@@ -101,6 +101,16 @@
    só as caudas da primeira e da última letra passam dela (pedido do usuário, 12/11/2026). Trocar o SVG exige recalcular a fração. */
 .tp__assinatura-img { position: absolute; bottom: calc(100% + 1px - 14mm * 39 / 122.3); left: 50%; transform: translateX(-50%); height: 14mm; width: auto; max-width: 100%; object-fit: contain; }
 
+/* Assinatura do técnico em fonte (GET /api/config/local/assinatura, origem "fonte"). O pai é a linha (position:relative;
+   container-type) e o bloco sobe até ela: --assin-base é o tamanho base, --assin-razao (largura/tamanho, medida no canvas)
+   limita o tamanho a 98% da largura do pai (cqw) e --assin-desvio (em) desce o bloco até a base das letras ficar na linha;
+   --assin-linha é a espessura da borda do pai. O marcador [data-baseline] tem altura 0 e fica na base das letras. */
+.tp__assinatura { --assin-linha: 1px; }
+.tp__assinatura:has(> .assin-fonte) { container-type: inline-size; }
+.assin-fonte { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--assin-linha, 0px) - var(--assin-desvio, 0) * 1em); display: flex; align-items: baseline; justify-content: center; font-size: min(var(--assin-base, 30px), calc(98cqw / var(--assin-razao, 1))); line-height: 1; white-space: nowrap; color: #1b2a44; pointer-events: none; }
+.assin-fonte__texto { flex: none; }
+.assin-fonte__base { display: inline-block; flex: none; width: 0; height: 0; }
+
 @media print {
   /* Página nomeada: margens A4 só para a folha do termo, não para outro Ctrl+P do Cockpit.
      Margem 0 faz o Chrome omitir data/hora, título e endereço; o respiro vem do padding da folha. */
@@ -119,4 +129,6 @@
   html.termos-imprimindo #termos-impressao .tp .tp__marca { color: var(--tp-cor) !important; }
   /* A assinatura desce abaixo da linha: com o fundo branco da regra acima, cobria a linha e o rótulo do técnico. */
   html.termos-imprimindo #termos-impressao .tp__assinatura-img { background: transparent !important; }
+  html.termos-imprimindo #termos-impressao .assin-fonte,
+  html.termos-imprimindo #termos-impressao .assin-fonte * { background: transparent !important; color: #1b2a44 !important; }
 }

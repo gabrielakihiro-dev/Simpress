@@ -91,6 +91,7 @@ ALLOWLIST: tuple[str, ...] = tuple(_rel(path) for path in (
     STATE_DIR / "lembretes.json",
     STATE_DIR / "sebrae_observacoes.json",
     STATE_DIR / "sebrae_chamados_encerrados.json",
+    STATE_DIR / "assinatura_tecnico.json",  # assinatura do técnico (nome e fonte)
 ))
 
 _ANEXOS = _rel(STATE_DIR / "sebrae_anexos")  # PDFs dos chamados; sebrae_finalizacao.json aponta para eles

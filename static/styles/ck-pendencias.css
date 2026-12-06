@@ -251,3 +251,26 @@ select.ck-entrada { appearance: none; padding-right: 28px; background-image: lin
   .ckp-pacote__btn { min-height: 44px; }
   .ckp-pacote__acao .ckp-pacote__btn { width: 100%; }
 }
+
+/* Assinatura do técnico (Configuração local): nome digitado em cada fonte, apoiado numa linha azul sobre "papel" branco nos dois temas.
+   O .assin-fonte vem de ck-termos.css; aqui a linha é o pai dele (borda de 2 px, container-type). */
+.ckp-assin { display: grid; gap: 14px; }
+.ckp-assin__origem { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ckp-assin__seg { display: inline-flex; margin-top: 6px; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); overflow: hidden; }
+.ckp-assin__opcao { position: relative; display: flex; align-items: center; justify-content: center; min-width: 96px; min-height: 44px; padding: 0 16px; cursor: pointer; color: var(--cor-texto-suave); font-size: var(--fs-ui); }
+.ckp-assin__opcao input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ckp-assin__opcao:has(input:checked) { background: var(--cor-destaque-fundo); color: var(--cor-destaque-texto); font-weight: var(--peso-medio); }
+.ckp-assin__opcao:has(input:focus-visible) { outline: 2px solid var(--cor-destaque); outline-offset: -2px; }
+.ckp-assin__cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 6px; }
+.ckp-assin__cartao { display: grid; gap: 6px; min-width: 0; min-height: 44px; padding: 10px; text-align: left; border: 1px solid var(--cor-borda); border-radius: var(--raio-md); background: var(--cor-superficie); color: var(--cor-texto); cursor: pointer; }
+.ckp-assin__cartao[aria-checked="true"] { border-color: var(--cor-destaque); box-shadow: 0 0 0 1px var(--cor-destaque); }
+.ckp-assin__cartao:focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 2px; }
+.ckp-assin__papel { position: relative; display: block; height: 76px; border-radius: var(--raio-sm); background: #fff; }
+.ckp-assin__linha { position: absolute; left: 12px; right: 12px; bottom: 14px; display: block; border-top: 2px solid #1f4e8c; container-type: inline-size; --assin-linha: 2px; }
+.ckp-assin__legenda { font-size: var(--fs-xs); color: var(--cor-texto-mudo); }
+.ckp-assin__selo { font-size: var(--fs-xs); font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
+.ckp-assin__cartao[aria-checked="true"] .ckp-assin__selo { color: var(--cor-destaque-texto); }
+@media (prefers-reduced-motion: no-preference) {
+  .ckp-assin__cartao { transition: border-color var(--duracao) var(--curva), box-shadow var(--duracao) var(--curva); }
+  .ckp-assin__opcao { transition: background-color var(--duracao) var(--curva), color var(--duracao) var(--curva); }
+}

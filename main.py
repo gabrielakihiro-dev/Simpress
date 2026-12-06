@@ -2198,6 +2198,7 @@ app.include_router(create_configuracao_local_router(
     client_file=lambda: core.config.CLIENT_CONFIG_FILE,
     env_file=lambda: BASE_DIR / ".env",
     backups_directory=lambda: STATE_DIR / "config_backups",
+    assinatura_file=lambda: STATE_DIR / "assinatura_tecnico.json",
 ))
 app.include_router(create_pacote_local_router(PacoteLocalServices(
     base_dir=lambda: BASE_DIR,
