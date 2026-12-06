@@ -47,7 +47,7 @@ Valem junto com o `AGENTS.md` da raiz; texto integral no doc de cada tema (seç�
 
 - Modelo genérico e arquivo local são só leitura; valores não vão ao log. Escrita: `data/state/outlook_email_modelos.json` (`outlook_mail.py`) e, só durante o envio, anexos em pasta temporária (autorizado em 04/12/2026).
 - Anexos (`outlook_anexos.py`, `routers/outlook_mail.py`): PDF, xlsx, xls, docx, doc, PNG e JPG; até 10 arquivos e 20 MB; valida extensão e conteúdo; recusa macro; pasta temporária apagada em `finally` e, na subida, as com mais de 1 h (`core/limpeza_temporarios.py`); log só `anexos=<n> bytes=<total>` e códigos. Falha de anexo (`anexo_falhou`) não abre nem envia. Anexos não persistem ao fechar a tela; o Assistente não anexa nem envia.
-- Coleta de peças (F2) só abre o e-mail, nunca envia; Para/Cc digitados: validados no servidor (`origem: "coleta"`) e salvos só no modelo "Coleta de peças" (05/12/2026).
+- Coleta de peças (F2) só abre o e-mail, nunca envia; Para/Cc/Mensagem digitados: validados no servidor (`origem: "coleta"`) e salvos só no modelo "Coleta de peças" (05/12/2026).
 - Detalhes: `docs/cockpit-prompts/03-home-split-view.md`.
 
 ## UX (chamado e ticket) — doc `docs/operacao/automacao-chrome.md`

@@ -617,6 +617,8 @@
   .coleta__gerar { min-height: 46px; flex-basis: 100%; }
   /* Foco por Tab não pode ficar sob o rodapé fixo (~264px a 320px): WCAG 2.4.11. */
   .coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 280px; }
+  /* Chrome revela o cursor do textarea ignorando scroll-margin: o padding do rolável vale também para ele. */
+  html:has(.coleta > div:not([hidden]) .coleta__rodape) { scroll-padding-bottom: 280px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta, .coleta__progresso li > span) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }

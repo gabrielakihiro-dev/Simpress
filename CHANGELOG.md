@@ -10,6 +10,7 @@ O inicializador mostra a seção da versão nova antes de perguntar se você que
 
 ### Adicionado
 
+- **Coleta de peças: campo Mensagem (06/12/2026):** a Coleta (F2) ganhou o campo **Mensagem** (`#coleta-corpo`, até 4000 caracteres), que vira o corpo do e-mail aberto no Outlook (nunca enviado); só quebra de linha é aceita, tabulação e outros controles dão 422. A conta do e-mail é sempre Simpress.
 - **Cobertura: encerrar cancela a escondida (06/12/2026, pedido do usuário):** ao encerrar a necessidade, reservas ativas/em espera e movimentações abertas dela em série hoje do Sebrae (fora da visão) são canceladas junto, no arquivo, como já faz "Cancelar necessidade"; nada visível é cancelado sozinho.
 - **Cobertura e Histórico (06/12/2026):** a necessidade encerra com N entregues e nada pendente (reavaliada após toda transição que libera vaga); "Desfazer reserva" e "Cancelar movimentação" do excedente aparecem com o filtro de tipo; a ambiguidade da lista do Histórico ignora "Base principal" e mantém visível o lado sem série.
 

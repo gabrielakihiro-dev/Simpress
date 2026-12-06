@@ -74,6 +74,7 @@ _EMAIL = r"[^\s@,;<>\"()]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-
 # ``a@b.com`` ou ``Nome <a@b.com>`` (o formato que a Home F1 grava); nome solto, sem @, não vale.
 PADRAO_ENDERECO = re.compile(rf"{_EMAIL}|[^<>@;,\"\u2028\u2029]+<{_EMAIL}>")
 ASSUNTO_COLETA = "Solicitação de Coleta - NF {nf}"  # igual a ASSUNTO_PADRAO("{nf}") em coleta-pecas/regras-puro.ts
+CORPO_COLETA = "Olá,\n\nSolicito a coleta de peças no Sebrae conforme o Anexo.\n\nAtt."  # igual a CORPO_PADRAO em frontend/src/paineis/coleta-pecas/regras-puro.ts
 NOME_MODELO_COLETA = "Coleta de peças"  # igual a MODELO_EMAIL em frontend/src/paineis/coleta-pecas/acoes.ts
 PADRAO_ID = re.compile(r"^[a-z0-9_-]{1,40}$")
 ROTULOS = {
@@ -365,9 +366,14 @@ class ModelosEmail:
 
         return self._transacao(acao)
 
-    def salvar_coleta(self, para: Any, cc: Any) -> dict[str, str]:
-        """Grava Para/Cc no modelo da Coleta (criado se faltar, mesmo apagado no F1); assunto, corpo e conta ficam."""
+    def salvar_coleta(self, para: Any, cc: Any, corpo: Any = None) -> dict[str, str]:
+        """Grava Para/Cc (e o corpo, se enviado) no modelo da Coleta (criado se faltar, mesmo apagado no F1); assunto e conta ficam.
+
+        ``corpo`` None mantém o gravado; só a quebra de linha é aceita; tabulação e outros controles dão 422 (CRLF vira ``\n``). O corpo nunca vai ao log.
+        """
         novos = {"para": validar_enderecos(para, "para"), "cc": validar_enderecos(cc, "cc")}
+        if corpo is not None:
+            novos["corpo"] = _texto(corpo, "corpo", LIMITES["corpo"], permitidos="\n")
 
         def acao(modelos: list[dict[str, str]]) -> dict[str, str]:
             modelo = next((m for m in modelos if m["nome"].casefold() == NOME_MODELO_COLETA.casefold()), None)
@@ -380,7 +386,7 @@ class ModelosEmail:
                     novo_id = secrets.token_hex(6)
                 # Igual ao que a tela cria (acoes.ts): conta da Coleta, ou a padrão, e o assunto padrão com {nf}.
                 modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": CONTA_COLETA,
-                          "para": "", "cc": "", "assunto": ASSUNTO_COLETA, "corpo": "", "atualizado_em": ""}
+                          "para": "", "cc": "", "assunto": ASSUNTO_COLETA, "corpo": CORPO_COLETA, "atualizado_em": ""}
                 modelos.append(modelo)
             modelo.update(novos)
             modelo["atualizado_em"] = self._agora()
