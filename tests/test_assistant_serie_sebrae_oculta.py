@@ -228,3 +228,41 @@ class SerieSComSebraeIrmaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeListasHistorico(FakeExplica):
+    """Rotas de lista do Assistente com uma série do Sebrae e uma da Simpress em cada."""
+
+    ROTAS = {
+        "/api/historico-transferencias": {"itens": [{"serial": "NBG10-001"}, {"serial": "NBG11-001"}]},
+        "/api/historico-alteracoes": {"eventos": [{"id": "a", "serial": "NBG10-001"}, {"id": "b", "serial": "NBG11-001"}]},
+        "/api/equipamento/apelidos-modificados": {"apelidos": {"NBG10001": "PRNOTE-S", "NBG11001": "PRNOTE-X"}},
+    }
+
+    def __call__(self, method, path, params, body):
+        if path in self.ROTAS:
+            self.calls.append((method, path, params, body))
+            return 200, self.ROTAS[path]
+        return super().__call__(method, path, params, body)
+
+
+@mock.patch("domains.inventory_state.cadastro_sebrae", return_value=MAPA)
+class ListasHistoricoOcultasTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeListasHistorico({"NBG10-001": registro("NBG10-001"), "NBG11-001": registro("NBG11-001")}, {})
+        self.api = SimpressApi(self.fake)
+
+    def test_transferencias_nao_consultam_o_cartao_da_serie_do_sebrae(self, _):
+        self.api.listar_transferencias()
+        self.assertNotIn("/api/equipamento/NBG10-001", [c[1] for c in self.fake.calls])
+        self.assertIn("/api/equipamento/NBG11-001", [c[1] for c in self.fake.calls])
+
+    def test_historico_de_alteracoes_esconde_o_sebrae_e_nao_o_conta(self, _):
+        resultado = self.api.listar_historico_alteracoes()
+        self.assertEqual(resultado["total"], 1)
+        self.assertEqual([e["serial"] for e in resultado["eventos"]], ["NBG11-001"])
+
+    def test_apelidos_modificados_escondem_o_sebrae_e_nao_o_contam(self, _):
+        resultado = self.api.listar_apelidos_modificados()
+        self.assertEqual(resultado["total"], 1)
+        self.assertEqual([i["serial"] for i in resultado["itens"]], ["NBG11001"])

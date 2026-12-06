@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Tuple
 
-from domains.regras_negocio import cadastro_e_macbook, normalize_reference_value, notebook_e_sebrae
+from domains.regras_negocio import cadastro_e_macbook, normalize_reference_value, situacao_sebrae_do_cadastro as sebrae_do_cadastro
 
 
 EquipmentSearchIndexEntry = Tuple[
@@ -50,24 +50,7 @@ def categorize_equipment(kind: Any, model: Any, normalize: Callable[[Any], str] 
 
 
 def situacao_sebrae_do_cadastro(equipment_cache: Dict[str, Dict[str, Any]]) -> Dict[str, bool]:
-    """Série normalizada -> True quando é notebook/Mac do Sebrae pela regra de `regras_negocio`; monitor, fone e o resto: False."""
-    situacao: Dict[str, bool] = {}
-    sem_s: Dict[str, List[str]] = {}
-    for serial_key, item in equipment_cache.items():
-        serie = item.get("serial") or serial_key
-        chave = normalize_reference_value(serie)
-        if chave:
-            situacao[chave] = (
-                categorize_equipment(item.get("tipo"), item.get("modelo")) in ("notebook", "macbook")
-                and notebook_e_sebrae(serie, item.get("modelo"))
-            )
-            if chave[0] == "S" and categorize_equipment(item.get("tipo"), item.get("modelo")) == "macbook":
-                sem_s.setdefault(chave[1:], []).append(chave)
-    # MacBook: o Endpoint traz a série sem `S` e o cadastro com `S`; vale só se o alias levar a uma série única.
-    for alias, chaves in sem_s.items():
-        if len(chaves) == 1 and alias not in situacao:
-            situacao[alias] = situacao[chaves[0]]
-    return situacao
+    return sebrae_do_cadastro(equipment_cache, categorize_equipment)
 
 
 def build_search_index(

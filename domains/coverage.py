@@ -560,15 +560,21 @@ def registrar_demanda(
     return novo, demanda
 
 
+MOTIVO_SERIE_FORA = "serie_fora_da_simpress"
+
+
 def _cancelar_abertas_da_demanda(estado: Estado, ctx: Contexto, demanda_id: Any, visivel: Mapping[str, Any]) -> None:
     """Cancela, no estado bruto, as reservas ativas/em espera e as movimentações abertas escondidas da necessidade."""
-    for reserva in estado["reservas"].values():
+    # As escondidas levam `motivo_cancelamento` (auditoria); as visíveis são canceladas sem ele, como antes.
+    for reserva_id, reserva in estado["reservas"].items():
         if reserva.get("demanda_id") == demanda_id and reserva.get("estado") in ("ativa", "em_espera"):
             reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
+            if reserva_id not in visivel["reservas"]:
+                reserva["motivo_cancelamento"] = MOTIVO_SERIE_FORA
             _tocar(reserva, ctx)
     for mov_id, mov in estado["movimentacoes"].items():  # as abertas que sobraram são as escondidas: cancelam junto
         if mov.get("demanda_id") == demanda_id and mov.get("estado") in MOVIMENTACAO_ABERTA and mov_id not in visivel["movimentacoes"]:
-            mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
+            mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat(), "motivo_cancelamento": MOTIVO_SERIE_FORA})
             _tocar(mov, ctx)
 
 

@@ -385,8 +385,8 @@ def history_listing_summary(event: Dict[str, Any], cadastro: Any = None) -> Dict
     Só olha as listas gravadas (nunca a visão de detalhe, que relê apelidos e Entra); campo sem lista no evento
     e evento antigo só com `resumo` ficam brutos.
 
-    shortcut: não repete o filtro de apelido manual resolvido, o de Backup/Administrador nem o de `apelidos_sem_atualizacao`
-    (motivo e cruzamento com outras listas) do detalhe; a contagem pode diferir dele só nisso. Ambiguidades: fórmula
+    shortcut: não repete o filtro de Backup/Administrador nem o de `apelidos_sem_atualizacao` (motivo e cruzamento
+    com outras listas) do detalhe; a contagem pode diferir dele só nisso. Ambiguidades: fórmula
     compartilhada (`total_ambiguidades`); sem as duas listas gravadas fica o valor bruto.
     """
     resumo = history_event_summary(event)
@@ -396,7 +396,10 @@ def history_listing_summary(event: Dict[str, Any], cadastro: Any = None) -> Dict
     for campo in _CAMPOS_CONTADOS:
         lista = comparison.get(campo)
         if campo in resumo and isinstance(lista, list):
-            resumo[campo] = len(sem_servidor_da_lista(campo, lista, cadastro))
+            itens = sem_servidor_da_lista(campo, lista, cadastro)
+            if campo == "divergencias_apelidos_manuais":  # mesmo critério do detalhe: só as pendentes
+                itens = [i for i in itens if isinstance(i, dict) and i.get("resolucao", "pendente") == "pendente"]
+            resumo[campo] = len(itens)
     if "correspondencias_ambiguas" in resumo:  # mesma fórmula do detalhe; sem as duas listas gravadas, fica bruto
         total = total_ambiguidades(comparison.get("correspondencias_ambiguas"), comparison.get("registros_ambiguos"), cadastro)
         if total is not None:

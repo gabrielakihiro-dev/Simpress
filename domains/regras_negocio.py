@@ -193,6 +193,28 @@ def notebook_e_sebrae(serie: Any, modelo: Any) -> bool:
     return not (e_modelo_simpress(modelo) or e_serie_padrao_simpress(serie))
 
 
+def situacao_sebrae_do_cadastro(equipment_cache: Mapping[str, Mapping[str, Any]], categorizar: Callable[[Any, Any], str]) -> dict:
+    """Série normalizada -> True quando é notebook/Mac do Sebrae; monitor, fone e o resto: False.
+
+    `categorizar(tipo, modelo)` vem de `equipment_search.categorize_equipment` (este módulo não o importa).
+    """
+    situacao: dict = {}
+    sem_s: dict = {}
+    for serial_key, item in equipment_cache.items():
+        serie = item.get("serial") or serial_key
+        chave = normalize_reference_value(serie)
+        if chave:
+            categoria = categorizar(item.get("tipo"), item.get("modelo"))
+            situacao[chave] = categoria in ("notebook", "macbook") and notebook_e_sebrae(serie, item.get("modelo"))
+            if chave[0] == "S" and categoria == "macbook":
+                sem_s.setdefault(chave[1:], []).append(chave)
+    # MacBook: o Endpoint traz a série sem `S` e o cadastro com `S`; vale só se o alias levar a uma série única.
+    for alias, chaves in sem_s.items():
+        if len(chaves) == 1 and alias not in situacao:
+            situacao[alias] = situacao[chaves[0]]
+    return situacao
+
+
 def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool], so_endpoint: bool = False) -> bool:
     """`cadastro`: série normalizada -> True se notebook/Mac do Sebrae. Vazio desliga a regra.
 
@@ -202,7 +224,7 @@ def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool], so_endpoint:
     chave = normalize_reference_value(serie)
     if not chave or not cadastro:
         return False
-    if chave in cadastro:  # o alias sem `S` do MacBook já está no mapa (`situacao_sebrae_do_cadastro`)
+    if chave in cadastro:  # o alias sem `S` do MacBook já está no mapa (`situacao_sebrae_do_cadastro`, aqui mesmo)
         return cadastro[chave]
     return so_endpoint and not chave.startswith(PREFIXOS_SERIE_SIMPRESS)
 

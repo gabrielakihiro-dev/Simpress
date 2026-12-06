@@ -455,10 +455,11 @@ class HistoricoMixin:
         resultado = self._leitura("/api/historico-transferencias")
         itens = _dict(resultado.get("dados")).get("itens")
         if isinstance(itens, list):
+            oculta = predicado_serie_oculta()
             seriais = sorted({str(item.get("serial") or "").strip().upper() for item in itens if isinstance(item, dict)} - {""})
             hostnames: Dict[str, str] = {}
             for serial in seriais:
-                if "/" in serial:
+                if "/" in serial or oculta(serial):  # Sebrae: nem consulta o cartão
                     continue
                 ok, equip = self._chamar("GET", f"/api/equipamento/{serial}")
                 if ok and isinstance(equip, dict):
@@ -472,7 +473,8 @@ class HistoricoMixin:
         ok, dados = self._chamar("GET", "/api/historico-alteracoes")
         if not ok:
             return {"erro": dados}
-        eventos = [e for e in _dict(dados).get("eventos") or [] if isinstance(e, dict)]
+        oculta = predicado_serie_oculta()
+        eventos = [e for e in _dict(dados).get("eventos") or [] if isinstance(e, dict) and not oculta(e.get("serial"))]
         itens = []
         for e in eventos[: self._limite(limite, 10)]:
             item = {k: e[k] for k in (
@@ -493,7 +495,8 @@ class HistoricoMixin:
             return {"erro": dados}
         apelidos = _dict(_dict(dados).get("apelidos"))
         corte = self._limite(limite, MAX_ITENS_LISTA)
-        itens = [{"serial": str(s), "apelido": str(a)} for s, a in apelidos.items()]
+        oculta = predicado_serie_oculta()
+        itens = [{"serial": str(s), "apelido": str(a)} for s, a in apelidos.items() if not oculta(s)]
         return {"total": len(itens), "itens": _aparar(itens[:corte]), "omitidos": max(0, len(itens) - corte)}
 
     def evolucao_atualizacoes(self, anterior: str = "", atual: str = "") -> Dict[str, Any]:

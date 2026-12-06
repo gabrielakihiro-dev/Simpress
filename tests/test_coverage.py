@@ -769,6 +769,7 @@ class CoberturaEncerramentoCancelaEscondidaTests(unittest.TestCase):
         estado = self.receber(estado, m1)
         self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
         self.assertEqual(estado["reservas"][r2]["estado"], "cancelada")  # fica no arquivo, não é apagada
+        self.assertEqual(estado["reservas"][r2]["motivo_cancelamento"], "serie_fora_da_simpress")
 
     def test_movimentacao_escondida_em_transito_cancela_junto(self):
         estado, demanda, (m1, m2) = self.montar("transporte")
@@ -778,6 +779,13 @@ class CoberturaEncerramentoCancelaEscondidaTests(unittest.TestCase):
         estado = self.receber(estado, m1)
         self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
         self.assertEqual(estado["movimentacoes"][m2]["estado"], "cancelada")
+        self.assertEqual(estado["movimentacoes"][m2]["motivo_cancelamento"], "serie_fora_da_simpress")
+
+    def test_cancelar_demanda_marca_motivo_so_na_escondida(self):
+        estado, demanda, (r1, r2) = self.montar()
+        estado, _ = cov.cancelar_demanda(estado, self.c(self.SEB), demanda["id"], estado["demandas"][demanda["id"]]["rev"])
+        self.assertNotIn("motivo_cancelamento", estado["reservas"][r1])  # visível: como antes
+        self.assertEqual(estado["reservas"][r2]["motivo_cancelamento"], "serie_fora_da_simpress")
 
     def test_escondida_de_outra_necessidade_nao_e_tocada(self):
         estado, demanda, (r1, r2) = self.montar()

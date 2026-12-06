@@ -65,8 +65,7 @@ class HistoricoListaTests(unittest.TestCase):
         self.assertEqual(listado["total_endpoint"], 7)
         self.assertEqual(listado["ausentes_no_endpoint"], 1)
         # Todo campo que o chip da lista mostra (historico-puro.ts) ou que o detalhe conta bate com o detalhe.
-        # Por desenho a lista não repete o filtro de Backup/Administrador nem o de apelido manual já resolvido
-        # (`resolucao != "pendente"`): os dados deste teste não têm nenhum dos dois. `apelidos_sem_atualizacao` só bate
+        # Por desenho a lista não repete o filtro de Backup/Administrador: os dados deste teste não têm nenhum. `apelidos_sem_atualizacao` só bate
         # aqui porque o motivo é "Série duplicada": o detalhe também descarta linhas por motivo e por cruzamento com
         # ausentes_no_endpoint e ambiguidades (`filter_update_review_items`), que a lista não refaz.
         for campo in ("apelidos_atualizados", "apelidos_sem_atualizacao", "divergencias_apelidos_manuais", "divergencias_local",
@@ -74,6 +73,14 @@ class HistoricoListaTests(unittest.TestCase):
             self.assertEqual(listado.get(campo), detalhe.get(campo), campo)
         self.assertEqual(listado["apelidos_atualizados"], 3)
         self.assertEqual(listado["divergencias_apelidos_manuais"], 3)
+
+    def test_apelido_manual_resolvido_nao_conta_na_lista_nem_no_detalhe(self):
+        evento = _evento()
+        evento["comparacao"]["divergencias_apelidos_manuais"][1]["resolucao"] = "resolvida"  # NBG11OK001
+        servicos = self._servicos()
+        listado = self._listar(servicos, evento)["resumo"]["divergencias_apelidos_manuais"]
+        detalhe = servicos.comparison_history_for_display(evento)["resumo"]["divergencias_apelidos_manuais"]
+        self.assertEqual((listado, detalhe), (2, 2))  # 4 linhas - Sebrae - resolvida
 
     def _ambiguo(self, ambiguas, registros, bruto):
         evento = {
