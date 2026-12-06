@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from domains import coleta_pecas
-from domains.coleta_pecas import ColetaPadroes, ColetaPayload, ErroColeta
+from domains.coleta_pecas import ColetaPadroes, ColetaPadroesEntrada, ColetaPayload, ErroColeta
 
 T = TypeVar("T")
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ def create_coleta_pecas_router(modelo: Path, padroes: Path, historico: Path) -> 
         return executar(lambda: coleta_pecas.ler_padroes(padroes, modelo))
 
     @router.put("/api/coleta-pecas/padroes", response_model=PadroesColeta)
-    def salvar_padroes(payload: ColetaPadroes) -> Any:
+    def salvar_padroes(payload: ColetaPadroesEntrada) -> Any:
         return executar(lambda: coleta_pecas.salvar_padroes(padroes, modelo, payload))
 
     @router.post(

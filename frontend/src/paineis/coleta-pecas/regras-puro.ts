@@ -36,7 +36,7 @@ export const TEXTO = {
   celular: "Planilha baixada no celular.",
   celularEmail: "Planilha baixada no celular. E-mail aberto no Outlook do computador, com a planilha anexada.",
   abrirPc: "Ao gerar, abrir o e-mail no Outlook com a planilha anexada",
-  escolherConta: "Escolha a conta do Outlook para o e-mail da coleta.",
+  contaSimpressSemEmail: "Configure o e-mail da conta Simpress na Configuração local.",
   reabrir: "Abrir o e-mail de novo",
   dicaEnderecos: "Separe os endereços com ;",
   semModelo: "Não foi possível ler o modelo do e-mail; o botão Salvar modelo fica desligado.",

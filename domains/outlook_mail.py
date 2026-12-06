@@ -40,6 +40,7 @@ TIMEOUT_POR_MB_S = 5
 TIMEOUT_MAX_S = 180
 
 CONTA_PADRAO = "sebrae"
+CONTA_COLETA = "simpress"  # Coleta de peças (F2): conta fixa do e-mail
 # O front recebe as contas só pela API: o teste de privacidade proíbe estes domínios no HTML e no JS.
 # Os e-mails são dados pessoais: variável de ambiente ou config/contas_automacao.json (git-ignorado). Sem eles a
 # conta fica vazia e o envio é recusado (nunca cai em outra conta); os ids ficam fixos para os modelos salvos.
@@ -101,6 +102,7 @@ MSG_OCUPADO = "Já há um e-mail sendo preparado. Aguarde."
 MSG_SEM_ENVIO = "O envio real está desativado neste computador."
 MSG_ANEXO_FALHOU = "O Outlook não conseguiu anexar os arquivos. Nada foi aberto nem enviado; tente de novo."
 # Sem texto aprovado: mensagens técnicas, escolhidas aqui.
+MSG_COLETA_CONTA = "A Coleta de peças usa sempre a conta Simpress."
 MSG_COLETA_NAO_ENVIA = "A Coleta de peças só abre o e-mail no Outlook; ela não envia."
 MSG_CONFIRMAR = "O envio exige confirmação."
 MSG_MODELOS_ILEGIVEIS = (
@@ -203,17 +205,9 @@ CAMPOS_PADRAO_CABO = {
 }
 
 
-def conta_coleta() -> Optional[str]:
-    """Id da conta cujo e-mail termina em ``@<domínio>`` da Coleta de peças (F2); None sem domínio ou sem essa conta.
-
-    O domínio vem de ``SIMPRESS_OUTLOOK_DOMINIO_COLETA`` ou ``outlook_dominio_coleta`` em config/contas_automacao.json
-    (git-ignorado); sem ele não há padrão, e o domínio nunca fica no código nem na tela (teste de privacidade).
-    """
-    dominio = local_setting("SIMPRESS_OUTLOOK_DOMINIO_COLETA", "outlook_dominio_coleta").lstrip("@").casefold()
-    if not dominio:
-        return None
-    sufixo = "@" + dominio
-    return next((chave for chave, dados in CONTAS_REMETENTE.items() if dados["email"].casefold().endswith(sufixo)), None)
+def conta_coleta() -> str:
+    """Conta do e-mail da Coleta de peças (F2): sempre a Simpress; a Home (F1) segue com a escolha do usuário."""
+    return CONTA_COLETA
 
 
 def contas_publicas() -> list[dict[str, Any]]:
@@ -385,7 +379,7 @@ class ModelosEmail:
                 while novo_id in ids:
                     novo_id = secrets.token_hex(6)
                 # Igual ao que a tela cria (acoes.ts): conta da Coleta, ou a padrão, e o assunto padrão com {nf}.
-                modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": conta_coleta() or CONTA_PADRAO,
+                modelo = {"id": novo_id, "nome": NOME_MODELO_COLETA, "conta": CONTA_COLETA,
                           "para": "", "cc": "", "assunto": ASSUNTO_COLETA, "corpo": "", "atualizado_em": ""}
                 modelos.append(modelo)
             modelo.update(novos)
@@ -572,13 +566,15 @@ class EmailOutlook:
             raise ErroOutlook(
                 422, MSG_CONTA_AUSENTE.format(conta=str(conta)[:80]), codigo="conta_ausente",
             )
-        if not CONTAS_REMETENTE[conta]["email"]:
-            rotulo = CONTAS_REMETENTE[conta]["rotulo"]
-            raise ErroOutlook(422, MSG_CONTA_NAO_CONFIGURADA.format(rotulo=rotulo), codigo="conta_nao_configurada")
         origem = dados.get("origem")
         coleta = origem == "coleta"
         if origem not in (None, "", "coleta"):
             raise _invalido("Origem do pedido inválida.")
+        if coleta and conta != CONTA_COLETA:
+            raise ErroOutlook(422, MSG_COLETA_CONTA, codigo="coleta_conta_simpress")
+        if not CONTAS_REMETENTE[conta]["email"]:
+            rotulo = CONTAS_REMETENTE[conta]["rotulo"]
+            raise ErroOutlook(422, MSG_CONTA_NAO_CONFIGURADA.format(rotulo=rotulo), codigo="conta_nao_configurada")
         if coleta and modo != "abrir":
             raise ErroOutlook(422, MSG_COLETA_NAO_ENVIA, codigo="coleta_nao_envia")
         endereco = validar_enderecos if coleta else lambda v, c: _texto(v, c, LIMITES[c])

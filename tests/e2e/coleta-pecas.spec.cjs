@@ -8,7 +8,7 @@ const PADROES = {
   nome: "Pessoa Teste", matricula: "0000", depto: "Setor Teste", centro_custo: "CC-TESTE", telefone: "(00) 00000-0000",
   cliente: "Cliente Teste", cnpj: "00.000.000/0001-00", horario: "08:00 às 17:00", endereco: "Rua Teste", numero: "1", uf: "PR",
   cep: "00000-000", bairro: "Bairro Teste", complemento: "", cidade: "Cidade Teste", contato1: "Contato Um", contato1_depto: "Depto Um",
-  contato1_tel: "(00) 00000-0001", contato2: "Contato Dois", contato2_depto: "Depto Dois", contato2_tel: "",
+  contato1_tel: "(00) 00000-0001", contato2: "Contato Dois", contato2_depto: "Depto Dois", contato2_tel: "", estado: "NOVAS",
 };
 const DO_MODELO = { ...PADROES, cidade: "Cidade do Modelo", nome: "Nome do Modelo" };
 const NOME_ARQUIVO = "Solicitacao_Coleta_NF123456_04-12-2026.xlsx";
@@ -18,7 +18,7 @@ const CONTAS = [{ id: "sebrae", rotulo: "Sebrae", email: "a@exemplo.test" }, { i
 // Fuso de Brasília: 23h50 de 04/12 aqui já é 05/12 em UTC; a tela tem de mostrar a data local.
 test.use({ timezoneId: "America/Sao_Paulo" });
 
-async function preparar(page, { modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0, modeloSituacao = "ok", coleta = null, configFalha = false, configAtrasoMs = 0, modelosDepois = null } = {}) {
+async function preparar(page, { contas = CONTAS, modelos = [], email = { json: { status: "aberto" } }, contaColeta = "simpress", padroesFalhas = 0, modeloSituacao = "ok", coleta = null, configFalha = false, configAtrasoMs = 0, modelosDepois = null, estadoPadrao = "NOVAS" } = {}) {
   const s = { gerar: [], email: [], padroesPut: [], modeloCriado: [], modeloPut: [], coletaPut: [], padroesGet: 0, leituras: 0 };
   await page.clock.setFixedTime(new Date("2026-12-04T23:50:00-03:00"));
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -29,7 +29,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
       return route.fulfill({ json: { padroes: corpo, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: "ok", arquivo_invalido: false } });
     }
     if (s.padroesGet++ < padroesFalhas) return route.fulfill({ status: 500, json: { detail: "Falha ao ler os padrões." } });
-    return route.fulfill({ json: { padroes: PADROES, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: modeloSituacao, arquivo_invalido: false } });
+    return route.fulfill({ json: { padroes: { ...PADROES, estado: estadoPadrao }, origem: "arquivo", padroes_modelo: DO_MODELO, modelo: modeloSituacao, arquivo_invalido: false } });
   });
   await page.route("**/api/gerar-planilha/coleta", route => {
     s.gerar.push(route.request().postDataJSON());
@@ -44,7 +44,7 @@ async function preparar(page, { modelos = [], email = { json: { status: "aberto"
     const caminho = new URL(p.url()).pathname.replace("/api/outlook", "");
     if (p.method() === "GET" && caminho === "/email/configuracao" && configFalha) return route.fulfill({ status: 500, json: { detail: "Falha." } });
     if (configAtrasoMs && caminho === "/email/configuracao") await new Promise(r => setTimeout(r, configAtrasoMs));
-    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas: CONTAS, modelos: modelosDepois && ++s.leituras > 1 ? modelosDepois : modelos, conta_coleta: contaColeta, diretorio: { disponivel: false } } });
+    if (p.method() === "GET" && caminho === "/email/configuracao") return route.fulfill({ json: { contas, modelos: modelosDepois && ++s.leituras > 1 ? modelosDepois : modelos, conta_coleta: contaColeta, diretorio: { disponivel: false } } });
     if (p.method() === "POST" && caminho === "/email/modelos") { s.modeloCriado.push(p.postDataJSON()); return route.fulfill({ json: { id: "coleta", nome: "Coleta de peças" } }); }
     if (p.method() === "PUT" && caminho === "/email/coleta") {
       s.coletaPut.push(p.postDataJSON());
@@ -172,6 +172,32 @@ test("falha do Outlook: a planilha continua baixada e a tela diz o motivo", asyn
   expect(s.modeloCriado).toHaveLength(0);
 });
 
+test("estado das peças: abre no salvo e Salvar como padrão o grava", async ({ page }) => {
+  const s = await preparar(page, { estadoPadrao: "USADAS" });
+  const ativo = page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]");
+  await expect(ativo).toHaveText("USADAS");
+  await page.locator("#coleta-estado-rotulo + .coleta__estados button", { hasText: "NOVAS" }).click();
+  await expect(ativo).toHaveText("NOVAS");
+  await page.locator("#coleta-salvar-como-padrao").click();
+  await expect.poll(() => s.padroesPut.length).toBe(1);
+  expect(s.padroesPut[0].estado).toBe("NOVAS");
+});
+
+test("estado das peças: Salvar padrões mantém o salvo e Voltar aos dados padrão o restaura", async ({ page }) => {
+  const s = await preparar(page, { estadoPadrao: "USADAS" });
+  const ativo = page.locator("#coleta-estado-rotulo + .coleta__estados [aria-pressed=true]");
+  await page.locator("#coleta-alternar").click();
+  await page.locator("#padrao-cidade").fill("Nova Cidade");
+  await page.locator("#coleta-salvar-padroes").click();
+  await expect.poll(() => s.padroesPut.length).toBe(1);
+  expect(s.padroesPut[0].estado).toBe("USADAS");
+  await page.locator("#coleta-alternar").click();
+  await page.locator("#coleta-estado-rotulo + .coleta__estados button", { hasText: "NOVAS" }).click();
+  await expect(ativo).toHaveText("NOVAS");
+  await page.locator("#coleta-voltar-padrao").click();
+  await expect(ativo).toHaveText("USADAS");
+});
+
 test("dados padrão: salvar, voltar ao modelo e estado das alterações", async ({ page }) => {
   const s = await preparar(page);
   await page.locator("#coleta-alternar").click();
@@ -217,23 +243,36 @@ test("falha ao ler os padrões: salvar fica desligado e dá para tentar de novo"
   expect(s.padroesPut).toHaveLength(0);
 });
 
-test("sem conta do domínio: pede a escolha e usa a conta escolhida; reabrir não gera de novo", async ({ page, isMobile }) => {
+test("conta do e-mail é sempre a Simpress: sem seletor; reabrir não gera de novo", async ({ page, isMobile }) => {
   const s = await preparar(page, { contaColeta: null });
   await page.locator("#coleta-agora").click();
   await preencher(page);
   if (isMobile) await page.locator("#coleta-abrir-email").check();
-  await expect(page.locator("#coleta-conta")).toBeVisible();
-  await expect(page.locator("#coleta-conta option")).toHaveCount(3);
-  await expect(page.locator("#coleta-conta ~ .coleta__nota")).toHaveText("Escolha a conta do Outlook para o e-mail da coleta.");
-  await page.locator("#coleta-conta").selectOption("sebrae");
+  await expect(page.locator("#coleta-para")).toBeVisible();
+  await expect(page.locator("#coleta-conta")).toHaveCount(0);
+  await expect(page.locator("#coleta-sem-email-conta")).toHaveCount(0);
   await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
   await expect(page.locator("#coleta-baixada")).toContainText("Planilha baixada");
-  expect(campo(s.email[0], "conta")).toBe("sebrae");
+  expect(campo(s.email[0], "conta")).toBe("simpress");
   await page.locator("#coleta-reabrir-email").click();
   await expect.poll(() => s.email.length).toBe(2);
+  expect(campo(s.email[1], "conta")).toBe("simpress");
   expect(s.gerar).toHaveLength(1);
   expect(campo(s.email[1], "modo")).toBe("abrir");
   expect(campo(s.email[1], "confirmado")).toBe("false");
+});
+
+test("Simpress sem e-mail configurado: avisa na tela e o e-mail não abre, mas a planilha baixa", async ({ page, isMobile }) => {
+  const contas = CONTAS.map(c => (c.id === "simpress" ? { ...c, email: "" } : c));
+  const s = await preparar(page, { contas });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  if (isMobile) await page.locator("#coleta-abrir-email").check();
+  await expect(page.locator("#coleta-conta")).toHaveCount(0);
+  await expect(page.locator("#coleta-sem-email-conta")).toHaveText("Configure o e-mail da conta Simpress na Configuração local.");
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-baixada")).toContainText("Planilha baixada");
+  expect(s.email).toHaveLength(0);
 });
 
 test("modelo ilegível: a tela explica e continua usando os padrões", async ({ page }) => {
