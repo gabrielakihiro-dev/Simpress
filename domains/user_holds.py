@@ -242,6 +242,7 @@ def list_holds(services: AliasChangeServices) -> Dict[str, Any]:
             "tipo": hold["tipo"], "estado": hold["estado"], "usuario_atual": hold["usuario_atual"], "usuario_endpoint": hold.get("usuario_endpoint", ""),
         }
         for hold in holds.values()
+        if not (services.serie_fora_da_simpress and services.serie_fora_da_simpress(hold["serial"]))
     ]}
 
 

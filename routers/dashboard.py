@@ -7,7 +7,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
@@ -77,6 +77,12 @@ class DashboardServices:
     get_lembretes_agendados: Optional[Callable[[], Dict[str, Any]]] = None
     # Séries repetidas no Endpoint cujo hostname mudou (aviso do sino): ``itens`` com série e hostnames; hostname pode ser nome de pessoa.
     get_hostnames_atualizados: Optional[Callable[[], Dict[str, Any]]] = None
+    # Série normalizada -> notebook/Mac do Sebrae (regra de `regras_negocio`); essas séries saem dos alertas. Vazio: nada sai.
+    get_cadastro_sebrae: Optional[Callable[[], Mapping[str, bool]]] = None
+
+
+def _cadastro_sebrae(services: DashboardServices) -> Mapping[str, bool]:
+    return services.get_cadastro_sebrae() if services.get_cadastro_sebrae is not None else {}
 
 
 # Reapplying the display rules to the two newest events dominated the panel time; the result
@@ -433,6 +439,8 @@ def _hostnames_atualizados_summary(services: DashboardServices) -> Optional[Dict
         return None
     try:
         bruto = services.get_hostnames_atualizados().get("itens", [])
+        # Linhas do índice de apelidos do Endpoint: série fora do cadastro é só do Endpoint (arquivo gravado não muda).
+        bruto = sem_servidor(bruto, _cadastro_sebrae(services), so_endpoint=True)
         itens = [
             {chave: str(item.get(chave) or "") for chave in ("serie", "hostname_anterior", "hostname_novo")}
             for item in bruto if isinstance(item, dict)
@@ -524,9 +532,10 @@ def _new_divergences_summary(
     unavailable: Dict[str, Any] = {"estado": "indisponivel", "total": 0, "por_secao": [], "anterior": None, "atual": None}
     if history is None:
         return unavailable
+    key = (signature, _cadastro_sebrae(services))
     with _NEW_DIVERGENCES_CACHE_LOCK:
         cached = _NEW_DIVERGENCES_CACHE
-    if signature is not None and cached is not None and cached[0] == signature:
+    if signature is not None and cached is not None and cached[0] == key:
         return deepcopy(cached[1])
     try:
         result = new_divergences_status(history, services.display_comparison)
@@ -537,7 +546,7 @@ def _new_divergences_summary(
     # The history read between the two stats may be a half-written file; cache only a stable one.
     if signature is not None and signature == _history_signature(services):
         with _NEW_DIVERGENCES_CACHE_LOCK:
-            _NEW_DIVERGENCES_CACHE = (signature, deepcopy(result))
+            _NEW_DIVERGENCES_CACHE = (key, deepcopy(result))
     return result
 
 
@@ -556,11 +565,13 @@ def _dict_rows(comparison: Any, field_name: str) -> List[Dict[str, Any]]:
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
-def _absent_serial_keys(comparison: Any) -> set:
+def _absent_serial_keys(comparison: Any, cadastro: Optional[Mapping[str, bool]] = None) -> set:
     rows = comparison.get("ausentes_no_endpoint") if isinstance(comparison, dict) else None
     return set().union(*(
         _serial_keys(row.get("serie"))
-        for row in filtrar_backup_e_administrador(filter_sebrae_owned_unmatched_items(rows), ausente_do_endpoint=True)
+        for row in sem_servidor(
+            filtrar_backup_e_administrador(filter_sebrae_owned_unmatched_items(rows), ausente_do_endpoint=True), cadastro
+        )
         if isinstance(row, dict)
     ))
 
@@ -570,6 +581,7 @@ def long_unused_status(
     warning_days: int = DEFAULT_LONG_UNUSED_WARNING_DAYS,
     limit_days: int = DEFAULT_LONG_UNUSED_DAYS,
     event_id: Optional[str] = None,
+    cadastro: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
     """Notebooks/MacBooks of the newest update that are near or past ``limit_days`` without Endpoint access.
 
@@ -609,7 +621,7 @@ def long_unused_status(
     comparison = current.get("comparacao")
     if not isinstance(comparison, dict):
         return result
-    stale = sem_servidor(filtrar_backup_e_administrador(_dict_rows(comparison, "sem_acesso_7_dias")))
+    stale = sem_servidor(filtrar_backup_e_administrador(_dict_rows(comparison, "sem_acesso_7_dias")), cadastro, so_endpoint=True)
     equipment: List[Dict[str, Any]] = []
     for row in stale:
         age = _count(row.get("dias_sem_verificacao"))
@@ -623,13 +635,13 @@ def long_unused_status(
     left_endpoint = 0
     still_stale = set().union(*(_serial_keys(row.get("serie")) for row in stale))
     # Absent now and not stale now: candidates that may have left the 7+ list in an older update.
-    candidates = _absent_serial_keys(comparison) - still_stale
+    candidates = _absent_serial_keys(comparison, cadastro) - still_stale
     for previous_moment, previous in reversed(updates[:-1]):
         if not candidates:
             break
         previous_comparison = previous.get("comparacao")
         elapsed = max((current_moment - previous_moment).days, 0)
-        for row in sem_servidor(_dict_rows(previous_comparison, "sem_acesso_7_dias")):
+        for row in sem_servidor(_dict_rows(previous_comparison, "sem_acesso_7_dias"), cadastro, so_endpoint=True):
             keys = _serial_keys(row.get("serie"))
             if not keys & candidates:
                 continue
@@ -646,7 +658,7 @@ def long_unused_status(
                     "situacao": "saiu_endpoint",
                 })
         # Looking further back only counts notebooks that stayed absent in every update since.
-        candidates &= _absent_serial_keys(previous_comparison)
+        candidates &= _absent_serial_keys(previous_comparison, cadastro)
     equipment.sort(key=lambda item: -item["dias"])
     total_limite = sum(item["situacao"] == "limite" for item in equipment)
     total_passou = sum(item["situacao"] in ("passou", "saiu_endpoint") for item in equipment)
@@ -678,15 +690,18 @@ def _long_unused_summary(
     }
     if history is None:
         return unavailable
+    cadastro = _cadastro_sebrae(services)
     key = None if signature is None else (
-        signature, services.long_unused_warning_days, services.long_unused_days, series_sebrae(),
+        signature, services.long_unused_warning_days, services.long_unused_days, series_sebrae(), cadastro,
     )
     with _LONG_UNUSED_CACHE_LOCK:
         cached = _LONG_UNUSED_CACHE
     if key is not None and cached is not None and cached[0] == key:
         return deepcopy(cached[1])
     try:
-        result = long_unused_status(history, services.long_unused_warning_days, services.long_unused_days)
+        result = long_unused_status(
+            history, services.long_unused_warning_days, services.long_unused_days, cadastro=cadastro
+        )
     except Exception:
         # The alert is optional; the inventory summary must still load.
         logger.exception("Falha ao calcular o alerta de notebooks sem acesso há 60 dias.")

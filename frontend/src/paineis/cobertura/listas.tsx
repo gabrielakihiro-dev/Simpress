@@ -48,7 +48,10 @@ export interface Visao {
   reservas: Reserva[];
   movimentos: Movimentacao[];
   devolucoes: Devolucao[];
+  reservaExcedente: (vaga: Vaga) => Reserva | undefined;
+  movimentacaoExcedente: (vaga: Vaga) => Movimentacao | undefined;
   demandas: Record<string, Demanda>;
+  comExcedente: ReadonlySet<string>; // necessidades com excedente, sem o filtro de busca/tipo
   disponibilidades: Record<string, Disponibilidade>;
   porSerie: Map<string, Ligacao>;
   equipamento: (serie: unknown) => Equipamento | undefined;
@@ -86,7 +89,10 @@ export function montarVisao(dados: Dados | null, textoBusca: string, tipo: Tipo)
       .filter(m => tipoDaSerie(m) && achaBusca(m.serie, m.destino_cidade))
       .sort((a, b) => String(a.criada_em).localeCompare(String(b.criada_em))),
     devolucoes: modelo.devolucoesAbertas(dados).filter(d => tipoDaSerie(d) && achaBusca(d.serie, d.cidade)),
+    reservaExcedente: vaga => modelo.reservaDaVagaExcedente(dados, vaga),
+    movimentacaoExcedente: vaga => modelo.movimentacaoDaVagaExcedente(dados, vaga),
     demandas,
+    comExcedente: new Set((dados?.vagas || []).filter(v => v.situacao === "excedente").map(v => v.demanda_id)),
     disponibilidades,
     porSerie,
     equipamento,
@@ -139,17 +145,21 @@ function ItemNecessidade({ vaga, visao, ctx }: { vaga: Vaga; visao: Visao; ctx: 
   const acao = modelo.acaoDaVaga(vaga);
   const espera = acao?.tipo === "reservar_espera" ? acao : null;
   const cancelavel = Boolean(demanda) && vaga.indice === 1 && demanda?.estado === "aberta";
+  const excedente = visao.reservaExcedente(vaga);
+  const movExcedente = visao.movimentacaoExcedente(vaga);
   return (
     <li className="cob__item">
-      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k">{`${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>
+      <div className="cob__lin"><strong className="cob__tit">{vaga.cidade}</strong><span className="cob__k" aria-label={vaga.situacao === "excedente" ? "Reserva extra, acima das vagas da necessidade" : undefined}>{vaga.situacao === "excedente" ? "extra" : `${vaga.indice}/${demanda?.quantidade || vaga.indice}`}</span></div>
       <span className="cob__k">{`${modelo.formatarData(vaga.data)} · ${vaga.perfil || "—"}${vaga.monitor ? " + monitor" : ""}`}</span>
       <Grupo classe="cob__selos">
         {modelo.selosDaVaga(vaga).map((selo: { texto: string; status: string }, n: number) => <Selo key={n} {...selo} />)}
         {vaga.motivo ? <span className="cob__nota">{vaga.motivo}</span> : null}
       </Grupo>
       {vaga.serie ? <span className="cob__k">Série <span className="cob__serie">{vaga.serie}</span></span> : null}
-      {ctx.escrita && (espera || cancelavel) ? (
+      {ctx.escrita && (espera || cancelavel || excedente || movExcedente) ? (
         <Grupo classe="cob__acoes">
+          {excedente ? <Botao rotulo="Desfazer reserva" variante="perigo" aoClicar={() => cancelarReserva(excedente)} rotuloAcessivel={`Desfazer reserva — ${excedente.serie} em ${vaga.cidade}`} /> : null}
+          {movExcedente ? <Botao rotulo="Cancelar movimentação" variante="perigo" aoClicar={() => cancelarMovimentacao(movExcedente)} rotuloAcessivel={`Cancelar movimentação — ${movExcedente.serie} em ${vaga.cidade}`} /> : null}
           {espera ? <Botao rotulo={espera.rotulo} variante="secundario" aoClicar={() => ctx.aoReservar(espera, vaga)} rotuloAcessivel={`${espera.rotulo} — ${vaga.serie || ""} para ${vaga.cidade}`} /> : null}
           {demanda && cancelavel ? <Botao rotulo="Cancelar necessidade" variante="perigo" aoClicar={() => cancelarNecessidade(demanda)} rotuloAcessivel={`Cancelar necessidade de ${demanda.cidade}`} /> : null}
         </Grupo>
@@ -384,7 +394,10 @@ function Kit({ reserva }: { reserva: Reserva }) {
 
 function ConteudoReserva({ reserva, visao, fechar }: { reserva: Reserva; visao: Visao; fechar: () => void }) {
   const demanda: Partial<Demanda> = visao.demandas[reserva.demanda_id] || {};
-  const acoes: string[] = modelo.acoesDaReserva(reserva, demanda, visao.disponibilidades[modelo.chaveSerie(reserva.serie)]);
+  const acoes: string[] = modelo.acoesDaReserva(
+    reserva, demanda, visao.disponibilidades[modelo.chaveSerie(reserva.serie)],
+    visao.comExcedente.has(reserva.demanda_id) || (Boolean(demanda.estado) && demanda.estado !== "aberta"),
+  );
   return (
     <>
       <p className="cob__id"><span className="cob__serie">{reserva.serie}</span>{` · ${demanda.cidade || "—"} · ${modelo.formatarData(demanda.data) || "—"}`}</p>

@@ -5,6 +5,7 @@
 import { flushSync } from "react-dom";
 import { apiRota, type OpcoesRota } from "../../api";
 import type { Rotas } from "../../api-tipos.gerado";
+import type { ConfigAssinatura } from "../../comum/assinatura-tecnico";
 import type { Lembrete } from "./lembretes-puro";
 import { TERMOS, type DadosTermo, type NomeTermo } from "./termos-puro";
 import { appAntigo } from "./tipos";
@@ -34,9 +35,12 @@ export interface Agenda {
   horaDesligada: boolean;
 }
 
+// Imagem já decodificada (origem "imagem") ou nome em fonte cursiva (origem "fonte"); null = linha em branco.
+export type AssinaturaFolha = HTMLImageElement | ConfigAssinatura | null;
+
 export interface Folha {
   dados: DadosTermo;
-  assinatura: HTMLImageElement | null;
+  assinatura: AssinaturaFolha;
 }
 
 export interface Estado {

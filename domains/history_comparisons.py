@@ -18,6 +18,7 @@ from domains.history_annotations import (
 from domains.history_export import history_display_files
 from domains import history_restore
 from domains.history_restore import HistoryRestoreServices, comparison_event_type
+from domains.inventory_comparison import sem_servidor_da_lista, total_ambiguidades
 
 
 logger = logging.getLogger(__name__)
@@ -345,6 +346,7 @@ def history_annotation_view(services: HistoryComparisonServices, event: Dict[str
 
 
 def history_event_summary(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Resumo bruto: o gravado ou, sem ele, a contagem das listas do evento."""
     summary = event.get("resumo")
     if isinstance(summary, dict):
         return dict(summary)
@@ -370,12 +372,56 @@ def history_event_summary(event: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+_CAMPOS_CONTADOS = (
+    "apelidos_atualizados", "apelidos_sem_atualizacao", "sem_acesso_7_dias", "ausentes_no_endpoint",
+    "ausentes_em_detalhes", "divergencias_local", "registros_ambiguos",
+    "divergencias_apelidos_manuais", "mudancas_usuarios",
+)
+
+
+def history_listing_summary(event: Dict[str, Any], cadastro: Any = None) -> Dict[str, Any]:
+    """Resumo da listagem: o gravado, com cada contagem refeita sobre a lista do evento pela regra Simpress/Sebrae.
+
+    Só olha as listas gravadas (nunca a visão de detalhe, que relê apelidos e Entra); campo sem lista no evento
+    e evento antigo só com `resumo` ficam brutos.
+
+    shortcut: não repete o filtro de Backup/Administrador nem o de `apelidos_sem_atualizacao` (motivo e cruzamento
+    com outras listas) do detalhe; a contagem pode diferir dele só nisso. Ambiguidades: fórmula
+    compartilhada (`total_ambiguidades`); sem as duas listas gravadas fica o valor bruto.
+    """
+    resumo = history_event_summary(event)
+    comparison = event.get("comparacao")
+    if not isinstance(comparison, dict) or not cadastro:
+        return resumo
+    for campo in _CAMPOS_CONTADOS:
+        lista = comparison.get(campo)
+        if campo in resumo and isinstance(lista, list):
+            itens = sem_servidor_da_lista(campo, lista, cadastro)
+            if campo == "divergencias_apelidos_manuais":  # mesmo critério do detalhe: só as pendentes
+                itens = [i for i in itens if isinstance(i, dict) and i.get("resolucao", "pendente") == "pendente"]
+            resumo[campo] = len(itens)
+    if "correspondencias_ambiguas" in resumo:  # mesma fórmula do detalhe; sem as duas listas gravadas, fica bruto
+        total = total_ambiguidades(comparison.get("correspondencias_ambiguas"), comparison.get("registros_ambiguos"), cadastro)
+        if total is not None:
+            resumo["correspondencias_ambiguas"] = total
+    return resumo
+
+
 def history_listing(
     services: HistoryComparisonServices,
     history: List[Dict[str, Any]],
     annotations: Dict[tuple, Dict[str, Any]],
+    resumir_so_o_primeiro: bool = False,
 ) -> Dict[str, Any]:
+    """Listagem do histórico, do mais novo ao mais antigo.
+
+    `resumir_so_o_primeiro` (painel): só o evento mais recente recebe o resumo refeito pela regra Simpress/Sebrae;
+    os demais ficam com o resumo gravado, sem filtro, e o painel não os lê.
+    """
     eventos = []
+    fontes: Dict[int, Dict[str, Any]] = {}
+    provider = getattr(services, "cadastro_sebrae", None)
+    cadastro = provider() if provider is not None else None
     local_event_ids = set()
     for evento in history:
         if not isinstance(evento, dict):
@@ -385,7 +431,7 @@ def history_listing(
             local_event_ids.add(event_id)
         comparison = evento.get("comparacao")
         comparison = comparison if isinstance(comparison, dict) else {}
-        eventos.append({
+        item = {
             "id": evento.get("id"),
             "horario": evento.get("horario"),
             "tipo": comparison_event_type(evento),
@@ -393,8 +439,10 @@ def history_listing(
             "arquivos_restaurados": history_display_files(comparison.get("arquivos_restaurados")),
             "restauracao_de": comparison.get("restauracao_de", {}),
             "restauravel": history_restore.event_has_restorable_backup(services, evento),
-            "resumo": history_event_summary(evento),
-        })
+            "resumo": history_event_summary(evento) if resumir_so_o_primeiro else history_listing_summary(evento, cadastro),
+        }
+        fontes[id(item)] = evento
+        eventos.append(item)
     shared_event_ids = {event_id for event_id, _ in annotations}
     for event_id in shared_event_ids - local_event_ids:
         event_records = [
@@ -427,6 +475,8 @@ def history_listing(
             return float("-inf")
 
     eventos.sort(key=event_timestamp, reverse=True)
+    if resumir_so_o_primeiro and eventos and id(eventos[0]) in fontes:
+        eventos[0]["resumo"] = history_listing_summary(fontes[id(eventos[0])], cadastro)
     return {"total": len(eventos), "eventos": eventos}
 
 
@@ -441,8 +491,10 @@ def add_long_unused_rows(
     if not isinstance(comparison, dict):
         return
     try:
+        cadastro = getattr(services, "cadastro_sebrae", None)  # regra Simpress/Sebrae; ausente: nada sai
         status = long_unused_status(
             services.load_comparison_history(), LONG_UNUSED_WARNING_DAYS, LONG_UNUSED_LIMIT_DAYS, evento_id,
+            cadastro=cadastro() if cadastro is not None else None,
         )
     except Exception:
         # The list is optional; the comparison must still open.

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from core.config import ENDPOINT_URL_PADRAO, endpoint_url
 from core.integrity import FileBusyError, FileTransactionError
@@ -45,14 +45,24 @@ class AssistentePayload(BaseModel):
     deepseek_api_key: Optional[str] = Field(None, max_length=1000)
 
 
+class AssinaturaPayload(BaseModel):
+    """Corpo de PUT /api/config/local/assinatura. Origem, fonte e nome são validados no domínio (422 em português,
+    sem repetir o nome)."""
+    model_config = ConfigDict(extra="forbid")
+    origem: str
+    nome: str = ""
+    fonte: str
+
+
 def create_configuracao_local_router(*, contas_file: Callable[[], Path], client_file: Callable[[], Path],
-                                     env_file: Callable[[], Path], backups_directory: Callable[[], Path]) -> Any:
+                                     env_file: Callable[[], Path], backups_directory: Callable[[], Path],
+                                     assinatura_file: Callable[[], Path]) -> Any:
     router = APIRouter()
 
     def leitura() -> dict:
         return configuracao.ler_configuracao(contas_file(), client_file(), env_file())
 
-    def gravar(secao: str, escrever: Callable[[], None]) -> None:
+    def gravar(secao: str, escrever: Callable[[], object]) -> None:
         try:
             escrever()
         except ValueError as error:
@@ -108,5 +118,15 @@ def create_configuracao_local_router(*, contas_file: Callable[[], Path], client_
             raise HTTPException(404, "Chave de IA desconhecida.")
         gravar("assistente", lambda: configuracao.remover_chave_ia(env_file(), backups_directory(), chave))
         return leitura()["assistente"]
+
+    @router.get("/api/config/local/assinatura")
+    def get_assinatura() -> Any:
+        return configuracao.ler_assinatura(assinatura_file())
+
+    @router.put("/api/config/local/assinatura")
+    def put_assinatura(payload: AssinaturaPayload) -> Any:
+        gravar("assinatura", lambda: configuracao.gravar_assinatura(
+            assinatura_file(), backups_directory(), payload.model_dump()))
+        return configuracao.ler_assinatura(assinatura_file())
 
     return router

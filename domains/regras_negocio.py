@@ -8,7 +8,7 @@ em vez de repetir o teste. Só depende de `core.config` (que não importa `domai
 import math
 import re
 import unicodedata
-from typing import Any, Callable, FrozenSet, Iterable, List, Optional, Tuple
+from typing import Any, Callable, FrozenSet, Iterable, List, Mapping, Optional, Tuple
 
 from core.config import client_own_serials
 
@@ -52,6 +52,12 @@ def predicado_serie_sebrae() -> Callable[[Any], bool]:
     return lambda serie: normalize_reference_value(serie) in proprias
 
 
+def predicado_serie_do_sebrae(cadastro: Optional[Mapping[str, bool]] = None) -> Callable[[Any], bool]:
+    """Mesma regra de `serie_do_sebrae`, com a lista do config resolvida uma vez (um `stat` por laço, não por linha)."""
+    propria = predicado_serie_sebrae()
+    return lambda serie: (cadastro is not None and bool(cadastro) and serie_fora_pela_regra(serie, cadastro)) or propria(serie)
+
+
 # Sufixo após `PRNOTE` dos hostnames instalados em Curitiba, sem divergência de localidade.
 PREFIXOS_HOSTNAME_CURITIBA = ("SJP", "RL", "ARC")
 
@@ -67,13 +73,13 @@ def hostname_de_curitiba(hostname: Any) -> bool:
     return normalizado.startswith("PRNOTE") and normalizado[len("PRNOTE"):].startswith(PREFIXOS_HOSTNAME_CURITIBA)
 
 
-# Servidores de treinamento: fora de Simpress e Sebrae, ignorados em todo o sistema (fonte única, AGENTS.md).
-PREFIXO_HOSTNAME_SERVIDOR = "PRNOTETREIN"
+# Servidores (treinamento e `PRSRV*`): fora de Simpress e Sebrae, ignorados em todo o sistema (fonte única, AGENTS.md).
+PREFIXOS_HOSTNAME_SERVIDOR = ("PRNOTETREIN", "PRSRV")
 
 
 def hostname_de_servidor(hostname: Any) -> bool:
-    """`PRNOTETREIN*` em qualquer caixa, com hífen ou espaço ignorados."""
-    return normalize_reference_value(hostname).startswith(PREFIXO_HOSTNAME_SERVIDOR)
+    """`PRNOTETREIN*` ou `PRSRV*` em qualquer caixa, com hífen ou espaço ignorados."""
+    return normalize_reference_value(hostname).startswith(PREFIXOS_HOSTNAME_SERVIDOR)
 
 
 def hostname_so_de_servidor(valor: Any) -> bool:
@@ -92,9 +98,23 @@ def _linha_de_servidor(item: Any) -> bool:
     return hostname_so_de_servidor(item.get("apelido"))
 
 
-def sem_servidor(items: Any) -> List[Any]:
-    """Tira da visão as linhas de hostname `PRNOTETREIN*`; o evento salvo não é regravado."""
-    return [item for item in (items if isinstance(items, list) else []) if not _linha_de_servidor(item)]
+def _linha_de_sebrae(item: Any, cadastro: Optional[Mapping[str, bool]], so_endpoint: bool = False) -> bool:
+    """Linha com série(s) (`A / B`): só sai se todas as partes saem pela regra; sem série, fica."""
+    if not cadastro or not isinstance(item, dict):
+        return False
+    partes = [parte for parte in str(item.get("serie") or "").split("/") if parte.strip()]
+    return bool(partes) and all(serie_fora_pela_regra(parte, cadastro, so_endpoint) for parte in partes)
+
+
+def sem_servidor(items: Any, cadastro: Optional[Mapping[str, bool]] = None, so_endpoint: bool = False) -> List[Any]:
+    """Tira da visão as linhas de servidor e, com `cadastro`, de notebook/Mac do Sebrae; o evento salvo não é regravado.
+
+    `so_endpoint=True`: a lista vem do Endpoint, então série fora do cadastro (fora do padrão Simpress) também sai.
+    """
+    return [
+        item for item in (items if isinstance(items, list) else [])
+        if not _linha_de_servidor(item) and not _linha_de_sebrae(item, cadastro, so_endpoint)
+    ]
 
 
 def hostname_backup_com_cidade(hostname: Any, siglas: Iterable[str]) -> bool:
@@ -146,3 +166,69 @@ def usuario_e_administrador(texto: Any) -> bool:
         if parte.rsplit("\\", 1)[-1].split("@")[0].strip() in {"ADMINISTRADOR", "ADMINISTRATOR"}:
             return True
     return False
+
+
+# Notebook/Mac da Simpress (pedido do usuário, 05/12/2026): modelo do cadastro com um destes trechos OU série com um
+# destes prefixos. Todo outro notebook/Mac é do Sebrae e sai do sistema; monitores e fones não entram na regra.
+MODELOS_SIMPRESS = ("G11", "ZBOOK", "MACBOOK PRO 14")
+PREFIXOS_SERIE_SIMPRESS = ("BRJ5512", "BRJ5492")
+
+
+_MODELO_SIMPRESS_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in (*MODELOS_SIMPRESS, "ZB")) + r")\b")
+
+
+def e_modelo_simpress(modelo: Any) -> bool:
+    """Modelo do cadastro (sem aspas, caixa e espaços normalizados) com G11, ZBOOK, `ZB` isolado ou MACBOOK PRO 14."""
+    texto = _texto_normalizado(re.sub("[\"'\u201c\u201d\u2033]", "", str(modelo or "")))
+    return bool(_MODELO_SIMPRESS_RE.search(texto))
+
+
+def e_serie_padrao_simpress(serie: Any) -> bool:
+    """Série (qualquer caixa, hífen ou espaço) com prefixo de lote Simpress."""
+    return normalize_reference_value(serie).startswith(PREFIXOS_SERIE_SIMPRESS)
+
+
+def notebook_e_sebrae(serie: Any, modelo: Any) -> bool:
+    """Só para item do cadastro já classificado como notebook ou MacBook."""
+    return not (e_modelo_simpress(modelo) or e_serie_padrao_simpress(serie))
+
+
+def situacao_sebrae_do_cadastro(equipment_cache: Mapping[str, Mapping[str, Any]], categorizar: Callable[[Any, Any], str]) -> dict:
+    """Série normalizada -> True quando é notebook/Mac do Sebrae; monitor, fone e o resto: False.
+
+    `categorizar(tipo, modelo)` vem de `equipment_search.categorize_equipment` (este módulo não o importa).
+    """
+    situacao: dict = {}
+    sem_s: dict = {}
+    for serial_key, item in equipment_cache.items():
+        serie = item.get("serial") or serial_key
+        chave = normalize_reference_value(serie)
+        if chave:
+            categoria = categorizar(item.get("tipo"), item.get("modelo"))
+            situacao[chave] = categoria in ("notebook", "macbook") and notebook_e_sebrae(serie, item.get("modelo"))
+            if chave[0] == "S" and categoria == "macbook":
+                sem_s.setdefault(chave[1:], []).append(chave)
+    # MacBook: o Endpoint traz a série sem `S` e o cadastro com `S`; vale só se o alias levar a uma série única.
+    for alias, chaves in sem_s.items():
+        if len(chaves) == 1 and alias not in situacao:
+            situacao[alias] = situacao[chaves[0]]
+    return situacao
+
+
+def serie_fora_pela_regra(serie: Any, cadastro: Mapping[str, bool], so_endpoint: bool = False) -> bool:
+    """`cadastro`: série normalizada -> True se notebook/Mac do Sebrae. Vazio desliga a regra.
+
+    Série fora do mapa só sai com `so_endpoint=True` (linha que vem só do Endpoint, onde só há notebook/Mac);
+    em lista de origem cadastro (monitor, fone, cadastro mais novo) ela fica.
+    """
+    chave = normalize_reference_value(serie)
+    if not chave or not cadastro:
+        return False
+    if chave in cadastro:  # o alias sem `S` do MacBook já está no mapa (`situacao_sebrae_do_cadastro`, aqui mesmo)
+        return cadastro[chave]
+    return so_endpoint and not chave.startswith(PREFIXOS_SERIE_SIMPRESS)
+
+
+def serie_do_sebrae(serie: Any, cadastro: Optional[Mapping[str, bool]] = None, so_endpoint: bool = False) -> bool:
+    """Predicado único das telas: regra do mapa do cadastro OU lista `series_sebrae_fora` de `config/cliente.json`."""
+    return (cadastro is not None and bool(cadastro) and serie_fora_pela_regra(serie, cadastro, so_endpoint)) or e_serie_sebrae(serie)

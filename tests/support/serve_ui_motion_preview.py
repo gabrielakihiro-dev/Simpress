@@ -118,6 +118,9 @@ def origin_contact_config():
             "cliente_configurado": client["cliente_configurado"], "modelo_transferencia_disponivel": True}
 
 
+# Assinatura do técnico (GET/PUT /api/config/local/assinatura), em memória.
+FIXTURE_ASSINATURA = {"origem": "imagem", "nome": "", "fonte": "herr-von-muellerhoff"}
+
 # Regional representatives edited by the user, in memory only (GET/PUT/DELETE /api/config/representantes-regionais).
 regional_changes = {}
 REGIONAL_FIELDS = ("nome", "email", "telefone", "horario", "almoco", "pausaDuracao")
@@ -762,7 +765,7 @@ def automation_state(offset=0):
 
 # Cobertura (F10): the real /api/cobertura router over a temporary folder, synthetic data and a fixed date.
 # /__fixture_cobertura?cenario=base|manutencao|ilegivel resets it; &historico=SERIE&cidade=X appends a sheet record.
-COBERTURA = {"client": None, "dir": None}
+COBERTURA = {"client": None, "dir": None, "sebrae": {}}
 COBERTURA_HOJE = (2026, 11, 6)
 COBERTURA_AGORA = "2026-11-06T09:00:00-03:00"
 
@@ -794,11 +797,12 @@ def cobertura_reset(cenario="base"):
         cadastro=lambda: [{"serial": "SINT-001", "retirada_cidade": "Cidade A", "modelo": "EliteBook 640 G10", "tipo": "Notebook"},
                           {"serial": "SINT-002", "retirada_cidade": "Cidade B", "modelo": "ProDesk 400 G9", "tipo": "Micro Computador"}],
         history_file=lambda: state_dir / "historico_transferencias.json",
+        cadastro_sebrae=lambda: COBERTURA["sebrae"],  # &sebrae=SERIE&valor=1|0 vira a série em Sebrae (some da visão) e desvira
     ))
     api = FastAPI()
     api.include_router(router)
     client = TestClient(api)
-    COBERTURA.update(client=client, dir=str(root))
+    COBERTURA.update(client=client, dir=str(root), sebrae={})
     # V1-V4: four slots in Cidade A; SINT-001 is local, SINT-002 needs a transfer, SINT-003 returns later, one is uncovered.
     client.post("/api/cobertura/demandas", json={"data": "2026-11-20", "cidade": "Cidade A", "quantidade": 4,
                                                   "perfil": "Padrão", "observacao": "Necessidade sintética"})
@@ -1044,6 +1048,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"annotation": DEMO_ANNOTATION})
         elif path == "/api/unidades":
             self.send([])
+        elif path == "/api/config/local/assinatura":
+            self.send(FIXTURE_ASSINATURA)
         elif path == "/api/config/transferencia":
             self.send(origin_contact_config())
         elif path == "/api/config/cliente":
@@ -1153,7 +1159,10 @@ class Handler(BaseHTTPRequestHandler):
                        "query": params.get("q", [""])[0]})
         elif path == "/__fixture_cobertura":
             params = parse_qs(url.query)
-            if "historico" in params:
+            if "sebrae" in params:
+                COBERTURA["sebrae"][params["sebrae"][0]] = params.get("valor", ["1"])[0] == "1"
+                self.send({"sebrae": COBERTURA["sebrae"]})
+            elif "historico" in params:
                 self.send(cobertura_historico(params["historico"][0], params.get("cidade", ["Cidade A"])[0]))
             else:
                 self.send(cobertura_reset(params.get("cenario", ["base"])[0]))
@@ -1179,6 +1188,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         global DEMO_ANNOTATION
         path = urlsplit(self.path).path
+        if path == "/api/config/local/assinatura":
+            size = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(size) or b"{}")
+            nome = str(payload.get("nome") or "").strip()
+            if payload.get("origem") not in ("fonte", "imagem") or len(nome) > 60 or (payload["origem"] == "fonte" and not nome):
+                self.send({"detail": "Assinatura inválida."}, 422)
+            else:
+                FIXTURE_ASSINATURA.update({"origem": payload["origem"], "nome": nome, "fonte": payload.get("fonte") or FIXTURE_ASSINATURA["fonte"]})
+                self.send(FIXTURE_ASSINATURA)
+            return
         if path == "/api/operacoes/chamados/observacoes":
             size = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(size) or b"{}")

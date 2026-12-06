@@ -54,12 +54,14 @@ class ConfiguracaoBase(unittest.TestCase):
         self.cliente = self.raiz / "config" / "cliente.json"
         self.env = self.raiz / ".env"
         self.backups = self.raiz / "data" / "state" / "config_backups"
+        self.assinatura = self.raiz / "data" / "state" / "assinatura_tecnico.json"
         self.cliente.parent.mkdir(parents=True)
         self.cliente.write_text(json.dumps(CLIENTE_VALIDO), encoding="utf-8")
         app = FastAPI()
         app.include_router(create_configuracao_local_router(
             contas_file=lambda: self.contas, client_file=lambda: self.cliente,
             env_file=lambda: self.env, backups_directory=lambda: self.backups,
+            assinatura_file=lambda: self.assinatura,
         ))
         self.client = TestClient(app)
         self.addCleanup(self.client.close)

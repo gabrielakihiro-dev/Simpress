@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 
 from domains.equipment_search import normalize_search_term
-from domains.regras_negocio import hostname_de_curitiba, series_sebrae
+from domains.regras_negocio import hostname_de_curitiba, predicado_serie_do_sebrae, serie_do_sebrae
 from domains.sebrae_cruzamento import CIDADE_CURITIBA
 
 Estado = Dict[str, Any]
@@ -60,6 +60,8 @@ FECHADOS: Dict[str, FrozenSet[str]] = {
 REFERENCIAS = ("demanda_id", "devolucao_id", "reserva_id", "movimentacao_id")
 AVISO_MANUTENCAO = "Manutenção não verificada"
 SINAL_CHAMADO = "Chamado possivelmente relacionado"
+AVISO_EXCEDENTE = "Mais reservas do que vagas: desfaça uma reserva."
+AVISO_PREPARO_EXCEDENTE = "Esta necessidade tem mais reservas do que vagas: desfaça uma reserva antes de preparar."
 
 
 class CoberturaErro(Exception):
@@ -97,6 +99,8 @@ class Contexto:
     agora: str
     manutencao: Manutencao = Manutencao()
     cadastro: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Cadastro COMPLETO (série normalizada -> notebook/Mac do Sebrae); `cadastro` acima já vem sem eles.
+    cadastro_sebrae: Mapping[str, bool] = field(default_factory=dict)
 
 
 # ----------------------------------------------------------------------------------------------- normalização
@@ -107,9 +111,26 @@ def chave_serie(serie: Any) -> str:
     return "".join(c for c in normalize_search_term(serie) if c.isalnum())
 
 
-def eh_sebrae(serie: Any) -> bool:
-    """Série própria da Sebrae (lida de config/cliente.json a cada chamada; sem configuração, nenhuma é)."""
-    return chave_serie(serie) in series_sebrae()
+def eh_sebrae(serie: Any, cadastro_sebrae: Optional[Mapping[str, bool]] = None) -> bool:
+    """Série própria da Sebrae: lista de config/cliente.json (lida a cada chamada) ou, com o mapa do cadastro
+    completo, notebook/Mac fora da regra Simpress. Sem configuração nem mapa, nenhuma é."""
+    return serie_do_sebrae(serie, cadastro_sebrae)
+
+
+def sem_sebrae(estado: Mapping[str, Any], cadastro_sebrae: Optional[Mapping[str, bool]]) -> Dict[str, Any]:
+    """Cópia do estado sem os registros de série do Sebrae (a Cobertura escondida, o arquivo intacto)."""
+    sebrae = predicado_serie_do_sebrae(cadastro_sebrae)  # uma leitura do config por chamada, não por registro
+
+    def fora(registro: Any, *chaves: str) -> bool:
+        return any(sebrae(registro.get(c)) for c in chaves if registro.get(c))
+
+    saida = dict(estado)
+    saida["disponibilidade"] = {
+        k: r for k, r in estado.get("disponibilidade", {}).items() if not sebrae(r.get("serie") or k)
+    }
+    for secao, chaves in (("reservas", ("serie",)), ("devolucoes", ("serie",)), ("movimentacoes", ("serie", "serie_recebida"))):
+        saida[secao] = {k: r for k, r in estado.get(secao, {}).items() if not fora(r, *chaves)}
+    return saida
 
 
 def dobrar(texto: Any) -> str:
@@ -333,7 +354,8 @@ def build_coverage(
         compromissos: List[Registro] = []
         movs = sorted(
             (m for m in movimentacoes.values() if m.get("demanda_id") == demanda["id"] and m.get("estado") != "cancelada"),
-            key=lambda m: str(m.get("criada_em")),
+            # Quem sobra além de N deve ser o que ainda pode ser desfeito: entregues, depois movimentações, depois reservas.
+            key=lambda m: (m.get("estado") not in MOVIMENTACAO_ENTREGUE, str(m.get("criada_em"))),
         )
         for mov in movs:
             entregue = mov.get("estado") in MOVIMENTACAO_ENTREGUE
@@ -380,7 +402,14 @@ def build_coverage(
                 chave = (str(demanda.get("data")), str(demanda.get("criada_em")), str(demanda.get("id")), indice)
                 restantes.append((chave, vaga))
             vagas.append(vaga)
+        # Série escondida que voltou a ser Simpress pode deixar mais compromissos que vagas: nada some nem é cancelado sozinho.
+        quantidade = int(demanda.get("quantidade") or 0)
+        for extra, compromisso in enumerate(compromissos, start=1):
+            vaga = _vaga(demanda, quantidade + extra)
+            vaga.update({**compromisso, "situacao": "excedente", "motivo": AVISO_EXCEDENTE})
+            vagas.append(vaga)
 
+    sebrae = predicado_serie_do_sebrae()
     livres = sorted(
         (
             {
@@ -391,14 +420,14 @@ def build_coverage(
                 "sinal": SINAL_CHAMADO if chave in manutencao.sinais else None,
             }
             for chave, registro in disponibilidade.items()
-            if not eh_sebrae(chave) and motivo_bloqueio(estado, registro.get("serie") or chave, hoje, manutencao) is None
+            if not sebrae(chave) and motivo_bloqueio(estado, registro.get("serie") or chave, hoje, manutencao) is None
         ),
         key=lambda s: (str(s.get("confirmada_em")), str(s.get("serie"))),
     )
     devolucoes_livres = sorted(
         (
             d for d in devolucoes.values()
-            if d.get("estado") == "prevista" and not eh_sebrae(d.get("serie"))
+            if d.get("estado") == "prevista" and not sebrae(d.get("serie"))
             and motivo_bloqueio(estado, d.get("serie"), hoje, manutencao, para_espera=True) is None
         ),
         key=lambda d: (str(d.get("data_prevista")), str(d.get("criada_em")), str(d.get("id"))),
@@ -432,12 +461,13 @@ def build_coverage(
 
     for vaga in vagas:
         data_vaga = _data(vaga.get("data"))
-        if vaga["situacao"] != "entregue" and data_vaga is not None and data_vaga < hoje:
+        if vaga["situacao"] not in ("entregue", "excedente") and data_vaga is not None and data_vaga < hoje:
             vaga["selos"] = [*vaga["selos"], "Prazo perdido"]
 
     contagens = {situacao: 0 for situacao in ("atendivel", "condicionada", "sem_cobertura", "entregue")}
     for vaga in vagas:
-        contagens[vaga["situacao"]] += 1
+        if vaga["situacao"] in contagens:  # "excedente" não conta como vaga atendida além de N
+            contagens[vaga["situacao"]] += 1
 
     series_conhecidas: Dict[str, Any] = {chave: registro.get("serie") or chave for chave, registro in disponibilidade.items()}
     for secao in ("reservas", "devolucoes", "movimentacoes"):
@@ -445,7 +475,7 @@ def build_coverage(
             series_conhecidas.setdefault(chave_serie(registro.get("serie")), registro.get("serie"))
     bloqueios = []
     for chave_conhecida, serie in sorted(series_conhecidas.items()):
-        if not chave_conhecida or eh_sebrae(chave_conhecida):
+        if not chave_conhecida or sebrae(chave_conhecida):
             continue
         bloqueio = motivo_bloqueio(estado, serie, hoje, manutencao)
         if bloqueio is not None:
@@ -530,21 +560,39 @@ def registrar_demanda(
     return novo, demanda
 
 
+MOTIVO_SERIE_FORA = "serie_fora_da_simpress"
+
+
+def _cancelar_abertas_da_demanda(estado: Estado, ctx: Contexto, demanda_id: Any, visivel: Mapping[str, Any]) -> None:
+    """Cancela, no estado bruto, as reservas ativas/em espera e as movimentações abertas escondidas da necessidade."""
+    # As escondidas levam `motivo_cancelamento` (auditoria); as visíveis são canceladas sem ele, como antes.
+    for reserva_id, reserva in estado["reservas"].items():
+        if reserva.get("demanda_id") == demanda_id and reserva.get("estado") in ("ativa", "em_espera"):
+            reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
+            if reserva_id not in visivel["reservas"]:
+                reserva["motivo_cancelamento"] = MOTIVO_SERIE_FORA
+            _tocar(reserva, ctx)
+    for mov_id, mov in estado["movimentacoes"].items():  # as abertas que sobraram são as escondidas: cancelam junto
+        if mov.get("demanda_id") == demanda_id and mov.get("estado") in MOVIMENTACAO_ABERTA and mov_id not in visivel["movimentacoes"]:
+            mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat(), "motivo_cancelamento": MOTIVO_SERIE_FORA})
+            _tocar(mov, ctx)
+
+
 def cancelar_demanda(estado: Estado, ctx: Contexto, demanda_id: str, rev: Any) -> Tuple[Estado, Registro]:
     novo = copy.deepcopy(estado)
     demanda = _buscar(novo, "demandas", demanda_id, "Necessidade")
     _conferir_rev(demanda, rev)
     _exigir_estado(demanda, ("aberta",), "A necessidade")
-    for mov in novo["movimentacoes"].values():
+    # Decisão pela visão visível: movimentação escondida (série do Sebrae) não bloqueia. A escrita segue no estado
+    # bruto: as reservas e movimentações escondidas abertas também são canceladas, e nenhum registro se perde.
+    visivel = sem_sebrae(novo, ctx.cadastro_sebrae)
+    for mov in visivel["movimentacoes"].values():
         if mov.get("demanda_id") == demanda_id and mov.get("estado") in MOVIMENTACAO_ABERTA:
             raise CoberturaErro(
                 "conflito_reserva", 409, "A necessidade tem uma movimentação em andamento.",
                 motivo="movimentacao_aberta", bloqueio_id=mov.get("id"),
             )
-    for reserva in novo["reservas"].values():
-        if reserva.get("demanda_id") == demanda_id and reserva.get("estado") in ("ativa", "em_espera"):
-            reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
-            _tocar(reserva, ctx)
+    _cancelar_abertas_da_demanda(novo, ctx, demanda_id, visivel)
     demanda.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
     _tocar(demanda, ctx)
     return novo, demanda
@@ -561,7 +609,7 @@ def registrar_disponibilidade(
         raise CoberturaErro("dados_invalidos", 422, "Informe a série.", campo="serie")
     if situacao not in SITUACOES_DISPONIBILIDADE:
         raise CoberturaErro("dados_invalidos", 422, "Situação de disponibilidade desconhecida.", campo="estado")
-    if eh_sebrae(chave):
+    if eh_sebrae(chave, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     atual = novo["disponibilidade"].get(chave)
     if atual is not None:
@@ -571,7 +619,7 @@ def registrar_disponibilidade(
     nome = str((item or {}).get("serial") or (atual or {}).get("serie") or serie).strip()
     # Série com destino (reserva ou movimentação aberta) só pode ser reconfirmada na mesma cidade; o resto exige
     # cancelar a reserva ou a movimentação antes, senão a vaga continuaria apontando para uma máquina que saiu.
-    bloqueio = motivo_bloqueio(novo, chave, ctx.hoje, ctx.manutencao)
+    bloqueio = motivo_bloqueio(sem_sebrae(novo, ctx.cadastro_sebrae), chave, ctx.hoje, ctx.manutencao)
     if bloqueio is not None and bloqueio["motivo"] in MOTIVOS_DESTINO:
         cidade_atual = str((atual or {}).get("cidade") or "")
         if cidade_atual and not _texto(cidade, "a cidade", 80, obrigatorio=False):
@@ -611,7 +659,7 @@ def registrar_devolucao(
     chave = chave_serie(serie)
     if not chave:
         raise CoberturaErro("dados_invalidos", 422, "Informe a série.", campo="serie")
-    if eh_sebrae(chave):
+    if eh_sebrae(chave, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
     for dev in novo["devolucoes"].values():
         if chave_serie(dev.get("serie")) == chave and dev.get("estado") == "prevista":
@@ -669,10 +717,12 @@ def cancelar_devolucao(estado: Estado, ctx: Contexto, devolucao_id: str, rev: An
         if reserva.get("devolucao_id") == devolucao_id and reserva.get("estado") == "em_espera":
             reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat(), "motivo_cancelamento": "devolucao_cancelada"})
             _tocar(reserva, ctx)
+            _talvez_encerrar_demanda(novo, ctx, reserva.get("demanda_id"))
     return novo, devolucao
 
 
 def _vagas_ocupadas(estado: Mapping[str, Any], demanda_id: str) -> int:
+    """Recebe a VISÃO visível (``sem_sebrae``): reserva ou movimentação de série hoje do Sebrae não ocupa vaga."""
     reservas = sum(
         1 for r in estado["reservas"].values() if r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera")
     )
@@ -680,6 +730,12 @@ def _vagas_ocupadas(estado: Mapping[str, Any], demanda_id: str) -> int:
         1 for m in estado["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") != "cancelada"
     )
     return reservas + movs
+
+
+def _exigir_sem_excedente(visivel: Mapping[str, Any], demanda: Mapping[str, Any]) -> None:
+    """Compromissos visíveis acima de N (série escondida que voltou a ser Simpress): bloqueia o preparo até desfazer um."""
+    if _vagas_ocupadas(visivel, str(demanda.get("id"))) > int(demanda.get("quantidade") or 0):
+        raise CoberturaErro("demanda_com_excedente", 409, AVISO_PREPARO_EXCEDENTE, id=demanda.get("id"))
 
 
 def _kit_inicial(demanda: Mapping[str, Any]) -> Dict[str, bool]:
@@ -697,7 +753,8 @@ def reservar(
         raise CoberturaErro("dados_invalidos", 422, "Informe a série ou a devolução, não as duas.", campo="serie")
     demanda = _buscar(novo, "demandas", demanda_id, "Necessidade")
     _exigir_estado(demanda, ("aberta",), "A necessidade")
-    if _vagas_ocupadas(novo, demanda_id) >= int(demanda.get("quantidade") or 0):
+    visivel = sem_sebrae(novo, ctx.cadastro_sebrae)  # uma só visão para capacidade e bloqueio
+    if _vagas_ocupadas(visivel, demanda_id) >= int(demanda.get("quantidade") or 0):
         raise CoberturaErro("demanda_sem_vaga", 409, "Todas as vagas desta necessidade já têm máquina.", id=demanda_id)
     if ctx.manutencao.ilegivel and not manutencao_conferida:
         raise CoberturaErro(
@@ -709,9 +766,9 @@ def reservar(
         devolucao = _buscar(novo, "devolucoes", devolucao_id, "Devolução")
         _exigir_estado(devolucao, ("prevista",), "A devolução")
         serie = devolucao.get("serie")
-    if eh_sebrae(serie):
+    if eh_sebrae(serie, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
-    bloqueio = motivo_bloqueio(novo, serie, ctx.hoje, ctx.manutencao, para_espera=devolucao is not None)
+    bloqueio = motivo_bloqueio(visivel, serie, ctx.hoje, ctx.manutencao, para_espera=devolucao is not None)
     if bloqueio is not None:
         raise _erro_do_bloqueio(bloqueio)
     chave = chave_serie(serie)
@@ -739,7 +796,9 @@ def renovar_reserva(estado: Estado, ctx: Contexto, reserva_id: str, rev: Any) ->
     reserva = _buscar(novo, "reservas", reserva_id, "Reserva")
     _conferir_rev(reserva, rev)
     _exigir_estado(reserva, ("ativa",), "A reserva")
-    bloqueio = motivo_bloqueio(novo, reserva.get("serie"), ctx.hoje, ctx.manutencao, ignorar_reserva=reserva_id)
+    bloqueio = motivo_bloqueio(
+        sem_sebrae(novo, ctx.cadastro_sebrae), reserva.get("serie"), ctx.hoje, ctx.manutencao, ignorar_reserva=reserva_id,
+    )
     if bloqueio is not None:
         raise _erro_do_bloqueio(bloqueio)
     reserva["valida_ate"] = (ctx.hoje + timedelta(days=VALIDADE_RESERVA_DIAS)).isoformat()
@@ -754,6 +813,7 @@ def cancelar_reserva(estado: Estado, ctx: Contexto, reserva_id: str, rev: Any) -
     _exigir_estado(reserva, ("ativa", "em_espera"), "A reserva")
     reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
     _tocar(reserva, ctx)
+    _talvez_encerrar_demanda(novo, ctx, reserva.get("demanda_id"))  # desfeito o excedente, o encerramento adiado acontece
     return novo, reserva
 
 
@@ -789,10 +849,13 @@ def preparar_movimentacao(
     if not kit_pronto(reserva):
         raise CoberturaErro("kit_incompleto", 422, "Marque todos os itens do kit antes de preparar o Transporte.")
     # Mesma regra de reservar (manutenção, disponibilidade manual e validade), recalculada nesta transação.
-    bloqueio = motivo_bloqueio(novo, reserva.get("serie"), ctx.hoje, ctx.manutencao, ignorar_reserva=reserva_id)
+    visivel = sem_sebrae(novo, ctx.cadastro_sebrae)
+    demanda = novo["demandas"].get(str(reserva.get("demanda_id"))) or {}
+    _exigir_estado(demanda, ("aberta",), "A necessidade")  # reserva órfã de necessidade fechada não vira movimentação
+    _exigir_sem_excedente(visivel, demanda)
+    bloqueio = motivo_bloqueio(visivel, reserva.get("serie"), ctx.hoje, ctx.manutencao, ignorar_reserva=reserva_id)
     if bloqueio is not None:
         raise _erro_do_bloqueio(bloqueio)
-    demanda = novo["demandas"].get(str(reserva.get("demanda_id"))) or {}
     disponibilidade = novo["disponibilidade"].get(chave_serie(reserva.get("serie"))) or {}
     if tipo == "local" and (not dobrar(demanda.get("cidade")) or dobrar(disponibilidade.get("cidade")) != dobrar(demanda.get("cidade"))):
         raise CoberturaErro(
@@ -827,13 +890,24 @@ def preparar_movimentacao(
 
 
 def _talvez_encerrar_demanda(estado: Estado, ctx: Contexto, demanda_id: Any) -> None:
+    """Conta as entregas na visão visível (entrega escondida do Sebrae não fecha vaga); marca no estado bruto."""
     demanda = estado["demandas"].get(str(demanda_id))
     if not demanda or demanda.get("estado") != "aberta":
         return
+    visivel = sem_sebrae(estado, ctx.cadastro_sebrae)
     entregues = sum(
-        1 for m in estado["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") in MOVIMENTACAO_ENTREGUE
+        1 for m in visivel["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") in MOVIMENTACAO_ENTREGUE
     )
-    if entregues >= int(demanda.get("quantidade") or 0):
+    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão na visão visível; reserva/movimentação de série escondida (hoje Sebrae) é cancelada junto, no arquivo (decisão de 06/12/2026).
+    # Movimentação recebida a mais não impede (N=1 com 2 entregues encerra).
+    pendente = any(
+        r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera") for r in visivel["reservas"].values()
+    ) or any(
+        m.get("demanda_id") == demanda_id and m.get("estado") not in MOVIMENTACAO_ENTREGUE | {"cancelada"}
+        for m in visivel["movimentacoes"].values()
+    )
+    if entregues >= int(demanda.get("quantidade") or 0) and not pendente:
+        _cancelar_abertas_da_demanda(estado, ctx, demanda_id, visivel)
         demanda.update({"estado": "encerrada", "fechado_em": ctx.hoje.isoformat()})
         _tocar(demanda, ctx)
 
@@ -862,6 +936,7 @@ def mudar_estado_movimentacao(
             reserva.update({"estado": "ativa", "valida_ate": mov.get("reserva_valida_ate"), "movimentacao_id": None, "fechado_em": None})
             _tocar(reserva, ctx)
         _tocar(mov, ctx)
+        _talvez_encerrar_demanda(novo, ctx, mov.get("demanda_id"))  # sem reserva a vaga foi liberada
         return novo, mov
     permitidos = PROXIMOS_ESTADOS.get(str(mov.get("tipo")), {}).get(atual, frozenset())
     if novo_estado not in permitidos:
@@ -896,9 +971,9 @@ def mudar_estado_movimentacao(
 def _conferir_serie_recebida(estado: Estado, ctx: Contexto, serie: str) -> None:
     """A série que chegou não pode ter outro destino (reserva, movimentação, devolução ou entrega), ser do Sebrae nem
     estar em manutenção. A falta de disponibilidade confirmada não impede: a máquina já está na vaga."""
-    if eh_sebrae(serie):
+    if eh_sebrae(serie, ctx.cadastro_sebrae):
         raise CoberturaErro("serie_indisponivel", 422, "Notebook próprio do Sebrae, fora do inventário da Simpress.", motivo="fora_do_inventario")
-    bloqueio = motivo_bloqueio(estado, serie, ctx.hoje, ctx.manutencao)
+    bloqueio = motivo_bloqueio(sem_sebrae(estado, ctx.cadastro_sebrae), serie, ctx.hoje, ctx.manutencao)
     if bloqueio is not None and bloqueio["motivo"] in MOTIVOS_CONFLITO:
         raise CoberturaErro(
             "conflito_reserva", 409,
@@ -942,6 +1017,7 @@ def resolver_divergencia(
     else:
         mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
         _gravar_disponibilidade(novo, ctx, original, "a_confirmar", origem)
+        _talvez_encerrar_demanda(novo, ctx, mov.get("demanda_id"))
     _tocar(mov, ctx)
     return novo, mov
 

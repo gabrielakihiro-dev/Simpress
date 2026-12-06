@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Tuple
 
-from domains.regras_negocio import cadastro_e_macbook
+from domains.regras_negocio import cadastro_e_macbook, normalize_reference_value, situacao_sebrae_do_cadastro as sebrae_do_cadastro
 
 
 EquipmentSearchIndexEntry = Tuple[
@@ -47,6 +47,10 @@ def categorize_equipment(kind: Any, model: Any, normalize: Callable[[Any], str] 
     if "NOTEBOOK" in text or "LAPTOP" in text or "ZBOOK" in text:
         return "notebook"
     return ""
+
+
+def situacao_sebrae_do_cadastro(equipment_cache: Dict[str, Dict[str, Any]]) -> Dict[str, bool]:
+    return sebrae_do_cadastro(equipment_cache, categorize_equipment)
 
 
 def build_search_index(

@@ -59,6 +59,12 @@ export type ArquivoJson = {
   "erro"?: "JSONDecodeError" | "UnicodeDecodeError" | "ValueError" | "RecursionError" | "PermissionError" | "FileNotFoundError" | "IsADirectoryError" | "OSError" | null;
 };
 
+export type AssinaturaPayload = {
+  "origem": string;
+  "nome"?: string;
+  "fonte": string;
+};
+
 export type AssistentePayload = {
   "openrouter_api_key"?: string | null;
   "deepseek_api_key"?: string | null;
@@ -1587,6 +1593,16 @@ export interface Rotas {
   "GET /api/config/local": {
     consulta: never;
     corpo: never;
+    resposta: unknown;
+  };
+  "GET /api/config/local/assinatura": {
+    consulta: never;
+    corpo: never;
+    resposta: unknown;
+  };
+  "PUT /api/config/local/assinatura": {
+    consulta: never;
+    corpo: AssinaturaPayload;
     resposta: unknown;
   };
   "PUT /api/config/local/assistente": {

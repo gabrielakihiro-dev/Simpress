@@ -18,7 +18,9 @@ import core.config as app_config
 from domains import regras_negocio, sebrae_cruzamento, sebrae_dashboard
 from domains.equipment_search import normalize_search_term
 from domains.inventory_comparison import filter_sebrae_owned_unmatched_items
-from domains.regras_negocio import e_serie_sebrae, normalize_reference_value, predicado_serie_sebrae, series_sebrae
+from domains.regras_negocio import (
+    e_serie_sebrae, normalize_reference_value, predicado_serie_do_sebrae, predicado_serie_sebrae, serie_do_sebrae, series_sebrae,
+)
 from domains.sebrae_dashboard import CABECALHOS, DashboardInvalido, ler_datas_chamados
 
 VARIAVEL = "SIMPRESS_CLIENTE_SERIES_SEBRAE_FORA"
@@ -52,6 +54,16 @@ class SeriesSebraeMemorizadasTests(unittest.TestCase):
         self.assertFalse(predicado_serie_sebrae()("BRT800XA01"))
         self.assertTrue(predicado_serie_sebrae()("brt800xa03"))
         self.assertEqual(series_sebrae(), frozenset({"BRT800XA02", "BRT800XA03"}))
+
+    def test_predicado_da_visao_igual_a_serie_do_sebrae_com_um_stat_por_laco(self):
+        self.grava(["BRT800XE01"])
+        cadastro = {"NBG11001": True, "NBG11002": False}
+        series = ["BRT800XE01", "nbg11-001", "NBG11002", "OUTRA", ""]
+        predicado = predicado_serie_do_sebrae(cadastro)
+        with patch.object(Path, "stat", side_effect=AssertionError("stat por linha")):
+            self.assertEqual([predicado(x) for x in series], [True, True, False, False, False])
+        self.assertEqual([predicado(x) for x in series], [serie_do_sebrae(x, cadastro) for x in series])
+        self.assertEqual(predicado_serie_do_sebrae(None)("nbg11001"), False)
 
     def test_arquivo_mudado_muda_a_resposta_mesmo_com_o_mesmo_tamanho(self):
         self.grava(["BRT800XB01"], mtime_ns=1_700_000_000_000_000_000)

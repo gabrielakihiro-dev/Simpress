@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
-from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, _motivo_codigo
+from domains.assistant_api_comum import MAX_ITENS_LISTA, _ID_ROTA, _aparar, _motivo_codigo, nao_encontrado, serie_oculta
 from domains.assistant_transporte import ArquivoUpload
 from domains.assistant_validacao import _dict
 from domains.chrome_automation import ROUTINE_LABELS, ROUTINES
@@ -196,6 +196,8 @@ class AutomacaoMixin:
     # --- UX ticket (the send needs the confirmation card) ---
 
     def preparar_chamado_ux(self, serial: str, conferido: bool) -> Dict[str, Any]:
+        if serie_oculta(serial):  # Sebrae: antes de abrir o UX
+            return {"erro": nao_encontrado(serial)}
         ok, dados = self._chamar("POST", "/api/ux/abrir-chamado/preparar", corpo={"serial": serial, "conferido": conferido})
         return _dict(dados) if ok else {"erro": dados}
 
@@ -204,6 +206,8 @@ class AutomacaoMixin:
 
     def enviar_chamado_ux(self, args: Dict[str, Any]) -> Dict[str, Any]:
         corpo = {campo: args[campo] for campo in ("session_id", "serial", "problema", "descricao")}
+        if serie_oculta(corpo["serial"]):  # Sebrae: antes de qualquer clique
+            return {"erro": nao_encontrado(corpo["serial"])}
         ok, dados = self._chamar("POST", "/api/ux/abrir-chamado/enviar", corpo={**corpo, "enviar": True, "confirmado": True})
         if not ok:
             return {"erro": dados}

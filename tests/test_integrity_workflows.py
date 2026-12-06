@@ -1296,7 +1296,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
 
     def test_invall_is_joined_by_normalized_serial_for_site_and_search_without_rewriting_details(self):
         make_details(self.details, [
-            ("S-1", "ALIAS-LOCAL", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("S-1", "ALIAS-LOCAL", "Modelo A G11", "Maringá", "Notebook", "87000000"),
             ("DUP", "ALIAS-DUP", "Modelo B", "Londrina", "Notebook", "86000000"),
             ("NO-SOURCE", "ALIAS-KEEP", "Modelo C", "Ponta Grossa", "Notebook", "84000000"),
             ("DETAIL-DUP", "ALIAS-DETAIL-DUP-A", "Modelo D", "Pato Branco", "Notebook", "85500000"),
@@ -2219,9 +2219,28 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertEqual(len(comparison_after_repeat), len(comparison_before) + 2)
         self.assertEqual(json.loads(self.manual_history.read_text(encoding="utf-8")), manual_before)
 
+    def test_inventory_update_response_uses_the_new_cadastro_for_the_simpress_rule(self):
+        self.comparison_history.write_text("[]", encoding="utf-8")
+        self.manual_history.write_text("[]", encoding="utf-8")
+        make_endpoint(self.endpoint, [("SN-X", "HOST-X")])
+        make_model(self.model)
+        self.assertFalse(main.load_database())  # cache vazio antes da importação
+
+        result = asyncio.run(main.atualizar_planilhas(
+            UploadFile(filename="InvAll_nova.xlsx", file=io.BytesIO(_endpoint_bytes([("SN-X", "HOST-X")]))),
+            UploadFile(filename="Detalhes_novos.xlsx", file=io.BytesIO(_details_bytes([
+                ("BRJ6000TESTE", "HOST-G11", "HP 640 G11", "Maringá", "Notebook", "87000000"),
+                ("BRJ6001TESTE", "HOST-G10", "HP 640 G10", "Maringá", "Notebook", "87000000"),
+            ]))),
+        ))
+
+        series = {item["serie"] for item in result["comparacao"]["ausentes_no_endpoint"]}
+        self.assertIn("BRJ6000TESTE", series)
+        self.assertNotIn("BRJ6001TESTE", series)
+
     def test_inventory_update_copies_annotation_only_to_an_exact_matching_row(self):
         make_details(self.details, [
-            ("SN-ANNOTATION", "HOST-ANNOTATION", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-ANNOTATION", "HOST-ANNOTATION", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint(self.endpoint, [("SN-ANNOTATION", "HOST-ANNOTATION")])
         make_model(self.model)
@@ -2253,7 +2272,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         def commit_test_upload(endpoint_name, details_name, automatic_import_id=None):
             endpoint_bytes = _endpoint_bytes([("SN-ANNOTATION", "HOST-ANNOTATION")])
             details_bytes = _details_bytes([
-                ("SN-ANNOTATION", "HOST-ANNOTATION", "Modelo A", "Maringá", "Notebook", "87000000"),
+                ("SN-ANNOTATION", "HOST-ANNOTATION", "HP 640 G11", "Maringá", "Notebook", "87000000"),
             ])
             return _commit_inventory_files({
                 "endpoint": {
@@ -2340,7 +2359,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
         from domains.inventory_update import _commit_inventory_files
 
         make_details(self.details, [
-            ("SN-OUTBOX", "HOST-OUTBOX", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-OUTBOX", "HOST-OUTBOX", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         make_endpoint(self.endpoint, [("SN-OUTBOX", "HOST-OUTBOX")])
         make_model(self.model)
@@ -2361,7 +2380,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
 
         endpoint_bytes = _endpoint_bytes([("SN-OUTBOX", "HOST-OUTBOX")])
         details_bytes = _details_bytes([
-            ("SN-OUTBOX", "HOST-OUTBOX", "Modelo A", "Maringá", "Notebook", "87000000"),
+            ("SN-OUTBOX", "HOST-OUTBOX", "HP 640 G11", "Maringá", "Notebook", "87000000"),
         ])
         staged = {
             "endpoint": {"name": "InvAll_outbox.xlsx", "bytes": endpoint_bytes,
@@ -3912,7 +3931,7 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_search_reuses_pre_normalized_inventory_values(self):
         inventory_state.equipamentos_cache = {
             "SN-1": {
-                "serial": "SN-1", "modelo": "Notebook One", "tipo": "Notebook",
+                "serial": "SN-1", "modelo": "Notebook One G11", "tipo": "Notebook",
                 "apelido": "HOST-ONE", "retirada_cnpj": "12.345.678/0001-90",
             },
             "SN-2": {"serial": "SN-2", "modelo": "Monitor Two", "tipo": "Monitor", "apelido": "HOST-TWO"},
@@ -3963,15 +3982,15 @@ class WorkflowIntegrityTests(unittest.TestCase):
     def test_notebook_search_returns_installation_cnpj_for_every_synchronized_series(self):
         source_rows = [
             (
-                "SN-1", "HOST-1", "Notebook Modelo 1", "Maringá", "Notebook",
+                "SN-1", "HOST-1", "Notebook Modelo 1 G11", "Maringá", "Notebook",
                 "87000000", "12.345.678/0001-90",
             ),
             (
-                "SN-2", "HOST-2", "Notebook Modelo 2", "Londrina", "Notebook",
+                "SN-2", "HOST-2", "Notebook Modelo 2 G11", "Londrina", "Notebook",
                 "86000000", "98.765.432/0001-10",
             ),
             (
-                "SN-3", "HOST-3", "Notebook Modelo 3", "Foz do Iguaçu", "Notebook",
+                "SN-3", "HOST-3", "Notebook Modelo 3 G11", "Foz do Iguaçu", "Notebook",
                 "85852010", "45.678.901/0001-23",
             ),
         ]

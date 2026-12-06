@@ -14,7 +14,7 @@ from copy import deepcopy
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Any, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Any, Set, Tuple
 
 import openpyxl
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -128,7 +128,7 @@ from routers.pacote_local import create_pacote_local_router
 from domains import pacote_local as pacote_local_domain
 from domains.pacote_local import PacoteLocalServices
 from domains.monthly_report import sebrae_sources_from_state
-from domains.regras_negocio import sem_servidor
+from domains.regras_negocio import predicado_serie_do_sebrae, serie_do_sebrae, sem_servidor
 from routers.monthly_report import (
     MonthlyReportServices,
     create_monthly_report_router,
@@ -147,6 +147,7 @@ from core.xlsx_safety import (
 )
 
 from domains.inventory_comparison import (
+    sem_servidor_da_lista,
     COMPARISON_SOURCE_LABELS,
     CURITIBA_HOSTNAME_PREFIXES,
     PINNED_COMPARISON_EVENT_ID,
@@ -259,6 +260,7 @@ from routers.automation import AutomationRouteServices, create_automation_router
 from routers.sebrae_dashboard import SebraeDashboardServices, create_sebrae_dashboard_router
 from domains import sebrae_novos, sebrae_cruzamento, sebrae_vinculos, sebrae_finalizacao, sebrae_os_recusadas, os_marcas_finalizacao
 from domains import sebrae_arquivo
+from domains import coverage as coverage_domain
 from domains.chrome_automation import ChromeAutomationRunner, default_contract, live_lock_owner
 from domains.sebrae_agendamento import AgendadorSebrae, caminhos_padrao as sebrae_caminhos_padrao
 from domains.dashboard_agendamento import AgendadorDashboard
@@ -294,6 +296,18 @@ WORKBOOK_PARSE_ADMISSION = threading.BoundedSemaphore(MAX_CONCURRENT_WORKBOOK_PA
 logger = logging.getLogger(__name__)
 
 
+def _serie_fora_da_simpress(serie: Any, fora: Optional[Mapping[str, bool]] = None) -> bool:
+    """Predicado único das telas: série do Sebrae pela regra do cadastro ou pela lista; só filtra resposta, nunca o cache."""
+    mapa = inventory_state.cadastro_sebrae() if fora is None else fora
+    return serie_do_sebrae(serie, mapa)
+
+
+def _equipamentos_simpress() -> List[Dict[str, Any]]:
+    """Cadastro publicado sem os notebooks/Macs do Sebrae (regra e lista); cache e planilha não mudam. Chame com STATE_LOCK."""
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())  # lista do config lida uma vez
+    return [item for item in inventory_state.equipamentos_cache.values() if not fora_da_simpress(item.get("serial"))]
+
+
 def _filtro_backup_kwargs() -> Dict[str, Any]:
     """Apelidos manuais e consulta de usuário de hoje para `filtrar_backup_e_administrador`; falha não derruba a tela."""
     try:
@@ -317,9 +331,18 @@ def _filtro_backup_kwargs() -> Dict[str, Any]:
     return {"apelidos_manuais": apelidos_manuais, "series_com_usuario": series_com_usuario}
 
 
-def comparison_history_for_display(evento: Dict[str, Any]) -> Dict[str, Any]:
-    """Resolve present-day Entra names on a copy, never in stored history."""
-    view = _comparison_history_for_display(evento, **_filtro_backup_kwargs())
+def comparison_history_for_display(
+    evento: Dict[str, Any], cadastro_sebrae: Optional[Mapping[str, bool]] = None
+) -> Dict[str, Any]:
+    """Resolve present-day Entra names on a copy, never in stored history.
+
+    `cadastro_sebrae`: cadastro ainda não publicado (resposta da importação); sem ele vale o publicado.
+    """
+    view = _comparison_history_for_display(
+        evento,
+        cadastro_sebrae=inventory_state.cadastro_sebrae() if cadastro_sebrae is None else cadastro_sebrae,
+        **_filtro_backup_kwargs(),
+    )
     comparison = view.get("comparacao")
     if not isinstance(comparison, dict):
         return view
@@ -1553,6 +1576,7 @@ _alias_change_services = alias_changes.AliasChangeServices(
     manual_users_file=lambda: MANUAL_USERS_FILE,
     load_manual_users=lambda: load_manual_users(),
     read_entra_directory=lambda: entra_users.read_directory(ENTRA_USERS_FILE),
+    serie_fora_da_simpress=_serie_fora_da_simpress,
 )
 
 # Registered directly on the app, before /api/equipamento/{serial}, so the fixed
@@ -1680,13 +1704,14 @@ def recarregar_base():
         )
 
     filename = inventory_state.stats_cache["arquivo_origem"]
-    total_equipamentos = inventory_state.stats_cache["total_equipamentos"]
+    with STATE_LOCK:
+        total_equipamentos = len(_equipamentos_simpress())  # sem Sebrae; o cache e a planilha não mudam
     return {
         "sucesso": True,
         "arquivo_origem": filename,
         "total_equipamentos": total_equipamentos,
         "mensagem": f"Planilha '{filename}' carregada com {total_equipamentos} equipamentos.",
-        "stats": inventory_state.stats_cache,
+        "stats": {**inventory_state.stats_cache, "total_equipamentos": total_equipamentos},
         "total_unidades": len(inventory_state.unidades_cache)
     }
 
@@ -1838,7 +1863,8 @@ def _buscar_equipamentos_por_termo(q: str) -> List[Dict[str, Any]]:
 
 
     current_index = inventory_state.current_search_index(_inventory_state_services)
-    return search_normalized_equipment_index(current_index, term)
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return [item for item in search_normalized_equipment_index(current_index, term) if not fora_da_simpress(item.get("serial"))]
 
 
 def _sugerir_usuario_busca(q: str) -> str:
@@ -1846,24 +1872,32 @@ def _sugerir_usuario_busca(q: str) -> str:
     term = _normalizar_termo_busca(q)
     if not term:
         return ""
-    return suggest_user_term(inventory_state.current_search_index(_inventory_state_services), term, _normalizar_termo_busca)
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    visiveis = [e for e in inventory_state.current_search_index(_inventory_state_services) if not fora_da_simpress(e[2].get("serial"))]
+    return suggest_user_term(visiveis, term, _normalizar_termo_busca)
 
 
 def _listar_equipamentos_indexados() -> List[Dict[str, Any]]:
-    """Todos os equipamentos da base na ordem do índice de busca."""
+    """Todos os equipamentos da base na ordem do índice de busca (cruzamento do Sebrae precisa do cadastro inteiro)."""
     return [entry[2] for entry in inventory_state.current_search_index(_inventory_state_services)]
+
+
+def _listar_equipamentos_simpress_indexados() -> List[Dict[str, Any]]:
+    """Mesma lista sem os notebooks/Macs do Sebrae, para a busca e a listagem da Home."""
+    fora_da_simpress = predicado_serie_do_sebrae(inventory_state.cadastro_sebrae())
+    return [item for item in _listar_equipamentos_indexados() if not fora_da_simpress(item.get("serial"))]
 
 
 def _get_stats_snapshot() -> Dict[str, Any]:
     export_counts, export_status = count_export_changes_with_status()
     with STATE_LOCK:
         stats_snapshot = deepcopy(inventory_state.stats_cache)
-        equipment_count = len(inventory_state.equipamentos_cache)
+        equipment_count = len(_equipamentos_simpress())  # sem os notebooks/Macs do Sebrae (mesmo total do painel)
         unit_count = len(inventory_state.unidades_cache)
     return {
         **stats_snapshot,
         "total_equipamentos": equipment_count,
-        "base_importada": equipment_count > 0,
+        "base_importada": len(inventory_state.equipamentos_cache) > 0,
         "exportacao_disponivel": export_status["available"],
         "exportacao_motivo": export_status["reason"],
         "total_apelidos_modificados": export_counts["apelidos"],
@@ -1936,7 +1970,7 @@ equipment_search_router, _equipment_search_exports = create_equipment_search_rou
     normalize=_normalizar_termo_busca,
     categories=_CATEGORIAS_EQUIPAMENTO,
     get_stats=_get_stats_snapshot,
-    list_all=_listar_equipamentos_indexados,
+    list_all=_listar_equipamentos_simpress_indexados,
     suggest=_sugerir_usuario_busca,
 ))
 buscar_seriais = _equipment_search_exports.buscar_seriais
@@ -1966,7 +2000,7 @@ def _coverage_equipment_snapshot() -> List[Dict[str, Any]]:
     with STATE_LOCK:
         return [
             {key: item.get(key) for key in ("serial", "tipo", "modelo", "retirada_cidade", "apelido")}
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
@@ -1977,6 +2011,7 @@ coverage_router, _coverage_exports = create_coverage_router(CoverageServices(
     hoje=lambda: datetime.now().date(),
     manutencao=lambda: manutencao_dos_chamados(TICKET_REPORT_FILE, sebrae_novos.caminhos_padrao(STATE_DIR).existentes),
     cadastro=_coverage_equipment_snapshot,
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
     history_file=lambda: TRANSFER_HISTORY_FILE,
 ))
 app.include_router(coverage_router)
@@ -1993,14 +2028,16 @@ def _backups_equipment_snapshot() -> List[Dict[str, Any]]:
                 "serie_detalhes_duplicada": bool(item.get("serie_detalhes_duplicada"))
                 or item.get("invall_alias_status") == "serie_detalhes_duplicada",
             }
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
 def _backups_estado_cobertura() -> Optional[Dict[str, Any]]:
     """Estado da Cobertura ou ``None`` se ilegível (o cálculo vira limitação, sem bloqueio de cobertura)."""
     try:
-        return CoberturaStore(COVERAGE_FILE, COVERAGE_ARCHIVE_FILE, TRANSACTION_ROOT).ler()
+        return coverage_domain.sem_sebrae(
+            CoberturaStore(COVERAGE_FILE, COVERAGE_ARCHIVE_FILE, TRANSACTION_ROOT).ler(), inventory_state.cadastro_sebrae(),
+        )
     except CoberturaIlegivel:
         return None
 
@@ -2026,7 +2063,7 @@ def _dashboard_equipment_snapshot() -> List[Dict[str, Any]]:
     with STATE_LOCK:
         return [
             {"serial": item.get("serial"), "tipo": item.get("tipo"), "modelo": item.get("modelo"), "retirada_cidade": item.get("retirada_cidade")}
-            for item in inventory_state.equipamentos_cache.values()
+            for item in _equipamentos_simpress()
         ]
 
 
@@ -2047,10 +2084,11 @@ _DASHBOARD_DETAILS_CACHE_LOCK = threading.Lock()
 def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
     global _DASHBOARD_DETAILS_CACHE
     signature = _comparison_history_signature()
+    cadastro = inventory_state.cadastro_sebrae()  # troca ao publicar outro cadastro, então entra na chave
     with _DASHBOARD_DETAILS_CACHE_LOCK:
         cached = _DASHBOARD_DETAILS_CACHE
-    if signature is not None and cached is not None and cached[:2] == (signature, event_id):
-        return deepcopy(cached[2])
+    if signature is not None and cached is not None and cached[:3] == (signature, event_id, cadastro):
+        return deepcopy(cached[3])
     details = None
     for item in load_comparison_history():
         if isinstance(item, dict) and str(item.get("id") or "") == event_id and isinstance(item.get("comparacao"), dict):
@@ -2059,11 +2097,11 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
             # Só estas três listas, com a regra Backup/Administrador (não a visão inteira: outros filtros mudariam a contagem).
             details = {
                 "ausentes_no_endpoint": (
-                    sem_servidor(filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs))
+                    sem_servidor(filtrar_backup_e_administrador(comparacao["ausentes_no_endpoint"], ausente_do_endpoint=True, **kwargs), cadastro)
                     if isinstance(comparacao.get("ausentes_no_endpoint"), list) else comparacao.get("ausentes_no_endpoint")
                 ),
                 **{
-                    campo: sem_servidor(filtrar_backup_e_administrador(comparacao[campo], **kwargs))
+                    campo: sem_servidor_da_lista(campo, filtrar_backup_e_administrador(comparacao[campo], **kwargs), cadastro)
                     for campo in ("divergencias_local", "sem_acesso_7_dias")
                     if isinstance(comparacao.get(campo), list)
                 },
@@ -2072,12 +2110,12 @@ def _dashboard_event_details(event_id: str) -> Optional[Dict[str, Any]]:
     # A write between the two stats may have been read halfway; cache only a stable file.
     if signature is not None and signature == _comparison_history_signature():
         with _DASHBOARD_DETAILS_CACHE_LOCK:
-            _DASHBOARD_DETAILS_CACHE = (signature, event_id, deepcopy(details))
+            _DASHBOARD_DETAILS_CACHE = (signature, event_id, cadastro, deepcopy(details))
     return details
 
 
 def _dashboard_comparison_events() -> List[Dict[str, Any]]:
-    eventos = get_historico_comparacoes()["eventos"]
+    eventos = get_historico_comparacoes_painel()["eventos"]  # resumo só do mais recente: o painel lê só ele
     if not eventos:
         return eventos
     # The list endpoint omits the detailed comparison; the panel only reads the newest event,
@@ -2166,6 +2204,7 @@ dashboard_router, _dashboard_exports = create_dashboard_router(DashboardServices
     # Só leitura: nunca cria nem repara o arquivo; devolve contagens, sem texto de lembrete.
     get_lembretes_agendados=lambda: ler_resumo_agendados(STATE_DIR / "lembretes.json"),
     get_hostnames_atualizados=lambda: _hostnames_atualizados_do_painel(),
+    get_cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 ))
 obter_painel = _dashboard_exports.obter_painel
 app.include_router(dashboard_router)
@@ -2198,6 +2237,7 @@ app.include_router(create_configuracao_local_router(
     client_file=lambda: core.config.CLIENT_CONFIG_FILE,
     env_file=lambda: BASE_DIR / ".env",
     backups_directory=lambda: STATE_DIR / "config_backups",
+    assinatura_file=lambda: STATE_DIR / "assinatura_tecnico.json",
 ))
 app.include_router(create_pacote_local_router(PacoteLocalServices(
     base_dir=lambda: BASE_DIR,
@@ -2251,6 +2291,7 @@ inventory_history_router, _inventory_history_exports = create_inventory_history_
     upload_backups_directory=lambda: UPLOAD_BACKUPS_DIR,
     validate_uploaded_workbook=lambda *args, **kwargs: validate_uploaded_workbook(*args, **kwargs),
     logged_users_for_series=lambda series: user_changes.logged_users_for_series(_alias_change_services, series)["usuarios"],
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 ))
 flush_pending_history_annotations = _inventory_history_exports.flush_pending_history_annotations
 migrate_legacy_history_annotations = _inventory_history_exports.migrate_legacy_history_annotations
@@ -2265,6 +2306,7 @@ excluir_comparacao_historica = _inventory_history_exports.excluir_comparacao_his
 exportar_historico_comparacoes_excel = _inventory_history_exports.exportar_historico_comparacoes_excel
 get_comparacao_historica = _inventory_history_exports.get_comparacao_historica
 get_historico_comparacoes = _inventory_history_exports.get_historico_comparacoes
+get_historico_comparacoes_painel = _inventory_history_exports.get_historico_comparacoes_painel
 salvar_anotacao_comparacao = _inventory_history_exports.salvar_anotacao_comparacao
 salvar_anotacao_comparacao_historica = _inventory_history_exports.salvar_anotacao_comparacao_historica
 resolver_divergencia_apelido_manual = _inventory_history_exports.resolver_divergencia_apelido_manual
@@ -2319,7 +2361,9 @@ def _equipment_dossier_header(serial: str) -> Optional[Dict[str, Any]]:
     clean_serial = serial.strip().upper()
     with STATE_LOCK:
         equipment = inventory_state.equipamentos_cache.get(clean_serial)
-        return None if equipment is None else {"serie": clean_serial, "modelo": str(equipment.get("modelo") or "")}
+        if equipment is None or _serie_fora_da_simpress(clean_serial):
+            return None
+        return {"serie": clean_serial, "modelo": str(equipment.get("modelo") or "")}
 
 
 def _sebrae_tickets() -> Dict[str, List[Tuple[str, Dict[str, str]]]]:
@@ -2482,7 +2526,7 @@ def _monthly_report_inventory() -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         return (
             [
                 {key: item.get(key) for key in ("tipo", "retirada_cidade", "endereco_instalacao")}
-                for item in inventory_state.equipamentos_cache.values()
+                for item in _equipamentos_simpress()
             ],
             {
                 "series_duplicadas": dict.fromkeys(duplicates) if isinstance(duplicates, dict) else None,
@@ -2499,6 +2543,7 @@ _monthly_report_services = MonthlyReportServices(
     comparison_history_for_display=comparison_history_for_display,
     ticket_report_path=lambda: TICKET_REPORT_FILE,
     sebrae_sources=lambda: sebrae_sources_from_state(STATE_DIR),
+    cadastro_sebrae=lambda: inventory_state.cadastro_sebrae(),
 )
 app.include_router(create_monthly_report_router(_monthly_report_services))
 

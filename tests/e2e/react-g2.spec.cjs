@@ -114,6 +114,7 @@ async function rotasComportamento(page, { leitura = leituraConfiguracao(), clien
   const padroes = {
     "GET /api/config/local": () => ({ json: leitura }),
     "GET /api/config/cliente": () => ({ json: cliente }),
+    "GET /api/config/local/assinatura": () => ({ json: { origem: "imagem", nome: "", fonte: "herr-von-muellerhoff" } }),
     "PUT /api/config/local/contas": () => ({ json: leitura }),
     "PUT /api/config/cliente": corpo => ({ json: { ...cliente, ...corpo, series_sebrae_fora: corpo.series_sebrae_fora ?? cliente.series_sebrae_fora } }),
     "PUT /api/config/local/assistente": () => ({ json: { ...leitura.assistente, openrouter: { configurada: true, final: "…novo", fonte: "arquivo" } } }),
@@ -154,14 +155,14 @@ async function abrirComportamento(page, { semAtalho = false, ...opcoes } = {}) {
   return { requisicoes, registro, pedidos, ultima };
 }
 
-const SECOES = ["contas", "links", "cliente", "assistente", "atalhos"];
+const SECOES = ["contas", "links", "cliente", "assinatura", "assistente", "atalhos"];
 const ESCONDIDA = /(^|\s)hidden(\s|$)/;
 const CHAVE_DIGITADA = "chave-ficticia-para-teste";
 
 test.describe("Configuração local em React: comportamento", () => {
   test("abrir monta contas, links, chaves e cliente a partir da API e foca o primeiro campo editável", async ({ page }) => {
     const { requisicoes } = await abrirComportamento(page);
-    expect(requisicoes.map(r => r.chave).sort()).toEqual(["GET /api/config/cliente", "GET /api/config/local"]);
+    expect(requisicoes.map(r => r.chave).sort()).toEqual(["GET /api/config/cliente", "GET /api/config/local", "GET /api/config/local/assinatura"]);
     const simpress = page.locator("#cfg-local-conta-conta_simpress");
     await expect(simpress).toBeFocused();
     await expect(simpress).toHaveAttribute("placeholder", "nome@exemplo.invalid");

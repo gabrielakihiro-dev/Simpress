@@ -30,6 +30,20 @@ test("selos usam os rótulos aprovados, situação primeiro", () => {
   assert.equal(m.selosDaVaga(dados.vagas[3])[1].texto, "Kit pronto");
 });
 
+test("vaga excedente tem selo próprio e não oferece reservar", () => {
+  const vaga = { demanda_id: "d", situacao: "excedente", serie: "S1", reserva_id: "r1", selos: [], motivo: "Mais reservas do que vagas: desfaça uma reserva." };
+  assert.deepEqual(m.selosDaVaga(vaga), [{ texto: "Excedente", status: "alerta" }]);
+  assert.equal(m.acaoDaVaga(vaga), null);
+});
+
+test("excedente: fora da contagem de necessidades, com alerta e sem preparar", () => {
+  const exc = { ...dados, vagas: [...dados.vagas, { demanda_id: "d", situacao: "excedente", serie: "S1", reserva_id: "r1" }] };
+  assert.equal(m.contagensAbas(exc).necessidades, 4);
+  assert.ok(m.alertas(exc, []).some(a => a.tipo === "excedente" && a.texto === "Mais reservas do que vagas: desfaça uma reserva."));
+  const ativa = { estado: "ativa", kit_pronto: true };
+  assert.deepEqual(m.acoesDaReserva(ativa, { cidade: "A" }, { cidade: "A" }, true), ["renovar", "cancelar"]);
+});
+
 test("contagens das abas contam só registros abertos", () => {
   assert.deepEqual(m.contagensAbas(dados), { necessidades: 4, disponiveis: 2, reservas: 2, movimento: 2, devolucoes: 1 });
   assert.deepEqual(m.contagensAbas(null), { necessidades: 0, disponiveis: 0, reservas: 0, movimento: 0, devolucoes: 0 });
@@ -87,4 +101,16 @@ test("kit, datas, série e mensagens de erro", () => {
   assert.equal(m.mensagemErro({ detail: { codigo: "registro_alterado", mensagem: "Registro alterado por outra pessoa." } }, 409), "Registro alterado por outra pessoa.");
   assert.match(m.mensagemErro({ detail: [{ loc: ["body"] }] }, 422), /Dados inválidos/);
   assert.match(m.mensagemErro(null, 0), /Sem resposta/);
+});
+
+test("vaga excedente acha reserva e movimentação sem filtro de tipo (série fora de equipamentos)", () => {
+  const d = { casos: {
+    reservas: { r7: { id: "r7", estado: "ativa", serie: "SINT-777" }, r8: { id: "r8", estado: "cancelada" } },
+    movimentacoes: { m7: { id: "m7", estado: "preparada", tipo: "local", serie: "SINT-778" }, m8: { id: "m8", estado: "recebida" } },
+  } };
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "excedente", reserva_id: "r7" }).id, "r7");
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "atendivel", reserva_id: "r7" }), undefined);
+  assert.equal(m.reservaDaVagaExcedente(d, { situacao: "excedente", reserva_id: "r8" }), undefined);
+  assert.equal(m.movimentacaoDaVagaExcedente(d, { situacao: "excedente", movimentacao_id: "m7" }).id, "m7");
+  assert.equal(m.movimentacaoDaVagaExcedente(d, { situacao: "excedente", movimentacao_id: "m8" }), undefined);
 });

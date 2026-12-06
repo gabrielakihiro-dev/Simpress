@@ -42,6 +42,7 @@ from domains.effective_alias import (
     ler_hostnames_atualizados,
     with_details_serials,
 )
+from domains.equipment_search import situacao_sebrae_do_cadastro
 from domains.history_comparisons import ANNOTATABLE_COMPARISON_CATEGORIES
 from domains.local_setup import unpack_simpress_zip
 from domains.user_holds import hold_change_rows, holds_file, plan_holds, read_holds
@@ -98,7 +99,7 @@ class InventoryUpdateServices:
     ]
     endpoint_alias_review_items: Callable[..., List[Dict[str, Any]]]
     publish_database_state: Callable[[Dict[str, Any]], None]
-    comparison_history_for_display: Callable[[Dict[str, Any]], Dict[str, Any]]
+    comparison_history_for_display: Callable[..., Dict[str, Any]]
     load_history_annotations: Callable[..., List[Dict[str, Any]]]
     comparison_annotation_item_id: Callable[..., str]
     inventory_update_preview_summary: Callable[..., Dict[str, Any]]
@@ -1345,7 +1346,10 @@ def _build_commit_response(
     prepared_state: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Response shown after the update, with the history labels applied."""
-    historical_view = services.comparison_history_for_display(history_entry)
+    # O cadastro novo ainda não foi publicado: a regra Simpress/Sebrae usa o do estado preparado.
+    historical_view = services.comparison_history_for_display(
+        history_entry, cadastro_sebrae=situacao_sebrae_do_cadastro(prepared_state["equipamentos_cache"])
+    )
     historical_comparison = dict(historical_view.get("comparacao") or {})
     historical_comparison["evento_id"] = history_entry["id"]
     historical_comparison["historico_salvo"] = True
