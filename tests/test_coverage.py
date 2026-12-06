@@ -784,6 +784,7 @@ class CoberturaEncerramentoCancelaEscondidaTests(unittest.TestCase):
     def test_cancelar_demanda_marca_motivo_so_na_escondida(self):
         estado, demanda, (r1, r2) = self.montar()
         estado, _ = cov.cancelar_demanda(estado, self.c(self.SEB), demanda["id"], estado["demandas"][demanda["id"]]["rev"])
+        self.assertEqual(estado["reservas"][r1]["estado"], "cancelada")
         self.assertNotIn("motivo_cancelamento", estado["reservas"][r1])  # visível: como antes
         self.assertEqual(estado["reservas"][r2]["motivo_cancelamento"], "serie_fora_da_simpress")
 

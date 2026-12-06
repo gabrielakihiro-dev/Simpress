@@ -453,9 +453,15 @@ class HistoricoMixin:
 
     def listar_transferencias(self) -> Dict[str, Any]:
         resultado = self._leitura("/api/historico-transferencias")
-        itens = _dict(resultado.get("dados")).get("itens")
+        dados = _dict(resultado.get("dados"))
+        itens = dados.get("itens")
         if isinstance(itens, list):
             oculta = predicado_serie_oculta()
+            # shortcut: a rota já cortou em limite=50 antes deste filtro; a lista pode vir menor e o total ainda conta escondidos fora da janela. Para corrigir, o filtro teria de ir para a rota.
+            visiveis = [i for i in itens if not (isinstance(i, dict) and oculta(i.get("serial")))]
+            if isinstance(dados.get("total"), int):
+                dados["total"] = max(0, dados["total"] - (len(itens) - len(visiveis)))
+            itens[:] = visiveis
             seriais = sorted({str(item.get("serial") or "").strip().upper() for item in itens if isinstance(item, dict)} - {""})
             hostnames: Dict[str, str] = {}
             for serial in seriais:

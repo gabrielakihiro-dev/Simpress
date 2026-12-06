@@ -226,15 +226,11 @@ class SerieSComSebraeIrmaTests(unittest.TestCase):
         self.assertNotIn("/api/equipamento/SXYZ789", [c[1] for c in fake.calls])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeListasHistorico(FakeExplica):
     """Rotas de lista do Assistente com uma série do Sebrae e uma da Simpress em cada."""
 
     ROTAS = {
-        "/api/historico-transferencias": {"itens": [{"serial": "NBG10-001"}, {"serial": "NBG11-001"}]},
+        "/api/historico-transferencias": {"total": 2, "itens": [{"serial": "NBG10-001", "nome_pessoa": "Ana"}, {"serial": "NBG11-001"}]},
         "/api/historico-alteracoes": {"eventos": [{"id": "a", "serial": "NBG10-001"}, {"id": "b", "serial": "NBG11-001"}]},
         "/api/equipamento/apelidos-modificados": {"apelidos": {"NBG10001": "PRNOTE-S", "NBG11001": "PRNOTE-X"}},
     }
@@ -253,7 +249,9 @@ class ListasHistoricoOcultasTests(unittest.TestCase):
         self.api = SimpressApi(self.fake)
 
     def test_transferencias_nao_consultam_o_cartao_da_serie_do_sebrae(self, _):
-        self.api.listar_transferencias()
+        resultado = self.api.listar_transferencias()
+        self.assertEqual([i["serial"] for i in resultado["dados"]["itens"]], ["NBG11-001"])  # o item do Sebrae nem sai
+        self.assertEqual(resultado["dados"]["total"], 1)
         self.assertNotIn("/api/equipamento/NBG10-001", [c[1] for c in self.fake.calls])
         self.assertIn("/api/equipamento/NBG11-001", [c[1] for c in self.fake.calls])
 
@@ -266,3 +264,7 @@ class ListasHistoricoOcultasTests(unittest.TestCase):
         resultado = self.api.listar_apelidos_modificados()
         self.assertEqual(resultado["total"], 1)
         self.assertEqual([i["serial"] for i in resultado["itens"]], ["NBG11001"])
+
+
+if __name__ == "__main__":
+    unittest.main()

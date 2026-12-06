@@ -13,3 +13,5 @@ Decisão do usuário (06/12/2026): "deixe no plano futuro". Nada abaixo está fe
 - A listagem completa do Histórico leva ~4 s no volume sintético; avaliar cache com volume real.
 - Os POSTs da Cobertura (`routers/coverage.py`, ~388-472) devolvem o registro bruto mesmo quando a série está escondida.
 - `_ambiguidade_so_do_sebrae` não usa `so_endpoint`: ambiguidade com um lado só do Endpoint, fora do cadastro, continua visível.
+- As três listas do Assistente (`listar_transferencias`, `listar_historico_alteracoes`, `listar_apelidos_modificados`) filtram por série, mas não por hostname de servidor (`PRSRV*`/`PRNOTETREIN*`), que já aparecia antes.
+- A rota de transferências corta em 50 antes do filtro do Assistente: a lista pode vir menor e o total ainda conta escondidos fora dessa janela.
