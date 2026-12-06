@@ -1,9 +1,11 @@
 // Corpo do modal Configuração local (#cfg-local-corpo). Cabeçalho e rodapé ficam no partial (frontend/partials/modais.html).
 // Os botões mantêm os data-on-* do HTML antigo: o action-dispatcher chama a ação em window, que passa pela ponte.
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { AssinaturaTexto } from "../../comum/assinatura-texto";
+import { FONTES_ASSINATURA, NOME_EXEMPLO, NOME_MAX, type ConfigAssinatura } from "../../comum/assinatura-tecnico";
 import { CHAVES_IA } from "./acoes";
 import { SecaoPacoteLocal } from "./pacote";
-import { assinar, ler, type Conta, type EstadoChave, type Link, type Secao, type Status } from "./estado";
+import { assinar, ler, mudar, type Conta, type EstadoChave, type Link, type Secao, type Status } from "./estado";
 
 const classeSecao = (visivel: boolean) => (visivel ? "ckp-secao" : "ckp-secao hidden");
 
@@ -22,17 +24,20 @@ interface PropsCampo {
   placeholder?: string;
   somenteLeitura?: boolean;
   invalido?: boolean;
+  maxLength?: number;
+  aoDigitar?: (valor: string) => void;
   children?: React.ReactNode;
 }
 
 // Campo de texto com rótulo, ajuda e, quando a variável de ambiente manda, aviso de somente leitura.
-function CampoTexto({ id, rotulo, ajuda, valor, placeholder, somenteLeitura, invalido, children }: PropsCampo) {
+function CampoTexto({ id, rotulo, ajuda, valor, placeholder, somenteLeitura, invalido, maxLength, aoDigitar, children }: PropsCampo) {
   const descricoes = [ajuda ? `${id}-ajuda` : "", somenteLeitura ? `${id}-ambiente` : ""].filter(Boolean);
   return (
     <div className="ck-campo">
       <label className="ck-campo__rotulo" htmlFor={id}>{rotulo}</label>
       <input className="ck-entrada" id={id} type="text" autoComplete="off" spellCheck="false" defaultValue={valor || ""}
-        placeholder={placeholder || ""} readOnly={Boolean(somenteLeitura)} aria-invalid={invalido ? "true" : undefined}
+        placeholder={placeholder || ""} readOnly={Boolean(somenteLeitura)} maxLength={maxLength}
+        onChange={aoDigitar ? evento => aoDigitar(evento.target.value) : undefined} aria-invalid={invalido ? "true" : undefined}
         aria-describedby={descricoes.length ? descricoes.join(" ") : undefined} />
       {ajuda ? <span className="ckp-meta" id={`${id}-ajuda`}>{ajuda}</span> : null}
       {somenteLeitura ? <span className="ckp-meta" id={`${id}-ambiente`}>Definido por variável de ambiente</span> : null}
@@ -144,6 +149,68 @@ function Cabecalho({ secao, titulo, desc, opcional }: { secao: string; titulo: s
   );
 }
 
+const ORIGENS: { valor: ConfigAssinatura["origem"]; rotulo: string }[] = [{ valor: "fonte", rotulo: "Fonte" }, { valor: "imagem", rotulo: "Imagem" }];
+
+// Assinatura do técnico dos termos: nome em fonte cursiva (origem "fonte") ou a imagem SVG de sempre (origem "imagem").
+// O rascunho vive no estado; só o PUT grava. As prévias usam o nome digitado, nunca um nome de exemplo real.
+function CamposAssinatura() {
+  const { assinatura, revisao } = useSyncExternalStore(assinar, ler);
+  const grupo = useRef<HTMLDivElement>(null);
+  const nomeDigitado = assinatura.nome.trim();
+  const alterar = (parcial: Partial<ConfigAssinatura>) => mudar({ assinatura: { ...ler().assinatura, ...parcial } });
+  const aoTeclar = (evento: React.KeyboardEvent<HTMLButtonElement>) => {
+    const passo = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[evento.key];
+    const total = FONTES_ASSINATURA.length;
+    if (!passo && evento.key !== "Home" && evento.key !== "End") return;
+    evento.preventDefault();
+    const atual = FONTES_ASSINATURA.findIndex(item => item.id === ler().assinatura.fonte);
+    const indice = evento.key === "Home" ? 0 : evento.key === "End" ? total - 1 : (Math.max(atual, 0) + passo + total) % total;
+    const destino = FONTES_ASSINATURA[indice];
+    alterar({ fonte: destino.id });
+    grupo.current?.querySelector<HTMLButtonElement>(`[data-fonte="${destino.id}"]`)?.focus();
+  };
+  return (
+    <div className="ckp-assin">
+      <CampoTexto key={revisao.assinatura} id="cfg-local-assinatura-nome" rotulo="Nome completo do técnico" valor={assinatura.nome}
+        maxLength={NOME_MAX} aoDigitar={nome => alterar({ nome })}
+        ajuda={`Até ${NOME_MAX} caracteres. Vale quando a origem é Fonte.`} />
+      <fieldset className="ckp-assin__origem">
+        <legend className="ck-campo__rotulo">Origem da assinatura</legend>
+        <div className="ckp-assin__seg">
+          {ORIGENS.map(({ valor, rotulo }) => (
+            <label key={valor} className="ckp-assin__opcao">
+              <input type="radio" name="cfg-local-assinatura-origem" value={valor} checked={assinatura.origem === valor}
+                onChange={() => alterar({ origem: valor })} />
+              <span>{rotulo}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="ck-campo">
+        <span className="ck-campo__rotulo" id="cfg-local-assinatura-fonte-rotulo">Fonte padrão</span>
+        <div ref={grupo} className="ckp-assin__cartoes" role="radiogroup" aria-labelledby="cfg-local-assinatura-fonte-rotulo">
+          {FONTES_ASSINATURA.map(item => {
+            const marcada = assinatura.fonte === item.id;
+            return (
+              <button key={item.id} type="button" role="radio" aria-checked={marcada} tabIndex={marcada ? 0 : -1}
+                className="ckp-assin__cartao" data-fonte={item.id} aria-label={item.familia}
+                onClick={() => alterar({ fonte: item.id })} onKeyDown={aoTeclar}>
+                <span className="ckp-assin__papel" aria-hidden="true">
+                  <span className="ckp-assin__linha">
+                    <AssinaturaTexto nome={nomeDigitado || NOME_EXEMPLO} fonte={item.id} />
+                  </span>
+                </span>
+                <span className="ckp-assin__legenda" aria-hidden="true">Assinatura do técnico responsável</span>
+                <span className="ckp-assin__selo" aria-hidden="true">{marcada ? "Selecionada como padrão" : "Clique para escolher"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CorpoConfiguracao() {
   const estado = useSyncExternalStore(assinar, ler);
   const { leitura, aberto, ocupado, status, revisao } = estado;
@@ -189,6 +256,18 @@ export function CorpoConfiguracao() {
           <div className="ckp-linha">
             <StatusSecao secao="cliente" status={status.cliente} />
             <BotaoSalvar secao="cliente" rotulo="Salvar dados do cliente" ocupado={ocupado} />
+          </div>
+        </div>
+      </form>
+
+      <form id="cfg-local-secao-assinatura" className={classeSecao(aberto)} data-on-submit="salvarAssinaturaConfiguracaoLocal"
+        aria-labelledby="cfg-local-titulo-assinatura" noValidate>
+        <Cabecalho secao="assinatura" titulo="Assinatura do técnico" desc="Aparece nos termos de entrega e de devolução. Fonte usa o nome digitado; Imagem usa a assinatura em SVG." />
+        <div className="ckp-secao__corpo">
+          <CamposAssinatura />
+          <div className="ckp-linha">
+            <StatusSecao secao="assinatura" status={status.assinatura} />
+            <BotaoSalvar secao="assinatura" rotulo="Salvar assinatura do técnico" ocupado={ocupado} />
           </div>
         </div>
       </form>

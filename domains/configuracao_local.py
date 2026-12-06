@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
@@ -380,3 +381,50 @@ def remover_chave_ia(arquivo_env: Path, pasta_backups: Path, identificador: str,
     arquivo = Path(arquivo_env)
     if arquivo.exists():
         _aplicar_env(arquivo, Path(pasta_backups), {variavel: None}, agora(), com_backup=False)
+
+
+# Assinatura do técnico (fonte cursiva): arquivo próprio, fora de ``ler_configuracao`` e da prontidão. O nome nunca vai a log.
+FONTES_ASSINATURA = ("herr-von-muellerhoff", "mrs-saint-delafield", "great-vibes", "alex-brush", "homemade-apple")
+LIMITE_NOME_ASSINATURA = 60
+ASSINATURA_PADRAO = {"origem": "imagem", "nome": "", "fonte": FONTES_ASSINATURA[0]}
+
+
+def validar_assinatura(dados: Mapping[str, Any]) -> dict:
+    """Devolve os dados normalizados ou levanta ValueError; a mensagem nunca repete o nome recebido."""
+    origem, fonte, nome = dados.get("origem"), dados.get("fonte"), dados.get("nome")
+    if origem not in ("fonte", "imagem"):
+        raise ValueError("Origem da assinatura inválida.")
+    if fonte not in FONTES_ASSINATURA:
+        raise ValueError("Fonte da assinatura inválida.")
+    if not isinstance(nome, str):
+        raise ValueError("Nome da assinatura inválido.")
+    nome = nome.strip()
+    if len(nome) > LIMITE_NOME_ASSINATURA:
+        raise ValueError(f"O nome da assinatura aceita até {LIMITE_NOME_ASSINATURA} caracteres.")
+    if any(unicodedata.category(letra) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for letra in nome):
+        raise ValueError("O nome da assinatura tem caracteres inválidos.")
+    if origem == "fonte" and not nome:
+        raise ValueError("Informe o nome para assinar com fonte cursiva.")
+    return {"origem": origem, "nome": nome, "fonte": fonte}
+
+
+def ler_assinatura(arquivo: Path) -> dict:
+    """Arquivo ausente ou inválido volta ao padrão (imagem); o log leva só o código."""
+    guardado, ilegivel = _ler_json(arquivo)
+    if not ilegivel and guardado:
+        try:
+            return validar_assinatura(guardado)
+        except ValueError:
+            ilegivel = True
+    if ilegivel:
+        logger.warning("configuracao_local: assinatura ilegivel (codigo=assinatura_invalida)")
+    return {**ASSINATURA_PADRAO}
+
+
+def gravar_assinatura(arquivo: Path, pasta_backups: Path, dados: Mapping[str, Any],
+                      agora: Callable[[], datetime] = datetime.now) -> dict:
+    limpos = validar_assinatura(dados)
+    _backup(Path(arquivo), Path(pasta_backups), agora())
+    atomic_write_json(Path(arquivo), limpos)
+    logger.info("configuracao_local: assinatura gravada")
+    return limpos
