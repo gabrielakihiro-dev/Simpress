@@ -274,8 +274,20 @@ test("Configuração local: assinatura do técnico mostra 5 prévias, escolhe a 
     expect(Math.abs(dif), id).toBeLessThanOrEqual(1);
   }
 
-  await secao.getByRole("radio", { name: "Fonte", exact: true }).check();
+  // Escolher uma fonte (clique ou teclado) troca a origem para Fonte; o rádio Imagem continua permitindo voltar.
+  const origemFonte = secao.getByRole("radio", { name: "Fonte", exact: true });
+  const origemImagem = secao.getByRole("radio", { name: "Imagem" });
   const primeiro = secao.locator('[data-fonte="herr-von-muellerhoff"]');
+  await expect(origemImagem).toBeChecked();
+  await primeiro.click();
+  await expect(origemFonte).toBeChecked();
+  await origemImagem.check();
+  await expect(origemImagem).toBeChecked();
+  await primeiro.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(origemFonte).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
+  await expect(primeiro).toHaveAttribute("aria-checked", "true");
   await primeiro.focus();
   await expect(primeiro).toHaveAttribute("aria-checked", "true");
   await expect(primeiro).toContainText("Selecionada como padrão");

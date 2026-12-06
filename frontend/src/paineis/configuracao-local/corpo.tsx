@@ -166,7 +166,7 @@ function CamposAssinatura() {
     const atual = FONTES_ASSINATURA.findIndex(item => item.id === ler().assinatura.fonte);
     const indice = evento.key === "Home" ? 0 : evento.key === "End" ? total - 1 : (Math.max(atual, 0) + passo + total) % total;
     const destino = FONTES_ASSINATURA[indice];
-    alterar({ fonte: destino.id });
+    alterar({ fonte: destino.id, origem: "fonte" });
     grupo.current?.querySelector<HTMLButtonElement>(`[data-fonte="${destino.id}"]`)?.focus();
   };
   return (
@@ -194,7 +194,7 @@ function CamposAssinatura() {
             return (
               <button key={item.id} type="button" role="radio" aria-checked={marcada} tabIndex={marcada ? 0 : -1}
                 className="ckp-assin__cartao" data-fonte={item.id} aria-label={item.familia}
-                onClick={() => alterar({ fonte: item.id })} onKeyDown={aoTeclar}>
+                onClick={() => alterar({ fonte: item.id, origem: "fonte" })} onKeyDown={aoTeclar}>
                 <span className="ckp-assin__papel" aria-hidden="true">
                   <span className="ckp-assin__linha">
                     <AssinaturaTexto nome={nomeDigitado || NOME_EXEMPLO} fonte={item.id} />
