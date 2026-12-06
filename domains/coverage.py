@@ -560,6 +560,18 @@ def registrar_demanda(
     return novo, demanda
 
 
+def _cancelar_abertas_da_demanda(estado: Estado, ctx: Contexto, demanda_id: Any, visivel: Mapping[str, Any]) -> None:
+    """Cancela, no estado bruto, as reservas ativas/em espera e as movimentações abertas escondidas da necessidade."""
+    for reserva in estado["reservas"].values():
+        if reserva.get("demanda_id") == demanda_id and reserva.get("estado") in ("ativa", "em_espera"):
+            reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
+            _tocar(reserva, ctx)
+    for mov_id, mov in estado["movimentacoes"].items():  # as abertas que sobraram são as escondidas: cancelam junto
+        if mov.get("demanda_id") == demanda_id and mov.get("estado") in MOVIMENTACAO_ABERTA and mov_id not in visivel["movimentacoes"]:
+            mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
+            _tocar(mov, ctx)
+
+
 def cancelar_demanda(estado: Estado, ctx: Contexto, demanda_id: str, rev: Any) -> Tuple[Estado, Registro]:
     novo = copy.deepcopy(estado)
     demanda = _buscar(novo, "demandas", demanda_id, "Necessidade")
@@ -574,14 +586,7 @@ def cancelar_demanda(estado: Estado, ctx: Contexto, demanda_id: str, rev: Any) -
                 "conflito_reserva", 409, "A necessidade tem uma movimentação em andamento.",
                 motivo="movimentacao_aberta", bloqueio_id=mov.get("id"),
             )
-    for reserva in novo["reservas"].values():
-        if reserva.get("demanda_id") == demanda_id and reserva.get("estado") in ("ativa", "em_espera"):
-            reserva.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
-            _tocar(reserva, ctx)
-    for mov_id, mov in novo["movimentacoes"].items():  # as abertas que sobraram são as escondidas: cancelam junto
-        if mov.get("demanda_id") == demanda_id and mov.get("estado") in MOVIMENTACAO_ABERTA and mov_id not in visivel["movimentacoes"]:
-            mov.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
-            _tocar(mov, ctx)
+    _cancelar_abertas_da_demanda(novo, ctx, demanda_id, visivel)
     demanda.update({"estado": "cancelada", "fechado_em": ctx.hoje.isoformat()})
     _tocar(demanda, ctx)
     return novo, demanda
@@ -887,7 +892,7 @@ def _talvez_encerrar_demanda(estado: Estado, ctx: Contexto, demanda_id: Any) -> 
     entregues = sum(
         1 for m in visivel["movimentacoes"].values() if m.get("demanda_id") == demanda_id and m.get("estado") in MOVIMENTACAO_ENTREGUE
     )
-    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão na visão visível (reserva/movimentação de série escondida fica como está).
+    # Encerra com N entregues e nada pendente (reserva ativa/em espera ou movimentação aberta): não deixa compromisso órfão na visão visível; reserva/movimentação de série escondida (hoje Sebrae) é cancelada junto, no arquivo (decisão de 06/12/2026).
     # Movimentação recebida a mais não impede (N=1 com 2 entregues encerra).
     pendente = any(
         r.get("demanda_id") == demanda_id and r.get("estado") in ("ativa", "em_espera") for r in visivel["reservas"].values()
@@ -896,6 +901,7 @@ def _talvez_encerrar_demanda(estado: Estado, ctx: Contexto, demanda_id: Any) -> 
         for m in visivel["movimentacoes"].values()
     )
     if entregues >= int(demanda.get("quantidade") or 0) and not pendente:
+        _cancelar_abertas_da_demanda(estado, ctx, demanda_id, visivel)
         demanda.update({"estado": "encerrada", "fechado_em": ctx.hoje.isoformat()})
         _tocar(demanda, ctx)
 

@@ -730,5 +730,68 @@ class CoberturaEncerramentoTests(unittest.TestCase):
         self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
 
 
+class CoberturaEncerramentoCancelaEscondidaTests(unittest.TestCase):
+    """Decisão 06/12/2026 ("cancelar junto"): ao encerrar, reserva/movimentação escondida (Sebrae) da MESMA necessidade é cancelada."""
+    SEB = {"SINT002": True}  # SINT-002 virou Sebrae: some da visão visível
+
+    @staticmethod
+    def c(seb=None):
+        return Contexto(hoje=HOJE, agora=AGORA, manutencao=Manutencao(), cadastro={}, cadastro_sebrae=seb or {})
+
+    def montar(self, tipo_mov=None):
+        c = self.c()
+        estado, demanda = cov.registrar_demanda(cov.estado_vazio(), c, data="2026-11-20", cidade="Cidade A", quantidade=2)
+        ids = []
+        for serie in ("SINT-001", "SINT-002"):
+            estado, _ = cov.registrar_disponibilidade(estado, c, serie=serie, situacao="disponivel", cidade="Cidade A")
+            estado, reserva = cov.reservar(estado, c, demanda_id=demanda["id"], serie=serie)
+            ids.append(reserva["id"])
+            if tipo_mov:
+                estado, reserva = kit_completo(estado, reserva)
+                estado, mov = cov.preparar_movimentacao(estado, c, reserva["id"], reserva["rev"], tipo=tipo_mov)
+                ids[-1] = mov["id"]
+        return estado, demanda, ids
+
+    def receber(self, estado, mov_id):
+        return cov.mudar_estado_movimentacao(
+            estado, self.c(self.SEB), mov_id, estado["movimentacoes"][mov_id]["rev"], "recebida", recebido_por="Pessoa Sintética", data="2026-11-06",
+        )[0]
+
+    def local(self, estado, reserva_id):
+        estado, reserva = kit_completo(estado, estado["reservas"][reserva_id])
+        estado, mov = cov.preparar_movimentacao(estado, self.c(), reserva["id"], reserva["rev"], tipo="local")
+        return estado, mov["id"]
+
+    def test_reserva_escondida_cancela_junto(self):
+        estado, demanda, (r1, r2) = self.montar()
+        estado, m1 = self.local(estado, r1)
+        estado["demandas"][demanda["id"]]["quantidade"] = 1  # N=1 com 2 compromissos (excedente já resolvido): ao receber m1, encerra
+        estado = self.receber(estado, m1)
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+        self.assertEqual(estado["reservas"][r2]["estado"], "cancelada")  # fica no arquivo, não é apagada
+
+    def test_movimentacao_escondida_em_transito_cancela_junto(self):
+        estado, demanda, (m1, m2) = self.montar("transporte")
+        estado["movimentacoes"][m1]["tipo"] = "local"
+        estado["movimentacoes"][m2]["estado"] = "em_transito"
+        estado["demandas"][demanda["id"]]["quantidade"] = 1
+        estado = self.receber(estado, m1)
+        self.assertEqual(estado["demandas"][demanda["id"]]["estado"], "encerrada")
+        self.assertEqual(estado["movimentacoes"][m2]["estado"], "cancelada")
+
+    def test_escondida_de_outra_necessidade_nao_e_tocada(self):
+        estado, demanda, (r1, r2) = self.montar()
+        estado, outra = cov.registrar_demanda(estado, self.c(), data="2026-11-21", cidade="Cidade A", quantidade=1)
+        estado, _ = cov.registrar_disponibilidade(estado, self.c(), serie="SINT-003", situacao="disponivel", cidade="Cidade A")
+        estado, ro = cov.reservar(estado, self.c(), demanda_id=outra["id"], serie="SINT-003")
+        self.SEB = {"SINT002": True, "SINT003": True}
+        estado, m1 = self.local(estado, r1)
+        estado["demandas"][demanda["id"]]["quantidade"] = 1  # N=1 com 2 compromissos (excedente já resolvido): ao receber m1, encerra
+        estado = self.receber(estado, m1)
+        self.assertEqual(estado["reservas"][r2]["estado"], "cancelada")
+        self.assertEqual(estado["reservas"][ro["id"]]["estado"], "ativa")
+        self.assertEqual(estado["demandas"][outra["id"]]["estado"], "aberta")
+
+
 if __name__ == "__main__":
     unittest.main()

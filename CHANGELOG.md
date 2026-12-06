@@ -10,6 +10,7 @@ O inicializador mostra a seção da versão nova antes de perguntar se você que
 
 ### Adicionado
 
+- **Cobertura: encerrar cancela a escondida (06/12/2026, pedido do usuário):** ao encerrar a necessidade, reservas ativas/em espera e movimentações abertas dela em série hoje do Sebrae (fora da visão) são canceladas junto, no arquivo, como já faz "Cancelar necessidade"; nada visível é cancelado sozinho.
 - **Cobertura e Histórico (06/12/2026):** a necessidade encerra com N entregues e nada pendente (reavaliada após toda transição que libera vaga); "Desfazer reserva" e "Cancelar movimentação" do excedente aparecem com o filtro de tipo; a ambiguidade da lista do Histórico ignora "Base principal" e mantém visível o lado sem série.
 
 - **Série do Sebrae escondida (05/12/2026, revisão):** Cobertura recusa preparar reserva com excedente (409 `demanda_com_excedente`) e não encerra necessidade com excedente; movimentação entregue não vira excedente; cancelar a necessidade cancela a movimentação escondida aberta. Histórico esconde ambiguidade retida só quando todas as séries são do Sebrae. O Assistente trata série do Sebrae como "não encontrada" em consultas, pendências de usuário e ações, antes do cartão e de qualquer escrita.

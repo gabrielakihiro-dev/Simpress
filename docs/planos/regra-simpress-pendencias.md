@@ -1,0 +1,13 @@
+# Regra Simpress — pendências futuras
+
+Decisão do usuário (06/12/2026): "deixe no plano futuro". Nada abaixo está feito; cada item vira tarefa só quando o usuário pedir.
+
+- Encerramento da necessidade não é reavaliado quando uma série vira Sebrae por mudança no cadastro.
+- Cancelar movimentação excedente exige dois cliques (a reserva volta a `ativa` e precisa ser desfeita à parte).
+- `cancelar_demanda` com movimentação `em_transito` ou `recebida_com_divergencia` não mexe na disponibilidade.
+- `AVISO_EXCEDENTE` está duplicado em `frontend/src/paineis/cobertura/modelo.ts`; poderia usar `vaga.motivo`.
+- Busca de OS por hostname ou usuário perde resultados do Sebrae.
+- "Cancelar movimentação" com filtro de tipo só tem teste unitário; falta teste e2e.
+- Conferir `candidatos_por_movimentacao`.
+- A regex do modelo pode não casar "640G11", "MacBook Pro (14-inch" e "G1i".
+- A listagem completa do Histórico leva ~4 s no volume sintético; avaliar cache com volume real.
