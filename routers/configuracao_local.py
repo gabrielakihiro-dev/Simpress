@@ -62,7 +62,7 @@ def create_configuracao_local_router(*, contas_file: Callable[[], Path], client_
     def leitura() -> dict:
         return configuracao.ler_configuracao(contas_file(), client_file(), env_file())
 
-    def gravar(secao: str, escrever: Callable[[], None]) -> None:
+    def gravar(secao: str, escrever: Callable[[], object]) -> None:
         try:
             escrever()
         except ValueError as error:
