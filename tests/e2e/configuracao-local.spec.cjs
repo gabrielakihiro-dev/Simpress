@@ -292,6 +292,12 @@ test("Configuração local: assinatura do técnico mostra 5 prévias, escolhe a 
   await page.keyboard.press("ArrowLeft");
   await expect(secao.locator('[data-fonte="homemade-apple"]')).toBeFocused();
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("End");
+  await expect(secao.locator('[data-fonte="homemade-apple"]')).toBeFocused();
+  await expect(secao.locator('[data-fonte="homemade-apple"]')).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Home");
+  await expect(primeiro).toBeFocused();
+  await expect(primeiro).toHaveAttribute("aria-checked", "true");
   await secao.locator('[data-fonte="alex-brush"]').click();
 
   await page.locator("#cfg-local-salvar-assinatura").click();

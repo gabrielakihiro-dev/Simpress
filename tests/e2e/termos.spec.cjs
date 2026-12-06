@@ -33,6 +33,12 @@ async function interceptarImpressao(page) {
           alt: img.getAttribute("alt"),
           classe: img.className,
         })),
+        // Estado da assinatura em fonte no instante da impressão: a família pedida está de fato carregada (não a substituta).
+        assinaturaTexto: [...folha.querySelectorAll(".assin-fonte__texto")].map(texto => {
+          const css = getComputedStyle(texto);
+          const familia = css.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+          return { familia, tamanho: parseFloat(css.fontSize), carregada: document.fonts.check(`${css.fontSize} "${familia}"`, texto.textContent), tag: texto.closest(".assin-fonte").tagName };
+        }),
       });
     };
   });
@@ -284,6 +290,7 @@ for (const [termo, rotulo] of [["entrega", "Assinatura do técnico responsável"
 
 // Assinatura em fonte cursiva: o nome (sintético) vai num span sobre a linha do técnico; o SVG não é pedido.
 const FONTES = ["herr-von-muellerhoff", "mrs-saint-delafield", "great-vibes", "alex-brush", "homemade-apple"];
+const FAMILIAS = { "herr-von-muellerhoff": "Herr Von Muellerhoff", "mrs-saint-delafield": "Mrs Saint Delafield", "great-vibes": "Great Vibes", "alex-brush": "Alex Brush", "homemade-apple": "Homemade Apple" };
 const NOME_SINTETICO = "Lucas Almeida dos Santos";
 const NOME_LONGO = "Anastacio Bartolomeu Cavalcanti Fernandes de Albuquerque Xvi"; // 60 caracteres
 
@@ -304,6 +311,15 @@ async function medirFonte(page) {
       tamanho: parseFloat(getComputedStyle(texto).fontSize),
       imagens: document.querySelectorAll("#termos-impressao img").length,
       colaborador: document.querySelectorAll("#termos-impressao .tp__assinatura")[0].querySelectorAll(".assin-fonte").length,
+      // Tinta no tamanho final (canvas), somada à posição do span: os floreios passam do avanço.
+      tinta: (() => {
+        const css = getComputedStyle(texto);
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = `${css.fontSize} ${css.fontFamily}`;
+        const med = ctx.measureText(texto.textContent);
+        const col = document.querySelectorAll("#termos-impressao .tp__assinatura")[0].getBoundingClientRect();
+        return { esquerda: r.left - med.actualBoundingBoxLeft - b.left, direita: b.right - (r.left + med.actualBoundingBoxRight), colaboradorDireita: col.right, blocoEsquerda: b.left };
+      })(),
     };
   });
 }
@@ -317,7 +333,9 @@ for (const fonte of FONTES) {
     await abrirTermos(page);
     const impressao = await gerarPdf(page, "entrega");
     expect(impressao.imagens).toEqual([]);
+    expect(impressao.assinaturaTexto).toEqual([{ familia: FAMILIAS[fonte], tamanho: expect.any(Number), carregada: true, tag: "SPAN" }]);
     const m = await medirFonte(page);
+    expect(m.fonte).toContain(FAMILIAS[fonte]);
     expect(Math.abs(m.marcador - m.linha)).toBeLessThanOrEqual(1);
     expect(m.fundo).toBe("rgba(0, 0, 0, 0)");
     expect(m.colaborador).toBe(0);
@@ -325,22 +343,28 @@ for (const fonte of FONTES) {
   });
 }
 
-test("PDF com nome longo (60 caracteres) mantém a assinatura dentro da coluna do técnico, nos dois termos", async ({ page }) => {
-  expect(NOME_LONGO).toHaveLength(60);
-  await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_LONGO, fonte: "herr-von-muellerhoff" });
-  await page.setViewportSize({ width: 794, height: 1123 });
-  await abrirTermos(page);
-  for (const termo of ["entrega", "devolucao"]) {
-    await page.emulateMedia({ media: "screen" });
-    await gerarPdf(page, termo);
-    const m = await medirFonte(page);
-    expect(m.esquerda, termo).toBeGreaterThanOrEqual(0);
-    expect(m.direita, termo).toBeGreaterThanOrEqual(0);
-    expect(m.tamanho, termo).toBeLessThan(30); // reduziu para caber
-    expect(Math.abs(m.marcador - m.linha), termo).toBeLessThanOrEqual(1.5); // tamanho reduzido fica fracionário
-    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
-  }
-});
+for (const fonte of FONTES) {
+  test(`PDF com nome longo (60 caracteres) em ${fonte}: caixa e tinta ficam na coluna do técnico, nos dois termos`, async ({ page }) => {
+    expect(NOME_LONGO).toHaveLength(60);
+    await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_LONGO, fonte });
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await abrirTermos(page);
+    for (const termo of ["entrega", "devolucao"]) {
+      await page.emulateMedia({ media: "screen" });
+      const impressao = await gerarPdf(page, termo);
+      expect(impressao.assinaturaTexto[0].carregada, termo).toBe(true);
+      const m = await medirFonte(page);
+      expect(m.esquerda, termo).toBeGreaterThanOrEqual(0);
+      expect(m.direita, termo).toBeGreaterThanOrEqual(0);
+      expect(m.tinta.esquerda, termo).toBeGreaterThanOrEqual(-0.5); // tinta dentro da coluna do técnico
+      expect(m.tinta.direita, termo).toBeGreaterThanOrEqual(-0.5);
+      expect(m.tinta.blocoEsquerda, termo).toBeGreaterThanOrEqual(m.tinta.colaboradorDireita - 0.5); // sem invadir o colaborador
+      expect(Math.abs(m.marcador - m.linha), termo).toBeLessThanOrEqual(1.5); // tamanho reduzido fica fracionário
+      await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+      await page.evaluate(() => { window.__impressoes = []; });
+    }
+  });
+}
 
 test("PDF com fonte que não carrega a tempo imprime assim mesmo com a fonte substituta", async ({ page }) => {
   await rotaConfigAssinatura(page, { origem: "fonte", nome: NOME_SINTETICO, fonte: "alex-brush" });
@@ -348,6 +372,7 @@ test("PDF com fonte que não carrega a tempo imprime assim mesmo com a fonte sub
     await new Promise(resolve => setTimeout(resolve, 3000));
     await route.abort().catch(() => {});
   });
+  await page.setViewportSize({ width: 794, height: 1123 });
   await abrirTermos(page);
   const inicio = Date.now();
   const impressao = await gerarPdf(page, "devolucao");
@@ -356,6 +381,44 @@ test("PDF com fonte que não carrega a tempo imprime assim mesmo com a fonte sub
   const m = await medirFonte(page);
   expect(m.direita).toBeGreaterThanOrEqual(0);
   expect(Math.abs(m.marcador - m.linha)).toBeLessThanOrEqual(1);
+});
+
+// Prazo único de 3 s (do clique) para a configuração mais a imagem ou a fonte; falha ou demora cai no modo imagem.
+test("configuração da assinatura que responde 500 imprime em modo imagem, sem assinatura em texto", async ({ page }) => {
+  await page.route("**/api/config/local/assinatura", route => route.fulfill({ status: 500, json: { detail: "falhou", codigo: "teste" } }));
+  await page.route("**/api/assinatura-tecnico", route => route.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG_FALSO }));
+  await abrirTermos(page);
+  const impressao = await gerarPdf(page, "entrega");
+  expect(impressao.imagens).toEqual([{ bloco: 1, rotulo: "Assinatura do técnico responsável", carregada: true, alt: "", classe: "tp__assinatura-img" }]);
+  expect(impressao.assinaturaTexto).toEqual([]);
+});
+
+test("configuração da assinatura que não responde imprime dentro do prazo, sem assinatura em texto", async ({ page }) => {
+  const pedidos = [];
+  await page.route("**/api/config/local/assinatura", async route => {
+    pedidos.push(Date.now());
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    await route.abort().catch(() => {});
+  });
+  await page.route("**/api/assinatura-tecnico", route => route.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG_FALSO }));
+  await abrirTermos(page);
+  await interceptarImpressao(page);
+  await page.locator("#termos-entrega-serie-entregue").fill("brj54925dn");
+  await page.locator("#termos-entrega-nome").fill("Janaina do Rocio Santos Rocha");
+  await page.evaluate(() => {
+    const original = window.print;
+    window.print = () => { window.__tPrint = performance.now(); original(); };
+    document.addEventListener("click", () => { window.__tClique = performance.now(); }, { capture: true, once: true });
+  });
+  await page.locator("#termos-painel-entrega").getByRole("button", { name: "Gerar PDF" }).click();
+  await esperarImpressao(page);
+  const tempo = await page.evaluate(() => window.__tPrint - window.__tClique);
+  expect(tempo).toBeLessThan(3500);
+  expect(tempo).toBeGreaterThanOrEqual(2800); // esgotou o prazo de 3 s: não imprimiu antes da hora
+  const [impressao] = await impressoes(page);
+  expect(impressao.assinaturaTexto).toEqual([]);
+  expect(impressao.blocos).toBe(2);
+  expect(pedidos).toHaveLength(1);
 });
 
 for (const status of [404, 422]) {

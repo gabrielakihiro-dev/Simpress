@@ -79,17 +79,17 @@ export function lerValidado(termo: string): DadosTermo | null {
 
 // Carrega a assinatura numa <img> fora da página; qualquer falha (404, 422, imagem inválida, tempo) devolve null
 // e o PDF sai como antes, com a linha em branco. Vem como blob: um <img src=/api/...> não leva o X-Simpress-Sessao.
-async function carregarImagem(): Promise<HTMLImageElement | null> {
+async function carregarImagem(ms: number): Promise<HTMLImageElement | null> {
   const img = document.createElement("img");
   img.className = "tp__assinatura-img";
   img.alt = "";
   const controle = new AbortController();
   let relogio: ReturnType<typeof setTimeout> | undefined;
   try {
-    const limite = new Promise<never>((_, rejeitar) => { relogio = setTimeout(rejeitar, TEMPO_ASSINATURA_MS); });
+    const limite = new Promise<never>((_, rejeitar) => { relogio = setTimeout(rejeitar, ms); });
     const carga = async () => {
       img.src = await urlDeBlobDaApi(URL_ASSINATURA, controle.signal);
-      // Chegou depois dos 3 s: a impressão já seguiu sem a imagem, então só libera o blob.
+      // Chegou depois do prazo: a impressão já seguiu sem a imagem, então só libera o blob.
       if (controle.signal.aborted) return liberarAssinatura(img);
       await img.decode();
     };
@@ -110,17 +110,16 @@ function liberarAssinatura(img: AssinaturaFolha) {
 
 // Lê a origem da assinatura (Configuração local). "fonte" com nome: nada de SVG, só espera a fonte carregar (máx. 1,5 s,
 // depois imprime com a substituta). Qualquer outro caso, inclusive falha ou demora na leitura: o comportamento de imagem.
-async function carregarAssinatura(): Promise<AssinaturaFolha> {
-  let relogio: ReturnType<typeof setTimeout> | undefined;
-  const config = await Promise.race([
-    lerConfigAssinatura().catch(() => null),
-    new Promise<null>(resolver => { relogio = setTimeout(() => resolver(null), TEMPO_ASSINATURA_MS); }),
-  ]);
-  clearTimeout(relogio);
+// O prazo de 3 s vale para tudo junto, contado do clique: cada etapa usa só o que sobrou e o GET vencido é cancelado.
+async function carregarAssinatura(prazo: number): Promise<AssinaturaFolha> {
+  const restante = () => Math.max(0, prazo - Date.now());
+  const controle = new AbortController();
+  const relogio = setTimeout(() => controle.abort(), restante());
+  const config = await lerConfigAssinatura(controle.signal).catch(() => null).finally(() => clearTimeout(relogio));
   const nome = config?.nome?.trim();
-  if (config?.origem !== "fonte" || !nome) return carregarImagem();
+  if (config?.origem !== "fonte" || !nome) return carregarImagem(restante());
   const escolhida = { origem: "fonte", nome, fonte: fonteDaAssinatura(config.fonte).id } as const;
-  await carregarFonteAssinatura(escolhida);
+  await carregarFonteAssinatura(escolhida, Math.min(1500, restante()));
   return escolhida;
 }
 
@@ -129,8 +128,9 @@ async function imprimirTermo(termo: string, lerAgora: () => DadosTermo | null, a
   const alvo = porId("termos-impressao");
   if (!alvo || !ehTermo(termo) || interno.pdfPendente) return;
   if (!lerAgora()) return;
+  const prazo = Date.now() + TEMPO_ASSINATURA_MS;
   const pedido = (interno.pdfPendente = { termo });
-  const assinatura = await carregarAssinatura();
+  const assinatura = await carregarAssinatura(prazo);
   if (interno.pdfPendente !== pedido) return liberarAssinatura(assinatura);
   interno.pdfPendente = null;
   const dados = lerAgora();

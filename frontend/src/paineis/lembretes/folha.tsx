@@ -49,7 +49,7 @@ const marcas = (resposta: string) => `${resposta === "sim" ? "[X]" : "[ ]"} Sim 
 
 // A imagem da assinatura já veio decodificada (termos-acoes.ts) e entra no início do lado do técnico, acima do rótulo;
 // entrar por aqui evita pedi-la de novo e imprimir antes de ela carregar. Com assinatura em fonte, o nome digitado fica
-// num span sobre a linha (termos-acoes.ts mede e ajusta a largura depois de a folha aparecer). O lado do colaborador fica em branco.
+// num span sobre a linha (AssinaturaTexto mede no canvas e o CSS reduz para caber na coluna). O lado do colaborador fica em branco.
 function Assinatura({ texto, assinatura }: { texto: string; assinatura?: AssinaturaFolha }) {
   const imagem = assinatura instanceof HTMLImageElement ? assinatura : null;
   return (

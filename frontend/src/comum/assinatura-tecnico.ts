@@ -35,8 +35,8 @@ export const ASSINATURA_VAZIA: ConfigAssinatura = { origem: "imagem", nome: "", 
 export const fonteDaAssinatura = (id: string): FonteAssinatura =>
   FONTES_ASSINATURA.find(item => item.id === id) || FONTES_ASSINATURA[0];
 
-export const lerConfigAssinatura = () =>
-  apiFetch<ConfigAssinatura>(URL_CONFIG_ASSINATURA, { errorMessage: "Não foi possível ler a assinatura do técnico." });
+export const lerConfigAssinatura = (signal?: AbortSignal) =>
+  apiFetch<ConfigAssinatura>(URL_CONFIG_ASSINATURA, { signal, errorMessage: "Não foi possível ler a assinatura do técnico." });
 
 export const gravarConfigAssinatura = (corpo: ConfigAssinatura) =>
   apiFetch<ConfigAssinatura>(URL_CONFIG_ASSINATURA, {
@@ -50,7 +50,7 @@ export const gravarConfigAssinatura = (corpo: ConfigAssinatura) =>
 export const NOME_EXEMPLO = "Seu nome";
 
 export interface MedidaAssinatura {
-  /** Largura do nome dividida pelo tamanho da fonte (em px por px). */
+  /** Largura do nome (a maior entre o avanço e a tinta, que nos floreios passa dele) dividida pelo tamanho da fonte. */
   razao: number;
   /** Distância da base das letras à borda de baixo da caixa de linha 1, em em. */
   desvio: number;
@@ -69,7 +69,8 @@ export function medirAssinatura(nome: string, familia: string): MedidaAssinatura
   const subida = medida.fontBoundingBoxAscent;
   const descida = medida.fontBoundingBoxDescent;
   // Com line-height 1, a caixa tem 1em: o que sobra do conteúdo (subida + descida) divide-se meio a meio.
-  return { razao: medida.width / 100 || 1, desvio: ((100 - (subida + descida)) / 2 + descida) / 100 };
+  const largura = Math.max(medida.width, medida.actualBoundingBoxLeft + medida.actualBoundingBoxRight);
+  return { razao: largura / 100 || 1, desvio: ((100 - (subida + descida)) / 2 + descida) / 100 };
 }
 
 /** Carrega a fonte antes de medir; se passar do tempo, segue com a substituta (cursive) e a medição fica nela. */

@@ -8,11 +8,13 @@ export function AssinaturaTexto({ nome, fonte, tamanho }: { nome: string; fonte:
   const { familia, previa } = fonteDaAssinatura(fonte);
   const [fontes, setFontes] = useState(0);
   // A fonte pode chegar depois do primeiro desenho: mede de novo quando ela carregar.
+  // Se ela já carregou antes deste efeito (o loadingdone passou), remede logo.
   useEffect(() => {
     const aoCarregar = () => setFontes(n => n + 1);
     document.fonts.addEventListener("loadingdone", aoCarregar);
+    if (document.fonts.status === "loaded" || document.fonts.check(`${previa}px "${familia}"`)) aoCarregar();
     return () => document.fonts.removeEventListener("loadingdone", aoCarregar);
-  }, []);
+  }, [familia, previa]);
   const medida = useMemo(() => medirAssinatura(nome, familia), [nome, familia, fontes]);
   const estilo = {
     fontFamily: `"${familia}", cursive`,
@@ -21,9 +23,9 @@ export function AssinaturaTexto({ nome, fonte, tamanho }: { nome: string; fonte:
     "--assin-desvio": medida.desvio,
   } as CSSProperties;
   return (
-    <div className="assin-fonte" data-assinatura-fonte={fonte} style={estilo}>
+    <span className="assin-fonte" data-assinatura-fonte={fonte} style={estilo}>
       <span className="assin-fonte__texto">{nome}</span>
       <i className="assin-fonte__base" data-baseline="" aria-hidden="true" />
-    </div>
+    </span>
   );
 }

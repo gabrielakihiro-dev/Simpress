@@ -161,10 +161,11 @@ function CamposAssinatura() {
   const aoTeclar = (evento: React.KeyboardEvent<HTMLButtonElement>) => {
     const passo = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[evento.key];
     const total = FONTES_ASSINATURA.length;
-    if (!passo) return;
+    if (!passo && evento.key !== "Home" && evento.key !== "End") return;
     evento.preventDefault();
     const atual = FONTES_ASSINATURA.findIndex(item => item.id === ler().assinatura.fonte);
-    const destino = FONTES_ASSINATURA[(Math.max(atual, 0) + passo + total) % total];
+    const indice = evento.key === "Home" ? 0 : evento.key === "End" ? total - 1 : (Math.max(atual, 0) + passo + total) % total;
+    const destino = FONTES_ASSINATURA[indice];
     alterar({ fonte: destino.id });
     grupo.current?.querySelector<HTMLButtonElement>(`[data-fonte="${destino.id}"]`)?.focus();
   };

@@ -132,7 +132,7 @@ test("termos: nada é guardado nem enviado (sem storage, cookie, fetch nem inner
   // nada é enviado nem gravado pelos termos (o PUT é só da Configuração local).
   const comum = fs.readFileSync(path.join(pasta, "..", "..", "comum", "assinatura-tecnico.ts"), "utf8");
   assert.deepEqual(comum.match(/["'`]\/api\/[^"'`]*["'`]/g), ['"/api/config/local/assinatura"']);
-  assert.match(todos, /lerConfigAssinatura\(\)/);
+  assert.match(todos, /lerConfigAssinatura\(controle\.signal\)/);
   assert.ok(!/gravarConfigAssinatura|method:\s*["']PUT/.test(todos), "os termos não gravam a assinatura");
   // A imagem vem como blob: pelo auxiliar comum (apiFetch leva o X-Simpress-Sessao); o painel não faz fetch.
   assert.deepEqual(todos.match(/\.(src|href)\s*=[^=;]*/g), [".src = await urlDeBlobDaApi(URL_ASSINATURA, controle.signal)"]);
