@@ -63,7 +63,7 @@ Obrigatórios para gerar: Data, Nota fiscal, Quantidade, Peso. Observação é o
 Os campos de Solicitante e Local mostram uma etiqueta: "padrão" ou "editado" (mudou só nesta coleta). A etiqueta "você preenche" saiu de uso em 07/12/2026 (seção 2A).
 Na tela também ficam a prévia da planilha e o contador "Faltam N campos" / "Pronto para gerar" (seção 2A).
 
-## 2A. Layout Opção B (aprovado pelo usuário em 07/12/2026)
+## 2A. Layout Opção B (desenho aprovado pelo usuário; implementado em 07/12/2026)
 
 Substitui o layout de 04/12/2026 com etapas numeradas ("1 Solicitante", "2 Local da coleta", "3 Dados da coleta"), títulos numerados e etiquetas "você preenche", que saem de uso.
 
@@ -76,7 +76,7 @@ Substitui o layout de 04/12/2026 com etapas numeradas ("1 Solicitante", "2 Local
 - Barra fixa embaixo: a caixa "Ao gerar, abrir o e-mail no Outlook com a planilha anexada", `Salvar como padrão` e `Gerar planilha`; as mensagens e `Abrir o e-mail de novo` ficam acima dela.
 - Celular: uma coluna só; a prévia vira um `<details>` fechado por padrão, "Ver pré-visualização da planilha"; a barra fica fixa no rodapé.
 - O comportamento não muda: o e-mail só abre no Outlook e nunca é enviado; a Mensagem segue a regra de 06/12/2026.
-- Textos: aprovados em 07/12/2026 e registrados em `docs/desenvolvimento/regras-agentes.md` (textos aprovados da Coleta).
+- Textos: os rótulos dos cartões vêm do desenho Opção B aprovado pelo usuário; o link `Dados padrão da coleta` e o singular `1 contato` foram aprovados pelo usuário em 07/12/2026. Registro em `docs/desenvolvimento/regras-agentes.md` (textos aprovados da Coleta).
 
 ## 3. Botão "Agora"
 
