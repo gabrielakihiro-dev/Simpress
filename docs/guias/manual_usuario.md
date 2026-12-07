@@ -197,9 +197,9 @@ Use para gerar a planilha de solicitação de coleta de peças (APOIO_013) e abr
 
 1. Na primeira vez, copie o seu modelo da planilha para `data/planilhas_entrada/_modelos/coleta_pecas.xlsx`. Sem esse arquivo, a tela avisa e não gera nada.
 2. Abra a aba **Transporte** e escolha **Coleta de peças** no topo. (O botão **Transporte** da Home e a tecla **T** sempre abrem a Transferência, mesmo se a Coleta estava aberta.)
-3. Confira os dados fixos (solicitante, local e contatos). Para salvar como padrão, clique em **Salvar como padrão**; eles voltam iguais na próxima vez, junto com o **Estado das peças** (Novas ou Usadas) que estiver marcado.
-4. Preencha **Data** (ou clique em **Agora**), **Nota fiscal**, **Quantidade** e **Peso**. Escolha **NOVAS** ou **USADAS**. A observação é opcional (até 250 caracteres). A barra mostra o que falta.
-5. Clique em **Gerar planilha**. A planilha é baixada no computador e abre um e-mail novo no Outlook, com a planilha anexada.
+3. Confira o cartão **Dados padrão** (resumo de Solicitante, Local da coleta e Contatos). Para mudar só nesta coleta, clique em **Editar**: os campos de Solicitante e Local aparecem ali mesmo. Para salvar como padrão, clique em **Salvar como padrão** (barra de baixo); eles voltam iguais na próxima vez, junto com o **Estado das peças** (Novas ou Usadas) que estiver marcado. O link **Dados padrão da coleta** abre a tela dos padrões.
+4. No cartão **Dados da coleta**, escolha **NOVAS** ou **USADAS** e preencha **Data** (ou clique em **Agora**), **Nota fiscal**, **Quantidade** e **Peso**. A observação é opcional (até 250 caracteres). O contador mostra o que falta.
+5. Clique em **Gerar planilha**, na barra de baixo. A planilha é baixada no computador e abre um e-mail novo no Outlook, com a planilha anexada.
 6. Revise o e-mail no Outlook e envie por lá. O sistema não envia nada sozinho.
 
 No celular, a caixa **Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada** vem desmarcada: a planilha é baixada no celular, e o e-mail só abre no computador se você marcar a caixa.

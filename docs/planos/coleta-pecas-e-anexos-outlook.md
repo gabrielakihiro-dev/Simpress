@@ -10,6 +10,8 @@ Desenho: https://claude.ai/artifact/WY2S1AXYTDGqg5vVwjGLpB
 >
 > **Status do PR 2 (05/12/2026, conferido no código):** fora deste PR, sem tela: `Coletas geradas` (a tela de histórico; o arquivo `data/state/coleta_pecas_historico.json` já é gravado a cada geração, mas não há tela para vê-lo), o seletor `Modelo de e-mail` e `Editar modelos de e-mail`. O modelo de e-mail "Coleta de peças" é criado de novo se for excluído e o localStorage for limpo (sinalizador `simpress_coleta_modelo_email_criado`). O assunto `Solicitação de Coleta - NF {nf}` aparece com `{nf}` literal se o modelo for aberto na Home F1, porque só a Coleta troca o `{nf}` pelo número da NF.
 >
+> **Layout (07/12/2026):** o desenho "Opção B" foi aprovado pelo usuário e substitui as etapas numeradas da tela; ver seção 2A.
+>
 > **Ajustes do PR 2 (05/12/2026):** Transporte (botão e tecla T) abre a Transferência; "Gerar planilha" fica desativado até os dados padrão carregarem (`Tentar ler os dados padrão de novo` libera); geração que falha invalida a planilha anterior; falha no modelo de e-mail abre o e-mail com o assunto padrão; "Voltar ao modelo da planilha" fica desativado sem modelo válido; Ctrl+Enter e campos da Coleta não tocam no rascunho da Transferência. Detalhes: `docs/cockpit-prompts/04-transporte-tres-colunas.md` e `docs/guias/manual_usuario.md` §6A.
 
 ## Registro da aprovação (04/12/2026)
@@ -58,8 +60,23 @@ O e-mail pelo Outlook da Home (F1) também passa a aceitar anexos: PDF, Excel, W
 | Dados | Nota fiscal, Quantidade, Peso, Observação | você preenche |
 
 Obrigatórios para gerar: Data, Nota fiscal, Quantidade, Peso. Observação é opcional (até 250 caracteres, com contador).
-Cada campo mostra uma etiqueta: "padrão", "editado" (mudou só nesta coleta) ou "você preenche".
-Na tela também ficam a prévia da planilha e a barra "Faltam N campos" / "Pronto para gerar".
+Os campos de Solicitante e Local mostram uma etiqueta: "padrão" ou "editado" (mudou só nesta coleta). A etiqueta "você preenche" saiu de uso em 07/12/2026 (seção 2A).
+Na tela também ficam a prévia da planilha e o contador "Faltam N campos" / "Pronto para gerar" (seção 2A).
+
+## 2A. Layout Opção B (aprovado pelo usuário em 07/12/2026)
+
+Substitui o layout de 04/12/2026 com etapas numeradas ("1 Solicitante", "2 Local da coleta", "3 Dados da coleta"), títulos numerados e etiquetas "você preenche", que saem de uso.
+
+- Cabeçalho: título (`Coleta de peças`; na vista de padrões, `Dados padrão da coleta`) e o selo `Tudo salvo` / `Alterações não salvas`. Na vista da coleta, o selo compara os valores atuais com os dados padrão salvos, ou seja, com o que "Salvar como padrão" gravaria (inclui o Estado das peças). Na vista de padrões, compara o rascunho.
+- Coluna esquerda, três cartões:
+  1. `Dados padrão`: resumo de `Solicitante` (nome · depto), `Local da coleta` (cidade/UF · horário) e `Contatos` (`<N> contatos`, singular `1 contato`). O botão `Editar` expande ali mesmo os campos de Solicitante e Local desta coleta (mudam só esta coleta, não o padrão). O link `Dados padrão da coleta` abre a vista `Dados padrão da coleta`.
+  2. `Dados da coleta`: Estado das peças (NOVAS/USADAS), Nota fiscal, Quantidade, Peso, Observação (com contador), Data com o botão `Agora`, e o contador `Faltam N campos` / `Pronto para gerar`.
+  3. `E-mail no Outlook`: só aparece com a caixa "Ao gerar, abrir o e-mail no Outlook" marcada. Traz Para, Cc, a dica de separação, a Mensagem e `Salvar modelo`.
+- Coluna direita: a prévia fixa da planilha.
+- Barra fixa embaixo: a caixa "Ao gerar, abrir o e-mail no Outlook com a planilha anexada", `Salvar como padrão` e `Gerar planilha`; as mensagens e `Abrir o e-mail de novo` ficam acima dela.
+- Celular: uma coluna só; a prévia vira um `<details>` fechado por padrão, "Ver pré-visualização da planilha"; a barra fica fixa no rodapé.
+- O comportamento não muda: o e-mail só abre no Outlook e nunca é enviado; a Mensagem segue a regra de 06/12/2026.
+- Textos: aprovados em 07/12/2026 e registrados em `docs/desenvolvimento/regras-agentes.md` (textos aprovados da Coleta).
 
 ## 3. Botão "Agora"
 
@@ -174,7 +191,8 @@ Não é o painel de Lembretes da Home. Se você quis dizer esse painel, me avise
 
 ## 8. Celular e tema escuro
 
-- Celular (acesso opt-in que já existe): seções recolhíveis, botões NOVAS/USADAS grandes, teclado numérico na NF e
+- Celular (acesso opt-in que já existe), layout Opção B (07/12/2026, seção 2A): uma coluna só; a prévia fica num
+  `<details>` "Ver pré-visualização da planilha" (fechado por padrão); botões NOVAS/USADAS grandes, teclado numérico na NF e
   "Gerar planilha" fixo no rodapé. Anexos: "Tirar foto" ou "Escolher arquivo".
 - Atenção: o Outlook roda no computador. Pelo celular, "Gerar planilha" baixa no celular; só se você marcar a caixa
   "Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada" (desmarcada por padrão) o e-mail abre no
