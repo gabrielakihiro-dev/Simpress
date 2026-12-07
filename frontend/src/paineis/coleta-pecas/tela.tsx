@@ -148,7 +148,7 @@ export default function TelaColeta({ ativo }: { ativo: boolean }) {
     const el = barra.current;
     const raiz = document.documentElement;
     if (!el || !ativo || vista !== "coleta" || typeof ResizeObserver === "undefined") return;
-    const gravar = () => raiz.style.setProperty("--coleta-barra-h", `${el.offsetHeight}px`);
+    const gravar = () => { if (!el.offsetHeight) return; raiz.style.setProperty("--coleta-barra-h", `${el.offsetHeight}px`); }; // painel oculto (display:none) mede 0: mantém o último valor
     gravar();
     const obs = new ResizeObserver(gravar);
     obs.observe(el);

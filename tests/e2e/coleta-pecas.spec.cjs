@@ -537,16 +537,35 @@ test("celular 320x568: o foco em Cc, na dica e em Salvar modelo não fica sob o 
   }
 });
 
-test("celular: o foco na Mensagem termina acima da barra fixa", async ({ page, isMobile }) => {
+test("celular: com a barra alta, --coleta-barra-h acompanha a altura e o Tab até a Mensagem termina acima dela", async ({ page, isMobile }) => {
   test.skip(!isMobile, "barra fixa sobre o conteúdo só no celular");
-  await preparar(page);
+  await preparar(page, { email: { status: 503, json: { detail: "Outlook indisponível." } } });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
   await page.locator("#coleta-abrir-email").check();
-  await page.locator("#coleta-corpo").focus();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-falha-email")).toBeVisible();
+  await expect(page.locator("#coleta-reabrir-email")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const v = parseFloat(document.documentElement.style.getPropertyValue("--coleta-barra-h"));
+    return Math.abs(v - document.querySelector(".coleta__barra").offsetHeight) <= 1;
+  })).toBe(true);
+  await page.locator("#coleta-para").focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#coleta-corpo")).toBeFocused();
   const { fim, topoBarra } = await page.evaluate(() => ({
     fim: document.getElementById("coleta-corpo").getBoundingClientRect().bottom,
     topoBarra: document.querySelector(".coleta__barra").getBoundingClientRect().top,
   }));
   expect(fim).toBeLessThanOrEqual(topoBarra);
+});
+
+test("desktop: a folga de rolagem da Coleta não vaza para a Home", async ({ page, isMobile }) => {
+  test.skip(isMobile, "só desktop");
+  await preparar(page);
+  await page.locator("#tab-home").click();
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom)).toMatch(/^(auto|0px)$/);
 });
 
 test("Mensagem: modelo sem corpo mostra o texto padrão exato", async ({ page, isMobile }) => {

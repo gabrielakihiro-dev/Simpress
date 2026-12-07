@@ -623,7 +623,9 @@
 .coleta__salvar-padrao { min-height: 40px; }
 .coleta :is(.ck-btn, .coleta__estado-op, .coleta__sumario, .coleta__link, .coleta__voltar, input, textarea, summary):focus-visible { outline: 2px solid rgb(var(--nl-i)); outline-offset: 2px; }
 /* A TelaColeta continua montada fora da vista: a guarda :not([hidden]) pega só a coleta visível. */
-html:has(.coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: calc(var(--coleta-barra-h, 96px) + 16px); }
+@media (max-width: 1199.98px) {
+  html:has(#tab-panel-retirada-entrega:not([hidden]) .coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: calc(var(--coleta-barra-h, 96px) + 16px); }
+}
 @media (min-width: 1200px) {
   #tab-panel-retirada-entrega:has(.coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: calc(var(--coleta-barra-h, 96px) + 16px); }
 }
@@ -660,7 +662,7 @@ html:has(.coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: ca
   /* Foco por Tab não pode ficar sob a barra fixa (~264px a 320px): WCAG 2.4.11. */
   .coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 280px; }
   /* Chrome revela o cursor do textarea ignorando scroll-margin: o padding do rolável vale também para ele. */
-  html:has(.coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: max(280px, calc(var(--coleta-barra-h, 96px) + 16px)); }
+  html:has(#tab-panel-retirada-entrega:not([hidden]) .coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: max(280px, calc(var(--coleta-barra-h, 96px) + 16px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }
