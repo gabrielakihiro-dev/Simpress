@@ -512,47 +512,57 @@
 /* ===== fim F2 Transporte ===== */
 
 /* ===== F2 Transporte: Coleta de peças (frontend/src/paineis/coleta-pecas) ===== */
-/* Modo coleta: o painel de transferência some e a tela da coleta ocupa o lugar. Só tokens --nl-*; a prévia é papel (sempre branca). */
+/* Layout B: cabeçalho com título e selo, 3 cartões à esquerda, prévia fixa à direita e barra de ações fixa embaixo. Só tokens --nl-*; a prévia é papel (sempre branca). Quem rola: a partir de 1200px, #tab-panel-retirada-entrega (.ck-tela); abaixo disso, o documento (html). O sticky vale em cada um. */
 #ck-transp[data-modo="coleta"] > :is(.nlt-cab, .nlt-alertas, .nlt-progresso, .nlt-layout) { display: none; }
 .coleta-raiz, .coleta, .coleta__tela { min-width: 0; }
-/* Coleta: o título repete o seletor (só leitor de tela) e o botão "Dados padrão" sobe para a linha do seletor, como no desenho. */
-.coleta { position: relative; }
-.coleta__titulo[data-vista="coleta"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (min-width: 768px) { .coleta__cab[data-vista="coleta"] { position: absolute; top: 0; right: 0; } }
 .coleta__modo { margin-bottom: 16px; }
 .coleta__tela { display: flex; flex-direction: column; gap: 16px; }
-.coleta__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.coleta__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 14px; }
 .coleta__cab-texto { display: flex; flex-direction: column; gap: 4px; }
-.coleta__titulo { margin: 0; font: 600 18px/1.2 var(--fonte-corpo); color: var(--nl-tx); }
-.coleta__engrenagem { display: inline-flex; align-items: center; gap: 6px; }
+.coleta__titulo { margin: 0; font: 700 30px/1.15 var(--fonte-corpo); letter-spacing: -.02em; color: var(--nl-tx); }
+.coleta__titulo[data-vista="padroes"] { font-size: 22px; }
 .coleta__voltar { align-self: flex-start; padding: 0; border: 0; background: none; color: rgb(var(--nl-i)); font: 500 12px/1.4 var(--fonte-corpo); cursor: pointer; }
 .coleta__intro { margin: 0; font: 400 12.5px/1.5 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__destaque { margin: 0; padding: 12px 16px; border-radius: 11px; background: rgba(var(--nl-i), .12); color: var(--nl-tx); font: 400 12.5px/1.5 var(--fonte-corpo); }
-.coleta__progresso { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.coleta__progresso li { display: flex; flex-direction: column; gap: 6px; font: 500 12px/1.3 var(--fonte-corpo); color: var(--nl-mut); }
-.coleta__progresso li > span { height: 4px; border-radius: 4px; background: var(--nl-bd2); }
-.coleta__progresso li[data-feita] > span { background: rgb(var(--nl-i)); }
-.coleta__layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.coleta__form { flex: 999 1 560px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.coleta__layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; padding-bottom: 100px; }
+.coleta__form { flex: 1 1 360px; max-width: 420px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .coleta__form--padroes { max-width: 780px; flex-basis: 100%; }
-.coleta__secao { border: 1px solid var(--nl-bd); border-radius: 11px; background: var(--nl-card); }
-.coleta__secao-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 16px 18px 0; font: 600 15px/1.3 var(--fonte-corpo); color: var(--nl-tx); cursor: pointer; list-style: none; }
-.coleta__secao-titulo::-webkit-details-marker { display: none; }
-.coleta__secao--fixa > .coleta__secao-titulo { cursor: default; }
-.coleta__dica { font: 400 11.5px/1.3 var(--fonte-corpo); color: var(--nl-mut); }
-.coleta__secao-corpo { display: flex; flex-direction: column; gap: 14px; padding: 14px 18px 16px; }
+.coleta__cartao, .coleta__previa { display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--nl-bd); border-radius: var(--nl-raio-cartao); background: var(--nl-card); min-width: 0; }
+.coleta__cartao { position: relative; }
+.coleta__cartao--destaque { border-color: rgba(var(--nl-i), .55); }
+.coleta__cartao-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.coleta__cartao-titulo { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 15px/1.3 var(--fonte-corpo); color: var(--nl-tx); }
+.coleta__cartao-titulo--grande { font-size: 16px; }
+.coleta__cartao-titulo--icone svg { color: rgb(var(--nl-i)); }
+.coleta__sub { margin: 2px 0 0; font: 400 12px/1.4 var(--fonte-corpo); color: var(--nl-mut); }
+.coleta__cartao-corpo { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.coleta__resumo { margin: 0; display: flex; flex-direction: column; }
+.coleta__resumo > div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font: 400 13px/1.4 var(--fonte-corpo); }
+.coleta__resumo dt { color: var(--nl-mut); flex: none; }
+.coleta__resumo dd { margin: 0; color: var(--nl-tx); text-align: right; overflow-wrap: anywhere; }
+.coleta__editor { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; border-top: 1px solid var(--nl-bd); }
+.coleta__editor[hidden] { display: none; }
+.coleta__grupo { margin: 0; font: 600 12.5px/1.3 var(--fonte-corpo); color: var(--nl-tx); }
+.coleta__links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+/* Editor dentro do cartão estreito: 2 colunas e selo que desce em vez de sobrepor o rótulo (a vista de padrões mantém a grade larga). */
+.coleta__editor .coleta__grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.coleta__editor .coleta__grade > * { grid-column: auto; }
+.coleta__editor .coleta__rotulo { flex-wrap: wrap; justify-content: flex-start; gap: 2px 6px; overflow-wrap: anywhere; }
+.coleta__editar { display: inline-flex; align-items: center; gap: 6px; }
 .coleta__grade { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .coleta__grade > * { grid-column: span var(--col, 2); }
+.coleta__grade--unica { grid-template-columns: minmax(0, 1fr); }
+.coleta__grade--dupla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.coleta__grade--unica > *, .coleta__grade--dupla > * { grid-column: auto; }
 .coleta__campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .coleta__rotulo { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--nl-mut); font-weight: 600; }
 .coleta__etiqueta { padding: 1px 7px; border-radius: 999px; background: var(--nl-card2); font: 500 10.5px/1.5 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__etiqueta[data-tipo="padrao"] { background: rgba(var(--nl-i), .14); color: var(--nl-tx); }
 .coleta__etiqueta[data-tipo="editado"], .coleta__etiqueta[data-tipo="nao-salvo"] { background: rgba(var(--nl-a), .18); color: var(--nl-atx); }
-.coleta__estado-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.coleta__estados { display: inline-flex; gap: 10px; }
-.coleta__estado-op { height: 34px; padding: 0 14px; border: 1px solid var(--nl-bd2); border-radius: var(--nl-raio-controle); background: var(--nl-card2); color: var(--nl-tx); font: 500 13px/1 var(--fonte-corpo); cursor: pointer; }
+.coleta__estado-linha { display: flex; flex-direction: column; gap: 6px; }
+.coleta__estados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.coleta__estado-op { height: 40px; padding: 0 14px; border: 1px solid var(--nl-bd2); border-radius: var(--nl-raio-controle); background: var(--nl-card2); color: var(--nl-tx); font: 600 13px/1 var(--fonte-corpo); cursor: pointer; }
 .coleta__estado-op[aria-pressed="true"] { border-color: rgb(var(--nl-i)); background: rgba(var(--nl-i), .18); }
-.coleta__baixada:empty { padding: 0; border: 0; }
 .coleta__contador { font: 500 12px/1.3 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .coleta__estado { margin: 0; padding: 3px 10px; border-radius: 999px; background: rgba(var(--nl-e), .14); font: 600 11.5px/1.5 var(--fonte-corpo); color: var(--nl-etx); }
@@ -563,12 +573,18 @@
 .coleta__aviso[data-tipo="ok"] { background: rgba(var(--nl-e), .14); color: var(--nl-etx); }
 .coleta__aviso[data-tipo="aviso"] { background: rgba(var(--nl-a), .16); color: var(--nl-atx); }
 .coleta__aviso[data-tipo="erro"] { background: rgba(var(--nl-r), .14); color: var(--nl-tx); }
-.coleta__baixada { margin: 0; padding: 10px 12px; border: 1px solid var(--nl-bd); border-radius: var(--nl-raio-controle); background: var(--nl-card2); font: 400 12px/1.5 var(--fonte-corpo); color: var(--nl-mut); overflow-wrap: anywhere; }
-.coleta__previa { flex: 1 1 340px; max-width: 440px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--nl-bd); border-radius: 11px; background: var(--nl-card); }
-.coleta__previa-cartao { display: flex; flex-direction: column; gap: 14px; }
-.coleta__previa-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.coleta__previa-cab .coleta__secao-titulo { padding: 0; }
-/* Papel: fundo branco e texto escuro nos dois temas (é a imagem da planilha, não da interface). */
+.coleta__baixada { margin: 0; padding: 6px 10px; border: 1px solid var(--nl-bd); border-radius: var(--nl-raio-controle); background: var(--nl-card2); font: 400 12px/1.5 var(--fonte-corpo); color: var(--nl-mut); overflow-wrap: anywhere; }
+.coleta__baixada:empty { padding: 0; border: 0; }
+.coleta__previa { flex: 999 1 520px; padding: 22px; }
+@media (min-width: 1200px) {
+  .coleta__previa { position: sticky; top: 16px; max-height: calc(100dvh - var(--ck-topbar-h, 48px) - 32px - var(--coleta-barra-h, 96px)); overflow: auto; overscroll-behavior: contain; }
+}
+.coleta__previa .coleta__cartao-cab { align-items: center; }
+.coleta__previa-det { padding: 14px 16px; gap: 0; }
+.coleta__sumario { font: 600 15px/1.3 var(--fonte-corpo); color: var(--nl-tx); cursor: pointer; min-height: 28px; display: flex; align-items: center; }
+.coleta__contagem, .coleta__contagem-previa { flex: none; margin: 0; padding: 3px 9px; border-radius: 999px; background: rgba(var(--nl-a), .16); font: 600 11px/1.5 var(--fonte-corpo); color: var(--nl-atx); }
+.coleta__contagem[data-pronto], .coleta__contagem-previa[data-pronto] { background: rgba(var(--nl-e), .14); color: var(--nl-etx); }
+/* O papel é sempre branco, nos dois temas. */
 .coleta__papel { border: 1px solid #222; background: #fff; color: #111; font: 400 10.5px/1.35 var(--fonte-corpo); }
 .coleta__papel-cab { display: grid; grid-template-columns: 1.1fr 1.6fr 1fr; border-bottom: 1px solid #222; }
 .coleta__papel-cab > * { padding: 4px 6px; border-right: 1px solid #222; }
@@ -584,44 +600,72 @@
 .coleta__papel-grade > .coleta__papel-larga { grid-column: 1 / -1; min-height: 28px; }
 .coleta__nota { margin: 0; font: 400 11.5px/1.4 var(--fonte-corpo); color: var(--nl-mut); }
 .coleta__nota code { font-size: 11px; }
-.coleta__rodape, .coleta__email-campos { display: flex; flex-direction: column; gap: 10px; }
-.coleta__email-campos { margin-bottom: 10px; }
-.coleta__contagem { margin: 0; font: 400 11.5px/1.3 var(--fonte-corpo); color: var(--nl-atx); }
-.coleta__contagem[data-pronto] { color: var(--nl-etx); }
-.coleta__email { display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--fonte-corpo); color: var(--nl-mut); cursor: pointer; }
-.coleta__email input { width: 16px; height: 16px; flex: none; accent-color: rgb(var(--nl-i)); }
-.coleta__gerar { flex: 1 1 160px; min-height: 36px; }
-.coleta__acoes > .ck-btn { flex: 1 1 140px; }
-.coleta__link { align-self: flex-start; padding: 0 4px; border: 0; background: none; color: rgb(var(--nl-i)); font: 500 12px/28px var(--fonte-corpo); text-decoration: underline; cursor: pointer; }
+.coleta__email-campos { display: flex; flex-direction: column; gap: 12px; }
+.coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 140px; }
+.coleta__cartao--email { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cab btn" "campos campos"; column-gap: 10px; align-items: center; }
+.coleta__cartao--email > .coleta__cartao-cab { grid-area: cab; }
+.coleta__cartao--email > .coleta__email-campos { grid-area: campos; }
+.coleta__cartao--email > .coleta__salvar-modelo { grid-area: btn; align-self: center; }
+.coleta__secao { display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--nl-bd); border-radius: var(--nl-raio-cartao); background: var(--nl-card); min-width: 0; }
+.coleta__secao-titulo { margin: 0; font: 600 15px/1.3 var(--fonte-corpo); color: var(--nl-tx); }
+.coleta__secao-corpo { display: flex; flex-direction: column; gap: 12px; }
+.coleta__link { align-self: flex-start; padding: 0 4px; border: 0; background: none; color: rgb(var(--nl-i)); font: 500 12.5px/28px var(--fonte-corpo); text-decoration: underline; cursor: pointer; }
 .coleta__link:disabled { opacity: .5; cursor: default; }
-.coleta :is(.ck-btn, .coleta__estado-op, .coleta__secao-titulo, .coleta__link, .coleta__voltar, input, textarea):focus-visible { outline: 2px solid rgb(var(--nl-i)); outline-offset: 2px; }
+/* Barra fixa embaixo: o último filho da tela, sticky no contêiner que rola. */
+.coleta__barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--nl-bd); border-radius: var(--nl-raio-controle) var(--nl-raio-controle) 0 0; background: color-mix(in srgb, var(--nl-card) 92%, transparent); backdrop-filter: blur(8px); }
+.coleta__msgs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.coleta__msgs > .coleta__aviso, .coleta__msgs > .coleta__baixada { flex: 1 1 100%; }
+.coleta__barra-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.coleta__espaco { flex: 1 1 0; }
+.coleta__email { display: flex; align-items: center; gap: 8px; font: 400 13px/1.4 var(--fonte-corpo); color: var(--nl-tx); cursor: pointer; }
+.coleta__email input { width: 16px; height: 16px; flex: none; accent-color: rgb(var(--nl-i)); }
+.coleta__gerar { min-height: 40px; padding: 0 22px; }
+.coleta__salvar-padrao { min-height: 40px; }
+.coleta :is(.ck-btn, .coleta__estado-op, .coleta__sumario, .coleta__link, .coleta__voltar, input, textarea, summary):focus-visible { outline: 2px solid rgb(var(--nl-i)); outline-offset: 2px; }
+/* A TelaColeta continua montada fora da vista: a guarda :not([hidden]) pega só a coleta visível. */
 @media (max-width: 1199.98px) {
-  .coleta__previa { flex-basis: 100%; max-width: none; }
+  html:has(#tab-panel-retirada-entrega:not([hidden]) .coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: calc(var(--coleta-barra-h, 96px) + 16px); }
+}
+@media (min-width: 1200px) {
+  #tab-panel-retirada-entrega:has(.coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: calc(var(--coleta-barra-h, 96px) + 16px); }
+}
+@media (max-width: 939.98px) {
+  .coleta__form { max-width: none; flex-basis: 100%; }
+  .coleta__previa { flex-basis: 100%; }
 }
 @media (max-width: 767.98px) {
+  .coleta__tela { gap: 10px; }
+  .coleta__titulo { font-size: 24px; }
+  .coleta__cab { justify-content: space-between; }
+  .coleta__layout { display: block; padding-bottom: 140px; }
+  .coleta__form { gap: 12px; margin-bottom: 12px; }
+  .coleta__cartao { padding: 16px; border-radius: 20px; }
+  .coleta__cartao-cab { align-items: center; }
+  .coleta__grade--dupla { grid-template-columns: minmax(0, 1fr); }
+  .coleta__editor .coleta__grade { grid-template-columns: minmax(0, 1fr); }
+  .coleta__sumario { min-height: 44px; }
   .coleta__grade { grid-template-columns: minmax(0, 1fr); }
   .coleta__grade > * { grid-column: auto; }
-  .coleta__dica { display: none; }
-  .coleta__secao-titulo { font-size: 14px; padding: 12px 14px; }
-  .coleta__secao-corpo { padding: 0 14px 14px; }
-  .coleta__estados { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .coleta__estado-op { height: 44px; font-size: 14px; font-weight: 600; }
+  .coleta__estado-op { height: 44px; font-size: 14px; }
+  .coleta__rotulo { font-size: 13px; }
   .coleta :is(.ck-btn, .ck-entrada) { min-height: 44px; }
-  .coleta__tela { gap: 10px; }
-  .coleta__layout { display: block; }
-  .coleta__form { margin-bottom: 10px; }
-  /* Prévia vira seção recolhível e o rodapé (Gerar planilha) fica fixo embaixo. */
-  .coleta__previa { display: contents; }
-  .coleta__previa-cartao { margin-bottom: 10px; }
-  .coleta__rodape { position: sticky; bottom: 0; z-index: 5; margin: 0 -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--nl-bd); background: var(--nl-card); }
-  .coleta__gerar { min-height: 46px; flex-basis: 100%; }
-  /* Foco por Tab não pode ficar sob o rodapé fixo (~264px a 320px): WCAG 2.4.11. */
+  .coleta input.ck-entrada, .coleta textarea.ck-entrada { font-size: 16px; }
+  .coleta__salvar-modelo { line-height: 44px; }
+  .coleta__secao { padding: 16px; border-radius: 20px; }
+  .coleta__barra { margin: 0 -12px; padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 0; }
+  .coleta__barra-linha { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px 8px; }
+  .coleta__email { grid-column: 1 / -1; align-items: flex-start; font-size: 13px; }
+  .coleta__email input { width: 18px; height: 18px; margin-top: 2px; }
+  .coleta__espaco { display: none; }
+  .coleta__salvar-padrao, .coleta__gerar { min-height: 48px; padding: 0 10px; }
+  .coleta__gerar { font-weight: 600; }
+  /* Foco por Tab não pode ficar sob a barra fixa (~264px a 320px): WCAG 2.4.11. */
   .coleta__email-campos :is(.ck-entrada, .ck-btn) { scroll-margin-bottom: 280px; }
   /* Chrome revela o cursor do textarea ignorando scroll-margin: o padding do rolável vale também para ele. */
-  html:has(.coleta > div:not([hidden]) .coleta__rodape) { scroll-padding-bottom: 280px; }
+  html:has(#tab-panel-retirada-entrega:not([hidden]) .coleta > div:not([hidden]) .coleta__barra) { scroll-padding-bottom: max(280px, calc(var(--coleta-barra-h, 96px) + 16px)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta, .coleta__progresso li > span) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }
+  .coleta :is(.ck-btn, .coleta__estado-op, .coleta__etiqueta) { transition: background-color 200ms var(--nl-curva), border-color 200ms var(--nl-curva), color 200ms var(--nl-curva); }
   .coleta__tela { animation: nl-aparece 220ms var(--nl-curva) both; }
 }
 /* ===== fim Coleta de peças ===== */

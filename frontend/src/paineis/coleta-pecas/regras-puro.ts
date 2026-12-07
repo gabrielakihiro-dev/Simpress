@@ -45,7 +45,19 @@ export const TEXTO = {
   modeloSalvo: "Modelo do e-mail salvo.",
   abrirCelular: "Ao gerar, abrir o e-mail no Outlook do computador com a planilha anexada",
   rotuloCorpo: "Mensagem",
+  dadosPadrao: "Dados padrão",
+  editar: "Editar",
+  dadosColeta: "Dados da coleta",
+  emailOutlook: "E-mail no Outlook",
+  solicitante: "Solicitante",
+  localColeta: "Local da coleta",
+  contatos: "Contatos",
+  voceDia: "Você preenche a cada coleta",
+  dicaPadrao: "Vem dos dados padrão; tudo editável",
+  verPrevia: "Ver pré-visualização da planilha",
+  previa: "Pré-visualização",
 };
+export const contatos = (n: number) => (n === 1 ? "1 contato" : `${n} contatos`);
 export const faltam = (n: number) => (n === 1 ? "Falta 1 campo" : `Faltam ${n} campos`);
 export const falta = (nomes: string[]) => `Falta preencher: ${nomes.join(", ")}.`;
 export const baixada = (nome: string) => `Planilha baixada: ${nome}`;

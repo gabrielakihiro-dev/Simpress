@@ -89,11 +89,14 @@ test("transferência segue como estava e a coleta alterna pelo seletor", async (
   await expect(page.locator("#coleta-titulo")).toBeHidden();
 });
 
-test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page, isMobile }) => {
+test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page }) => {
   await preparar(page);
-  // Celular: as seções Solicitante e Local começam recolhidas.
-  if (isMobile) await expect(page.locator("#coleta-cidade")).toBeHidden();
-  await page.getByText(/^2 · /).click({ trial: !isMobile });
+  // Layout B: os campos de Solicitante e Local começam recolhidos (resumo no cartão Dados padrão) e o Editar os expande ali mesmo.
+  await expect(page.locator("#coleta-cidade")).toBeHidden();
+  await expect(page.locator("#coleta-editar")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".coleta__progresso")).toHaveCount(0);
+  await page.locator("#coleta-editar").click();
+  await expect(page.locator("#coleta-editar")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#coleta-cidade")).toBeVisible();
   await expect(page.locator(".coleta__contagem")).toHaveText("Faltam 4 campos");
   await expect(page.locator("#coleta-nf")).toHaveAttribute("inputmode", "numeric");
@@ -115,7 +118,9 @@ test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page
   await page.locator("#coleta-cidade").fill("Outra Cidade");
   await expect(page.locator("label[for=coleta-cidade] .coleta__etiqueta")).toHaveText("editado");
   await expect(page.locator("label[for=coleta-nome] .coleta__etiqueta")).toHaveText("padrão");
-  await expect(page.locator("label[for=coleta-nf] .coleta__etiqueta")).toHaveText("você preenche");
+  await expect(page.locator("label[for=coleta-nf] .coleta__etiqueta")).toHaveCount(0); // a etiqueta "você preenche" saiu: o subtítulo do cartão diz isso
+  await expect(page.getByText("Você preenche a cada coleta")).toBeVisible();
+  await expect(page.locator(".coleta__estado")).toHaveText("Alterações não salvas"); // Cidade editada difere do padrão
 
   await page.getByRole("button", { name: "USADAS" }).click();
   await expect(page.getByRole("button", { name: "USADAS" })).toHaveAttribute("aria-pressed", "true");
@@ -125,6 +130,7 @@ test("preencher, Agora com a data local, NOVAS/USADAS e contador", async ({ page
   await expect(page.locator(".coleta__contagem")).toHaveText("Pronto para gerar");
   await page.locator("#coleta-voltar-padrao").click();
   await expect(page.locator("#coleta-cidade")).toHaveValue("Cidade Teste");
+  await expect(page.locator(".coleta__estado")).toHaveText("Tudo salvo");
   await expect(page.locator(".coleta__nota", { hasText: "APOIO_013" })).toHaveText("O arquivo gerado sai só com a aba APOIO_013.");
 });
 
@@ -289,9 +295,9 @@ test("modelo ilegível: a tela explica e continua usando os padrões", async ({ 
     "O modelo da coleta de peças (data/planilhas_entrada/_modelos/coleta_pecas.xlsx) não pôde ser lido. Feche-o se estiver aberto em outro programa e tente de novo.");
 });
 
-test("telefone digitado vai igual para a planilha e para os dados padrão (sem máscara da Transferência)", async ({ page, isMobile }) => {
+test("telefone digitado vai igual para a planilha e para os dados padrão (sem máscara da Transferência)", async ({ page }) => {
   const s = await preparar(page);
-  if (isMobile) await page.getByText(/^1 · /).click();
+  await page.locator("#coleta-editar").click();
   await page.locator("#coleta-agora").click();
   await preencher(page);
   await page.locator("#coleta-fone").fill("");
@@ -529,6 +535,37 @@ test("celular 320x568: o foco em Cc, na dica e em Salvar modelo não fica sob o 
     }, id);
     expect(coberto, `${id} coberto pelo rodapé`).toBe(false);
   }
+});
+
+test("celular: com a barra alta, --coleta-barra-h acompanha a altura e o Tab até a Mensagem termina acima dela", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "barra fixa sobre o conteúdo só no celular");
+  await preparar(page, { email: { status: 503, json: { detail: "Outlook indisponível." } } });
+  await page.locator("#coleta-agora").click();
+  await preencher(page);
+  await page.locator("#coleta-abrir-email").check();
+  await Promise.all([page.waitForEvent("download"), page.locator("#coleta-gerar").click()]);
+  await expect(page.locator("#coleta-falha-email")).toBeVisible();
+  await expect(page.locator("#coleta-reabrir-email")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const v = parseFloat(document.documentElement.style.getPropertyValue("--coleta-barra-h"));
+    return Math.abs(v - document.querySelector(".coleta__barra").offsetHeight) <= 1;
+  })).toBe(true);
+  await page.locator("#coleta-para").focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#coleta-corpo")).toBeFocused();
+  const { fim, topoBarra } = await page.evaluate(() => ({
+    fim: document.getElementById("coleta-corpo").getBoundingClientRect().bottom,
+    topoBarra: document.querySelector(".coleta__barra").getBoundingClientRect().top,
+  }));
+  expect(fim).toBeLessThanOrEqual(topoBarra);
+});
+
+test("desktop: a folga de rolagem da Coleta não vaza para a Home", async ({ page, isMobile }) => {
+  test.skip(isMobile, "só desktop");
+  await preparar(page);
+  await page.locator("#tab-home").click();
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom)).toMatch(/^(auto|0px)$/);
 });
 
 test("Mensagem: modelo sem corpo mostra o texto padrão exato", async ({ page, isMobile }) => {
