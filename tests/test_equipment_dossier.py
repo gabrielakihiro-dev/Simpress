@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import MappingProxyType
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -455,8 +456,12 @@ class DossierTimelineTests(unittest.TestCase):
 
 class DossierWiringTests(unittest.TestCase):
     def test_header_gives_only_series_and_model_and_none_outside_the_registry(self):
-        cadastro = {"SN1": {"modelo": "Modelo Teste", "tipo": "Notebook", "usuarios_logados": USER, "id_cliente": "123"}}
-        with patch.dict(inventory_state.equipamentos_cache, cadastro, clear=True):
+        cadastro = {"SN1": {"modelo": "Modelo Teste", "tipo": "Monitor", "usuarios_logados": USER, "id_cliente": "123"}}
+        # Monitor: um notebook de modelo desconhecido cai na regra do Sebrae e sai do dossiê; a memo de `cadastro_sebrae` é por identidade do cache (patch.dict não a troca), então parte de uma memo limpa.
+        with (
+            patch.dict(inventory_state.equipamentos_cache, cadastro, clear=True),
+            patch.object(inventory_state, "_cadastro_sebrae", (None, MappingProxyType({}))),
+        ):
             self.assertEqual(main._equipment_dossier_header(" sn1 "), {"serie": "SN1", "modelo": "Modelo Teste"})
             self.assertIsNone(main._equipment_dossier_header("SN2"))
 
