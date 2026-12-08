@@ -140,7 +140,7 @@ test("termos: nada é guardado nem enviado (sem storage, cookie, fetch nem inner
 
 test("painel Lembretes e Termos: abas e botões aprovados no código React, nenhum Imprimir e nenhum atalho novo", () => {
   const fonte = fonteDoPainel.join("\n");
-  for (const texto of ["Termo Entrega", "Termo Devolução", "Gerar PDF", "Limpar"]) {
+  for (const texto of ["Termo Entrega", "Termo Devolução", "Gerar PDF", "Limpar", "Neutro", "Marcar todos como Sim"]) {
     assert.ok(fonte.includes(texto), `falta o texto ${texto}`);
   }
   assert.ok(!/>\s*Imprimir\s*</.test(fonte), "não pode haver botão Imprimir");
@@ -267,12 +267,16 @@ test("termosSecoesLembrete troca campo vazio ou só com espaços por —", () =>
   assert.equal(parcial[0].campos[0][1], "Maria Teste");
 });
 
-test("rádios Sim e Não não são controlados pelo React: a marca vive no DOM e as ações leem de lá", () => {
+test("rádios Sim, Não e Neutro não são controlados pelo React: a marca vive no DOM e as ações leem de lá", () => {
   const formularios = fs.readFileSync(path.join(pasta, "termos-forms.tsx"), "utf8");
   const acoes = fs.readFileSync(path.join(pasta, "termos-acoes.ts"), "utf8");
+  const estado = fs.readFileSync(path.join(pasta, "estado.ts"), "utf8");
   const radios = formularios.match(/<input type="radio"[\s\S]*?\/>/g) ?? [];
-  assert.equal(radios.length, 2, "um rádio Sim e um Não por item");
+  assert.equal(radios.length, 3, "um rádio Sim, um Não e um Neutro por item");
   for (const radio of radios) assert.doesNotMatch(radio, /\bchecked=|defaultChecked/, "marca controlada pelo React sobrescreve o DOM");
+  assert.match(estado, /itens:\s*TERMOS\[termo\]\.itens\.map\(\(\) => ""\)/, "termo novo e Limpar começam com itens neutros");
   assert.match(acoes, /export function lerItens\(/);
   assert.match(acoes, /const itens = lerItens\(termo\);[\s\S]*resposta: itens\[i\]/, "lerDados lê as marcas do DOM");
+  assert.match(acoes, /resposta !== ""/, "temConteudo considera neutro como vazio");
+  assert.match(acoes, /export function marcarTodosSim\(/);
 });
