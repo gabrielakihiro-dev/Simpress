@@ -27,6 +27,7 @@ async function interceptarImpressao(page) {
         classe: document.documentElement.classList.contains("termos-imprimindo"),
         blocos: blocos.length,
         marcas: [...folha.querySelectorAll("td.tp__marcas")].map(td => td.textContent),
+        respostas: [...folha.querySelectorAll("td.tp__marcas")].map(td => td.getAttribute("data-resposta")),
         imagens: [...folha.querySelectorAll("img")].map(img => ({
           bloco: blocos.indexOf(img.closest(".tp__assinatura")),
           rotulo: img.closest(".tp__assinatura").textContent,
@@ -470,7 +471,7 @@ test("segundo clique em Gerar PDF durante o carregamento da assinatura é ignora
   expect(pedidos).toBe(1);
 });
 
-test("Limpar pede confirmação e só apaga o termo ao confirmar", async ({ page }) => {
+test("Limpar pede confirmação e só apaga o termo ao confirmar, voltando itens para Neutro", async ({ page }) => {
   await abrirTermos(page);
   const nome = page.locator("#termos-entrega-nome");
   const serie = page.locator("#termos-entrega-serie-entregue");
@@ -479,6 +480,7 @@ test("Limpar pede confirmação e só apaga o termo ao confirmar", async ({ page
   await serie.fill("ABC123");
   await obs.fill("Sem avarias.");
   await page.locator("#termos-entrega-item-01-nao").check();
+  await page.locator("#termos-entrega-item-02-sim").check();
 
   const limpar = page.locator("#termos-painel-entrega").getByRole("button", { name: "Limpar" });
   await limpar.click();
@@ -486,6 +488,7 @@ test("Limpar pede confirmação e só apaga o termo ao confirmar", async ({ page
   await page.locator("#btn-confirmar-acao-cancelar").click();
   await expect(nome).toHaveValue("Maria Silva");
   await expect(page.locator("#termos-entrega-item-01-nao")).toBeChecked();
+  await expect(page.locator("#termos-entrega-item-02-sim")).toBeChecked();
 
   await limpar.click();
   await expect(page.locator("#titulo-confirmar-acao")).toHaveText("Limpar o termo?");
@@ -493,22 +496,68 @@ test("Limpar pede confirmação e só apaga o termo ao confirmar", async ({ page
   await expect(nome).toHaveValue("");
   await expect(serie).toHaveValue("");
   await expect(obs).toHaveValue("");
-  // Limpar volta ao padrão do termo novo: os 11 itens em Sim.
-  await expect(page.locator('#termos-form-entrega input[value="sim"]:checked')).toHaveCount(11);
+  // Limpar volta ao padrão do termo novo: os 11 itens em Neutro (sem seleção Sim/Não).
+  await expect(page.locator('#termos-form-entrega input[value=""]:checked')).toHaveCount(11);
+  await expect(page.locator('#termos-form-entrega input[value="sim"]:checked')).toHaveCount(0);
   await expect(page.locator('#termos-form-entrega input[value="nao"]:checked')).toHaveCount(0);
 });
 
-test("termo novo abre com os 11 itens em Sim, e o Não marcado sai no PDF", async ({ page }) => {
+test("termo novo abre com os 11 itens em Neutro nos dois termos e sai neutro no PDF", async ({ page }) => {
   await abrirTermos(page);
   for (const termo of ["entrega", "devolucao"]) {
-    await expect(page.locator(`#termos-form-${termo} input[value="sim"]:checked`)).toHaveCount(11);
+    await expect(page.locator(`#termos-form-${termo} input[value=""]:checked`)).toHaveCount(11);
+    await expect(page.locator(`#termos-form-${termo} input[value="sim"]:checked`)).toHaveCount(0);
     await expect(page.locator(`#termos-form-${termo} input[value="nao"]:checked`)).toHaveCount(0);
   }
-  await page.locator("#termos-entrega-item-04-nao").check();
   const impressao = await gerarPdf(page, "entrega");
   expect(impressao.marcas).toHaveLength(11);
+  impressao.marcas.forEach(m => expect(m).toBe("[ ] Sim   [ ] Não"));
+  expect(impressao.respostas).toEqual(Array(11).fill(null));
+});
+
+test("Marcar todos como Sim marca os 11 itens nos dois termos e reflete no PDF", async ({ page }) => {
+  await abrirTermos(page);
+  for (const termo of ["entrega", "devolucao"]) {
+    if (termo === "devolucao") await page.getByRole("tab", { name: "Termo Devolução" }).click();
+    await page.locator(`#termos-${termo}-item-03-nao`).check();
+    await page.locator(`#termos-${termo}-todos-sim`).click();
+    await expect(page.locator(`#termos-form-${termo} input[value="sim"]:checked`)).toHaveCount(11);
+    await expect(page.locator(`#termos-form-${termo} input[value="nao"]:checked`)).toHaveCount(0);
+    await expect(page.locator(`#termos-form-${termo} input[value=""]:checked`)).toHaveCount(0);
+  }
+  const impressao = await gerarPdf(page, "devolucao");
+  expect(impressao.marcas).toHaveLength(11);
+  impressao.marcas.forEach(m => expect(m).toBe("[X] Sim   [ ] Não"));
+  expect(impressao.respostas).toEqual(Array(11).fill("sim"));
+});
+
+test("marcar item como Sim ou Não e depois clicar em Neutro volta para neutro e reflete na folha/PDF", async ({ page }) => {
+  await abrirTermos(page);
+  await page.locator("#termos-entrega-item-01-sim").check();
+  await page.locator("#termos-entrega-item-04-nao").check();
+  await expect(page.locator("#termos-entrega-item-01-sim")).toBeChecked();
+  await expect(page.locator("#termos-entrega-item-04-nao")).toBeChecked();
+
+  // Volta o item 01 (que estava Sim) para Neutro; o item 04 permanece Não.
+  await page.locator("#termos-entrega-item-01-neutro").check();
+  await expect(page.locator("#termos-entrega-item-01-neutro")).toBeChecked();
+
+  let impressao = await gerarPdf(page, "entrega");
+  expect(impressao.marcas[0]).toBe("[ ] Sim   [ ] Não");
+  expect(impressao.respostas[0]).toBeNull();
   expect(impressao.marcas[3]).toBe("[ ] Sim   [X] Não");
-  impressao.marcas.filter((_, i) => i !== 3).forEach(m => expect(m).toBe("[X] Sim   [ ] Não"));
+  expect(impressao.respostas[3]).toBe("nao");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+  // Volta o item 04 (que estava Não) para Neutro e confirma na folha/PDF.
+  await page.locator("#termos-entrega-item-04-neutro").check();
+  await expect(page.locator("#termos-entrega-item-04-neutro")).toBeChecked();
+
+  impressao = await gerarPdf(page, "entrega");
+  expect(impressao.marcas).toHaveLength(11);
+  impressao.marcas.forEach(m => expect(m).toBe("[ ] Sim   [ ] Não"));
+  expect(impressao.respostas).toEqual(Array(11).fill(null));
 });
 
 test("os dois termos cabem em 320px sem rolagem horizontal", async ({ page }) => {
@@ -546,13 +595,14 @@ test("buscar a série na Home preenche nome, modelo, série e Notebook = Sim nos
   await expect(entrega.locator('[name="serie_entregue"]')).toHaveValue("TERMO123");
   await expect(entrega.locator('[name="modelo_anterior"]')).toHaveValue("");
   await expect(entrega.locator('input[name="item-02"][value="sim"]')).toBeChecked();
-  await expect(entrega.locator('input[name="item-01"][value="sim"]')).toBeChecked();
+  await expect(entrega.locator('input[name="item-01"][value=""]')).toBeChecked();
 
   const devolucao = page.locator("#termos-form-devolucao");
   await expect(devolucao.locator('[name="nome"]')).toHaveValue("Maria Teste");
   await expect(devolucao.locator('[name="modelo"]')).toHaveValue("HP 640 G11");
   await expect(devolucao.locator('[name="serie"]')).toHaveValue("TERMO123");
   await expect(devolucao.locator('input[name="item-02"][value="sim"]')).toBeChecked();
+  await expect(devolucao.locator('input[name="item-01"][value=""]')).toBeChecked();
   // Os campos preenchidos pela Home continuam editáveis (pedido do usuário de 10/11/2026).
   await page.getByRole("tab", { name: "Termo Devolução" }).click();
   await devolucao.locator('[name="modelo"]').fill("Modelo Editado");
