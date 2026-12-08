@@ -30,12 +30,13 @@
 .termos__tabela thead th { font-size: var(--fs-xs); color: var(--cor-texto-sutil); font-weight: var(--peso-medio); }
 .termos__tabela tbody th { font-weight: var(--peso-medio); }
 .termos__tabela .ck-entrada { width: 100%; min-width: 0; }
-/* Itens: uma linha por item, nome à esquerda e Sim / Não em controle segmentado à direita. Os rádios continuam nativos (sem aparência, cobrindo o rótulo). */
+/* Itens: uma linha por item, nome à esquerda e Sim / Não / Neutro em controle segmentado à direita. Os rádios continuam nativos (sem aparência, cobrindo o rótulo). */
+.termos__itens-barra { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .termos__itens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 12px; }
-.termos__item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; padding: 4px 4px 4px 12px; }
-.termos__item-nome { min-width: 0; overflow-wrap: anywhere; }
+.termos__item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; min-height: 44px; padding: 4px 4px 4px 12px; }
+.termos__item-nome { min-width: 0; flex: 1 1 140px; overflow-wrap: anywhere; }
 .termos__sn { display: inline-flex; flex: none; gap: 2px; padding: 2px; }
-.termos__sn label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 52px; min-height: 36px; padding: 0 10px; cursor: pointer; }
+.termos__sn label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 36px; padding: 0 10px; cursor: pointer; }
 .termos__sn input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; appearance: none; }
 /* Prévia: título com contador, trilho de progresso, folha do PDF em miniatura e as ações. */
 .termos__previa { display: grid; gap: 14px; min-width: 0; }

@@ -65,7 +65,7 @@ export interface Estado {
 
 export const formVazio = (termo: NomeTermo): FormTermo => ({
   campos: Object.fromEntries(TERMOS[termo].campos.map(nome => [nome, ""])),
-  itens: TERMOS[termo].itens.map(() => "sim"),
+  itens: TERMOS[termo].itens.map(() => ""),
   versaoItens: 0,
   obs: "",
   preenchidoHome: [],

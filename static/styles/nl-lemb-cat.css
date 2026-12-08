@@ -250,6 +250,7 @@
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__sn label:hover { background: var(--nl-card2); color: var(--nl-tx); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__sn label:has(input[value="sim"]:checked) { background: rgba(var(--nl-e), .16); color: var(--nl-etx); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__sn label:has(input[value="nao"]:checked) { background: rgba(var(--nl-r), .16); color: var(--nl-rtx); }
+[data-cockpit-tool-panel="lembretes"] .termos__form .termos__sn label:has(input[value=""]:checked) { background: var(--nl-card2); color: var(--nl-tx); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__sn label:has(input:focus-visible) { outline: 2px solid rgb(var(--nl-i)); outline-offset: 1px; }
 
 /* Prévia: trilho de progresso, folha em miniatura (papel claro nos dois temas) e botões. */
@@ -257,9 +258,9 @@
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__trilho > i { background: rgb(var(--nl-i)); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__folha { border-radius: 10px; background: #f7f7f4; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 
-[data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn { border-radius: var(--nl-raio-controle); }
-[data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn--secundario { border-color: var(--nl-bd2); background: var(--nl-card); color: var(--nl-tx); }
-[data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn--secundario:hover:not(:disabled) { border-color: var(--nl-mut); background: var(--nl-card2); }
+[data-cockpit-tool-panel="lembretes"] .termos__form .ck-btn { border-radius: var(--nl-raio-controle); }
+[data-cockpit-tool-panel="lembretes"] .termos__form .ck-btn--secundario { border-color: var(--nl-bd2); background: var(--nl-card); color: var(--nl-tx); }
+[data-cockpit-tool-panel="lembretes"] .termos__form .ck-btn--secundario:hover:not(:disabled) { border-color: var(--nl-mut); background: var(--nl-card2); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn--fantasma { border: 1px solid var(--nl-bd2); background: none; color: var(--nl-tx); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn--fantasma:hover:not(:disabled) { background: var(--nl-card2); }
 [data-cockpit-tool-panel="lembretes"] .termos__form .termos__acoes .ck-btn--primario,

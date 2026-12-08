@@ -38,7 +38,7 @@ export function teclaAba(evento: EventoTecla) {
   porId(`termos-aba-${ORDEM_ABAS[destino]}`)?.focus();
 }
 
-export const idItem = (termo: NomeTermo, indice: number, resposta: "sim" | "nao") =>
+export const idItem = (termo: NomeTermo, indice: number, resposta: "sim" | "nao" | "neutro") =>
   `termos-${termo}-item-${String(indice + 1).padStart(2, "0")}-${resposta}`;
 
 // Os rádios Sim/Não não são controlados pelo React: a marca vive no DOM, como no painel antigo, e é lida daqui no
@@ -180,9 +180,24 @@ export function gerarPdfDoLembrete(origem: unknown, salvo: unknown): Promise<voi
   return imprimirTermo(dados.termo, () => dados, texto => avisarToast(texto, "error"));
 }
 
-// Rádio só conta se diferir do padrão (Sim marcado no termo novo).
+// Rádio só conta se diferir do padrão (neutro "" no termo novo).
 const temConteudo = (form: FormTermo, itens: string[]) =>
-  itens.some(resposta => resposta !== "sim") || form.obs.trim() !== "" || Object.values(form.campos).some(valor => valor.trim() !== "");
+  itens.some(resposta => resposta !== "") || form.obs.trim() !== "" || Object.values(form.campos).some(valor => valor.trim() !== "");
+
+export function marcarTodosSim(termo: NomeTermo): void {
+  const { termos } = ler();
+  const form = termos[termo];
+  mudarAgora({
+    termos: {
+      ...termos,
+      [termo]: {
+        ...form,
+        itens: TERMOS[termo].itens.map(() => "sim"),
+        versaoItens: form.versaoItens + 1,
+      },
+    },
+  });
+}
 
 const focarPrimeiroCampo = (termo: string) => document.querySelector<HTMLElement>(`#termos-form-${termo} input`)?.focus();
 

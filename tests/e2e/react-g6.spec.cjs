@@ -408,7 +408,8 @@ test.describe("invariantes (1366 px)", () => {
       await expect(nome).toHaveValue("");
       await expect(serie).toHaveValue("");
       await expect(obs).toHaveValue("");
-      await expect(page.locator(`#termos-form-${termo} input[value="sim"]:checked`)).toHaveCount(11);
+      await expect(page.locator(`#termos-form-${termo} input[value=""]:checked`)).toHaveCount(11);
+      await expect(page.locator(`#termos-form-${termo} input[value="sim"]:checked`)).toHaveCount(0);
       await expect(page.locator(`#termos-form-${termo} input[value="nao"]:checked`)).toHaveCount(0);
     }
   });

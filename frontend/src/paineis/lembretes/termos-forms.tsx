@@ -5,7 +5,7 @@ import { IconeSprite, InfoTip } from "./componentes";
 import { avisar, ler, mudar, type FormTermo, type StatusTermo } from "./estado";
 import { FolhaTermo } from "./folha";
 import { criarDoTermo, verLembretes } from "./lembretes-acoes";
-import { gerarPdf, idItem, limpar } from "./termos-acoes";
+import { gerarPdf, idItem, limpar, marcarTodosSim } from "./termos-acoes";
 import { TERMOS, type NomeTermo } from "./termos-puro";
 
 interface DefCampo {
@@ -153,6 +153,10 @@ function GradeItens({ termo, form }: Omit<CampoProps, "nome">) {
               <label>
                 <input type="radio" id={idItem(termo, i, "nao")} name={`item-${n}`} value="nao" onChange={() => marcarItem(termo, i, "nao")} />
                 {" Não"}
+              </label>
+              <label>
+                <input type="radio" id={idItem(termo, i, "neutro")} name={`item-${n}`} value="" onChange={() => marcarItem(termo, i, "")} />
+                {" Neutro"}
               </label>
             </div>
           </div>
@@ -306,6 +310,11 @@ export const FormularioTermo = memo(function FormularioTermo({ termo, form, stat
                 <InfoTip rotulo="Sobre os itens entregues" idDica="termos-entrega-itens-dica">Assinale Sim ou Não para cada item apresentado no ato da entrega.</InfoTip>
                 {chipItens}
               </legend>
+              <div className="termos__itens-barra">
+                <button type="button" className="ck-btn ck-btn--secundario ck-btn--sm" id={`termos-${termo}-todos-sim`} onClick={() => marcarTodosSim(termo)}>
+                  Marcar todos como Sim
+                </button>
+              </div>
               <GradeItens termo={termo} form={form} />
             </fieldset>
           ) : (
@@ -315,6 +324,11 @@ export const FormularioTermo = memo(function FormularioTermo({ termo, form, stat
                 Equipamentos e acessórios devolvidos
                 {chipItens}
               </legend>
+              <div className="termos__itens-barra">
+                <button type="button" className="ck-btn ck-btn--secundario ck-btn--sm" id={`termos-${termo}-todos-sim`} onClick={() => marcarTodosSim(termo)}>
+                  Marcar todos como Sim
+                </button>
+              </div>
               <GradeItens termo={termo} form={form} />
             </fieldset>
           )}
