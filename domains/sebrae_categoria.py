@@ -311,7 +311,7 @@ def sugerir_tipo(
     return max(probabilidades.items(), key=lambda par: par[1])[0] if probabilidades else None
 
 
-# Responsável (A): CLIENTE cuida de usuário, acesso e software; SIMPRESS, de defeito de hardware (periférico e monitor).
+# Responsável (A): CLIENTE cuida de usuário, acesso e software; SIMPRESS, de defeito de hardware (periférico); monitor é CLIENTE, salvo outro equipamento com defeito.
 RESPONSAVEIS = ("CLIENTE", "SIMPRESS")
 CLIENTE, SIMPRESS = RESPONSAVEIS
 _A_PESSOAS = re.compile(
@@ -319,22 +319,41 @@ _A_PESSOAS = re.compile(
     + r"|\b(libera\w* (de |do |da )?(usuario|acesso|login|conta)|remoc\w* (de |do |da )?usuario|desbloque\w*)\b"
 )
 _A_HARDWARE = re.compile(
-    rf"\b(teclad\w*|mouses?|monitor(es)?|webcam\w*|perifer\w*|caixa de som|{_FONE}|hardware|carregador\w*)\b"
+    rf"\b(teclad\w*|mouses?|webcam\w*|perifer\w*|caixa de som|{_FONE}|hardware|carregador\w*)\b"
 )
 # Pedido do usuário (17/11/2026): cabo HDMI e cabo de força do monitor são do CLIENTE e INCIDENTE (pedido ou defeito, tanto faz);
 # o resto do hardware segue SIMPRESS.
 _A_CABO = re.compile(r"\bcabos?\b")
 _A_HDMI = re.compile(r"\bhdmi\b")
 _A_CABO_FORCA = re.compile(r"\bcabos? (de )?(forca|energia|alimentacao)\b")
-_A_MONITOR = re.compile(r"\bmonitor(es)?\b")
+_A_MONITOR = re.compile(r"\bmonitor(es)?\b")  # pedido do usuário (08/12/2026): monitor é CLIENTE, salvo outro equipamento com defeito no texto
+# Pedido do usuário (08/12/2026): tela com defeito (ou tela azul) segue SIMPRESS; tela sem defeito é CLIENTE.
+_A_TELA = re.compile(r"\btelas?\b")
+# Defeito (texto normalizado, sem acento) perto de "tela": até 3 palavras, em qualquer direção, dentro do mesmo campo (título, descrição ou atendimento).
+_DEF_TELA = r"(?:quebrad\w*|danificad\w*|defeito\w*|queimad\w*|trincad\w*|avaria\w*|nao liga|estufad\w*|rachad\w*|riscad\w*|pret[oa]s?|sem imagem|apag\w*|listra\w*|manch\w*|nao funciona\w*|nao responde\w*)"
+_A_TELA_DEFEITO = re.compile(rf"\btelas?\b(?: \w+){{0,3}} {_DEF_TELA}\b|\b{_DEF_TELA}(?: \w+){{0,3}} telas?\b|\btela azul\b")
+# Tela de software (login, bloqueio...) não é defeito físico: sai do campo antes de procurar tela com defeito.
+_A_TELA_SOFTWARE = re.compile(r"\btelas? de (?:login|bloqueio|inicio|inicial|cadastro|configuracao|sistema)\b")
+_A_TELA_AZUL = re.compile(r"\btela azul\b")
+# Monitor: o equipamento que pertence ao monitor ("monitor do notebook") vira só "monitor" antes de procurar outro equipamento com defeito.
+# Exige posse ("monitor do notebook", "monitor não liga no computador"), sem atravessar " e " nem "tela".
+_A_MONITOR_DE = re.compile(
+    r"\bmonitor(?:es)?(?: (?:externo|do usuario|dele|dela))?(?: (?!e\b|telas?\b)\w+){0,2}"
+    r" (?:(?:ligado|conectado|plugado) )?(?:do|da|de|no|na|ao|a) (?:notebooks?|computador\w*|desktops?|pc|maquina)\b"
+)
+_DEF_EQUIP = r"(?:quebrad\w*|danificad\w*|defeito\w*|queimad\w*|trincad\w*|avaria\w*|nao liga|estufad\w*)"
+_EQUIP_SEM_TELA = r"(?:notebooks?|computador\w*|desktops?|pc|bateria\w*|carcaca|dobradic\w*)"
+_A_EQUIP_DEFEITO_PROX = re.compile(rf"\b{_EQUIP_SEM_TELA}\b(?: \w+){{0,3}} {_DEF_EQUIP}\b|\b{_DEF_EQUIP}(?: \w+){{0,3}} {_EQUIP_SEM_TELA}\b")
+# Pedido do usuário (08/12/2026): este estudo é sempre do CLIENTE, mesmo com palavra de hardware no texto.
+_A_PASTA_TEMP_LOG = re.compile(r"\bestudo para alterar a pasta temp de rotinas que necessitam de log\b")
 
 
 def e_cabo_do_cliente(texto: str) -> bool:
     """Cabo HDMI, ou cabo de força do monitor, no texto já normalizado; porta HDMI quebrada sem cabo segue hardware."""
     return bool((_A_CABO.search(texto) and _A_HDMI.search(texto)) or (_A_CABO_FORCA.search(texto) and _A_MONITOR.search(texto)))
 # Notebook ou computador só é SIMPRESS com defeito físico explícito; lentidão e erro de programa ficam com o CLIENTE.
-_A_EQUIPAMENTO = re.compile(r"\b(notebooks?|computador\w*|desktops?|bateria\w*|telas?|carcaca|dobradic\w*)\b")
-_A_DEFEITO = re.compile(r"\b(quebrad\w*|danificad\w*|defeito\w*|queimad\w*|trincad\w*|avaria\w*|nao liga|tela azul|estufad\w*)\b")
+_A_EQUIPAMENTO_SEM_TELA = re.compile(r"\b(notebooks?|computador\w*|desktops?|bateria\w*|carcaca|dobradic\w*)\b")
+_A_DEFEITO = re.compile(rf"\b(?:{_DEF_EQUIP}|tela azul)\b")
 _A_LENTIDAO = re.compile(r"\b(lent[oa]s?|lentid\w*|lerd\w*|trav(ad\w*|and\w*|ou|ament\w*)|congel\w*)\b")
 _A_COMPUTADOR = re.compile(r"\b(notebooks?|computador\w*|desktops?|pc|maquina|sistema)\b")
 _A_SOFTWARE = re.compile(
@@ -347,18 +366,27 @@ _A_SOFTWARE = re.compile(
 def sugerir_responsavel(titulo: Any, descricao: Any, atendimento: Any, solicitante: Any, opcoes: Sequence[str] = ()) -> Optional[str]:
     """``CLIENTE`` ou ``SIMPRESS`` para A, na grafia de ``opcoes`` quando ela traz o rótulo; ``None`` sem indício.
 
-    Ordem: entrada, saída ou liberação de usuário, cabo HDMI e cabo de força do monitor são do CLIENTE mesmo com periférico no texto;
-    depois defeito de hardware (periférico, ou notebook com defeito físico explícito) é da SIMPRESS; por fim software, e-mail, arquivo, acesso e impressora,
+    Ordem: entrada, saída ou liberação de usuário, cabo HDMI, cabo de força do monitor e o estudo da pasta temp com LOG são do CLIENTE mesmo com periférico no texto;
+    monitor também é CLIENTE, salvo se o texto tem outro equipamento com defeito (periférico, ou notebook, computador ou bateria com defeito físico a até 3 palavras): aí é SIMPRESS (a tela do próprio monitor e o computador "do monitor", em ligação de posse sem " e ", não contam; tela azul conta como defeito do computador);
+    depois defeito de hardware (periférico, notebook com defeito físico explícito, tela com defeito a até 3 palavras de "tela" no mesmo campo, como quebrada, rachada, preta, sem imagem ou "não funciona", ou tela azul; telas de software como "tela de login" ou "de bloqueio" não contam) é da SIMPRESS; por fim tela sem defeito, software, e-mail, arquivo, acesso e impressora,
     e lentidão ou travamento de computador, notebook ou sistema, são do CLIENTE. Outros sintomas sem indício ficam sem sugestão (None).
     """
     if e_solicitante_sistema(solicitante):
         return None
     texto = texto_normalizado(titulo, descricao, atendimento)
-    if _A_PESSOAS.search(texto) or e_cabo_do_cliente(texto):
+    campos = [texto_normalizado(campo, "", "") for campo in (titulo, descricao, atendimento)]
+    tela_com_defeito = any(_A_TELA_DEFEITO.search(_A_TELA_SOFTWARE.sub(" ", campo)) for campo in campos)
+    # Só vale quando há monitor: sem tela, e com o equipamento que pertence ao monitor trocado por "monitor".
+    sem_monitor_de = [_A_MONITOR_DE.sub("monitor", campo) for campo in campos]
+    outro_hw_monitor = any(_A_HARDWARE.search(campo) or _A_EQUIP_DEFEITO_PROX.search(campo) or _A_TELA_AZUL.search(campo) for campo in sem_monitor_de)
+    outro_hw = bool(_A_HARDWARE.search(texto) or (_A_EQUIPAMENTO_SEM_TELA.search(texto) and _A_DEFEITO.search(texto)))
+    if _A_PESSOAS.search(texto) or e_cabo_do_cliente(texto) or _A_PASTA_TEMP_LOG.search(texto):
         rotulo = CLIENTE
-    elif _A_HARDWARE.search(texto) or (_A_EQUIPAMENTO.search(texto) and _A_DEFEITO.search(texto)):
+    elif _A_MONITOR.search(texto) and not outro_hw_monitor:
+        rotulo = CLIENTE
+    elif outro_hw or tela_com_defeito or _A_MONITOR.search(texto):  # com monitor, só chega aqui com outro equipamento com defeito
         rotulo = SIMPRESS
-    elif _A_SOFTWARE.search(texto) or (_A_LENTIDAO.search(texto) and _A_COMPUTADOR.search(texto)):
+    elif _A_TELA.search(texto) or _A_SOFTWARE.search(texto) or (_A_LENTIDAO.search(texto) and _A_COMPUTADOR.search(texto)):
         rotulo = CLIENTE
     else:
         return None
