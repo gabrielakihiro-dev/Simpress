@@ -280,9 +280,13 @@ test("Transporte: Preparar novamente after a 422 rebuilds the body from the corr
   const recusa = "Informe um celular com DDD válido.";
   const PREPARO = "preparar-alterar-endereco";
   const preparos = todas => todas.filter(({ etapa }) => etapa === PREPARO);
-  const chamadas = await prepararTela(page, (etapa, _corpo, todas) => (etapa === PREPARO && preparos(todas).length !== 2
+  const incerto = "Não foi possível confirmar se o ticket foi criado no UX.";
+  const chamadas = await prepararTela(page, (etapa, corpo, todas) => {
+    if (etapa === "enviar") return corpo.enviar ? [409, { detail: incerto, codigo: "envio_incerto" }] : [200, { status: "preenchido" }];
+    return etapa === PREPARO && ![2, 3].includes(preparos(todas).length)
     ? [422, { detail: recusa }]
-    : [200, { status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, arquivo: "Transferencia_LENTO.xlsx", solicitante: SOLICITANTE, ultimo_envio: null }]));
+    : [200, { status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, arquivo: "Transferencia_LENTO.xlsx", solicitante: SOLICITANTE, ultimo_envio: null }];
+  });
   await page.locator("#entrega-telefone").fill("(41) 9999-999");
   await page.locator("#btn-alterar-endereco").click();
   const modal = page.getByRole("dialog", { name: "Gerar ticket no UX" });
@@ -301,14 +305,28 @@ test("Transporte: Preparar novamente after a 422 rebuilds the body from the corr
   expect(segundo.corpo).not.toHaveProperty("conferido");
   await expect(modal.locator("#ux-ticket-anexo")).toHaveText("Transferencia_LENTO.xlsx");
 
-  // Third try refused again; a required field emptied meanwhile: no request, the modal closes and the field gets focus.
+  // An uncertain send, then "Conferi no UX": the conferido: true preparo carries the corrected body (pedido.corpo was swapped).
+  await modal.getByRole("button", { name: "Revisar e finalizar" }).click();
+  await page.getByRole("alertdialog", { name: "Finalizar ticket no UX" }).getByRole("button", { name: "Finalizar ticket" }).click();
+  const conferi = modal.getByRole("button", { name: "Conferi no UX; preparar de novo" });
+  await expect(conferi).toBeVisible();
+  expect(chamadas.filter(({ corpo }) => corpo.enviar === true)).toHaveLength(1);
+  await conferi.click();
+  await expect.poll(() => preparos(chamadas).length).toBe(3);
+  const conferido = preparos(chamadas)[2].corpo;
+  expect(conferido).toMatchObject({ serial: "LENTO", conferido: true, entrega_telefone: CONTATOS["entrega-telefone"] });
+  expect(conferido).not.toHaveProperty("entrega_cep");
+  await expect(modal.getByRole("status")).toContainText("Pronto para simular ou finalizar");
+  expect(chamadas.filter(({ corpo }) => corpo.enviar === true)).toHaveLength(1); // nothing was resent
+
+  // Next try refused again; a required field emptied meanwhile: no request, the modal closes and the field gets focus.
   await modal.locator("#ux-ticket-cancelar").click();
   await expect(modal).toBeHidden();
   await page.locator("#btn-alterar-endereco").click();
   await expect(modal.getByRole("alert")).toHaveText(recusa);
   const antes = chamadas.length;
-  expect(preparos(chamadas)).toHaveLength(3);
-  expect(preparos(chamadas)[2].corpo.entrega_telefone).toBe(CONTATOS["entrega-telefone"]); // Fechar + Transporte: the real path
+  expect(preparos(chamadas)).toHaveLength(4);
+  expect(preparos(chamadas)[3].corpo.entrega_telefone).toBe(CONTATOS["entrega-telefone"]); // Fechar + Transporte: the real path
   await page.locator("#entrega-contato").fill("");
   await modal.getByRole("button", { name: "Preparar novamente" }).click();
   await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Nome do destinatário”.");
