@@ -80,7 +80,7 @@ class OsObservacoesHttpTests(unittest.TestCase):
         import main
 
         client = TestClient(main.app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000), headers=sessao_local.cabecalhos_sessao(main.SERVER_PORT))
-        with mock.patch("routers.operations.salvar_observacao") as salvar:
+        with mock.patch("domains.observacoes_vinculadas.salvar_pela_os") as salvar:
             externo = client.put(ROTA, json={"serie": "SN-1", "os": "7285", "observacao": "x"},
                                  headers={"Sec-Fetch-Site": "cross-site"})
             longo = client.put(ROTA, json={"serie": "SN-1", "os": "7285", "observacao": "x" * 4001})

@@ -14,9 +14,9 @@ from domains.assistant_tools import FERRAMENTAS_LOCAIS_UX, schemas_para_mensagem
 # Hash de cada parte do que vai ao modelo, capturado no origin/main (sem a divisão de assistant_api).
 # Se a mudança em ferramenta, prompt ou assinatura for intencional, atualize a seção que mudou.
 SHA256_POR_SECAO = {
-    "tool_schemas_true": "366dfd83f328dfa0e1c7cd477c1e4cf03f0afe9bc8ef03db7115cfe619571e0f",
-    "tool_schemas_false": "3276ff19c3d4f97086fc426d4695c31b0f22989e1b4a54a5d7a557454e6188ab",
-    "mensagens": "d376e3cbb3502478a0f4b050170b15781a6b4d5b8d8ab3804908f8e9b42bf649",
+    "tool_schemas_true": "8831540263ee80836fd581b900daa49edcd89229f5bc9ce7112f852f9cdf99d4",
+    "tool_schemas_false": "e167a0d37929839b6e4465fd7f068e7a934c32efe731c10818c1ed5132ae1559",
+    "mensagens": "19a619dba6b20bcb78c39014b1cf35f59028959423a4f8f4ca7824a48d1f6576",
     "ferramentas_locais_ux": "9f553132586c39cedaadae3e17483b41168bf424d532d8dc21780f2ebef4b3ba",
     "system_prompt": "e0ba6b558cc6b3594ed4ae8ae0d37e968d4771b9a247635b1ce9c87999be1b6c",
     "montar_prompt": "4f025d86c0c8e2a44c8e8d2c77d191e5754e0730dd83ae81c7f18a78456cbe5a",

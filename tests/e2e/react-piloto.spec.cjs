@@ -4,7 +4,7 @@
 // Novo layout (18/11/2026): os baselines foram regravados para o cartão "Ativos por regional" do novo bento do F3.
 const { test, expect } = require("@playwright/test");
 
-// 12 regionais (mostra "Ver menos", o --linhas e as duas colunas a partir de 1000 px) e uma categoria zerada (pílula desabilitada).
+// 12 regionais (mostra "Ver menos", o --linhas e três colunas a partir de 1200 px) e uma categoria zerada (pílula desabilitada).
 const cidades = Array.from({ length: 12 }, (_, i) => ({ cidade: `Cidade ${String(i + 1).padStart(2, "0")}`, total: 100 - i * 7 }));
 const PAINEL = {
   total_equipamentos: 738,

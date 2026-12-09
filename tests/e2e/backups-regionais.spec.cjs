@@ -209,6 +209,47 @@ test("com comparação: Ativos por regional é cartão do bento e só aparece na
   await expect(ativos).toBeVisible();
 });
 
+// Layout da Visão Geral (08/12/2026): seis contadores em 2 linhas de 3, todos da mesma altura (Backups em dia incluído); "Ativos por regional" ocupa a linha inteira da grade, com as barras em 3 colunas a partir de 1200 px; no celular, Ativos e a regional seguem em linha inteira.
+test("Visão Geral: contadores na mesma altura, Ativos por regional na largura da grade e barras em 3 colunas", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "a janela é redimensionada dentro do teste");
+  const cidades = Array.from({ length: 12 }, (_, i) => ({ cidade: `Cidade ${String(i + 1).padStart(2, "0")}`, total: 100 - i * 7 }));
+  await page.route("**/api/painel", async route => {
+    const resposta = await route.fetch();
+    await route.fulfill({ response: resposta, json: { ...(await resposta.json()), cidades_principais: cidades } });
+  });
+  await abrirResumo(page);
+  await expect(page.locator("#resumo-regionais .ck-barra")).toHaveCount(12);
+  const medir = () => page.evaluate(() => {
+    const caixa = seletor => document.querySelector(seletor).getBoundingClientRect();
+    const alturas = [...document.querySelectorAll(".nf3-grade .nf3-cartao")].map(cartao => cartao.getBoundingClientRect().height);
+    const barras = [...document.querySelectorAll("#resumo-regionais .ck-barra")].map(barra => Math.round(barra.getBoundingClientRect().left));
+    const regionais = getComputedStyle(document.querySelector("#resumo-regionais"));
+    return {
+      alturas,
+      secao: caixa("#resumo-ativos-secao").width,
+      grade: caixa(".nf3-grade").width,
+      colunas: new Set(barras).size,
+      display: regionais.display,
+      ativosLargura: caixa(".nf3-cartao--larga").width,
+    };
+  });
+  for (const largura of [1280, 1440]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    await expect.poll(async () => (await medir()).colunas, { message: `colunas de barras a ${largura}px` }).toBe(3);
+    const medida = await medir();
+    expect(medida.alturas).toHaveLength(6);
+    expect(Math.max(...medida.alturas) - Math.min(...medida.alturas), `alturas ${medida.alturas} a ${largura}px`).toBeLessThanOrEqual(1);
+    expect(Math.abs(medida.secao - medida.grade), `largura de Ativos por regional a ${largura}px`).toBeLessThanOrEqual(1);
+    expect(medida.ativosLargura, `Ativos não ocupa 2 colunas a ${largura}px`).toBeLessThan(medida.grade / 2);
+    expect(medida.display).toBe("grid");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await medir()).colunas).toBe(1);
+  const celular = await medir();
+  expect(Math.abs(celular.secao - celular.grade)).toBeLessThanOrEqual(1);
+  expect(Math.abs(celular.ativosLargura - celular.grade)).toBeLessThanOrEqual(1);
+});
+
 test("sem comparação: cartões do bento mostram \"—\", só Visão Geral, Divergências e Backups ficam habilitadas e Ativos por regional está na Visão Geral", async ({ page }) => {
   await page.route("**/api/historico-comparacoes", route => route.fulfill({ json: { eventos: [], total: 0 } }));
   const erros = [];

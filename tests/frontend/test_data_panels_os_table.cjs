@@ -20,6 +20,7 @@ let usuarios = {};
 let falhar = false;
 // Observações da aba OS: null faz o GET falhar (caixa só leitura); os PUTs ficam em putsObs.
 let observacoes = null;
+let espelharObs = []; // [serie, os] das OS do mesmo chamado: o stub replica o PUT nelas, como o servidor
 const putsObs = [];
 // Corpos do POST de usuários logados: a janela Chamado × OS pede só as séries dela.
 const corposUsuarios = [];
@@ -52,7 +53,11 @@ globalThis.fetch = async (url, options = {}) => {
     if (options.method === "PUT") {
       const body = JSON.parse(options.body);
       putsObs.push(body);
-      return { ok: true, json: async () => ({ ...body, observacao: body.observacao.trim(), atualizado_em: "2026-11-07T10:00:00-03:00" }) };
+      const salvo = { ...body, observacao: body.observacao.trim(), atualizado_em: "2026-11-07T10:00:00-03:00" };
+      // Como o servidor: o GET seguinte já traz o que foi salvo (e, com `espelharObs`, o mesmo texto nas OS do grupo).
+      if (observacoes) observacoes = [...observacoes.filter(item => item.serie !== body.serie || item.os !== body.os), salvo,
+        ...espelharObs.filter(([serie, os]) => serie !== body.serie || os !== body.os).map(([serie, os]) => ({ serie, os, observacao: salvo.observacao, atualizado_em: salvo.atualizado_em }))];
+      return { ok: true, json: async () => salvo };
     }
     return { ok: observacoes !== null, json: async () => (observacoes ? { observacoes } : { detail: "Falha" }) };
   }
@@ -459,6 +464,35 @@ test("Observação do andamento: carrega por série+OS, salva, sobrevive à recr
     await new Promise(resolve => setTimeout(resolve, 850));
     assert.equal(putsObs.length, 1, "o envio adiado não repete o que já foi salvo");
   } finally { observacoes = null; putsObs.length = 0; }
+});
+
+test("Observação do andamento: salvar uma OS troca as outras caixas sem rascunho (chamado e OS vinculados, 08/12/2026)", async () => {
+  observacoes = [{ serie: "SN-CONF", os: "9001", observacao: "Antiga", atualizado_em: "" }];
+  espelharObs = [["SN-CONF", "9001"], ["SN-SOR", "9002"]];
+  eventos.length = 0;
+  try {
+    const { section } = await montar({ semBusca: true });
+    const caixa = serie => section.querySelector(`tbody tr[data-serial="${serie}"]`).children.at(-1).querySelector("textarea");
+    caixa("SN-SOR").value = "Mesmo texto";
+    caixa("SN-SOR").dispatchEvent({ type: "input" });
+    caixa("SN-SOR").dispatchEvent({ type: "blur" });
+    await waitFor(() => caixa("SN-CONF").value === "Mesmo texto");
+    assert.ok(eventos.includes("simpress:os"), "o F5 fica sabendo para reler");
+
+    // Rascunho em outra caixa nunca é sobrescrito pela releitura.
+    caixa("SN-CONF").value = "Rascunho";
+    caixa("SN-CONF").dispatchEvent({ type: "input" });
+    caixa("SN-SOR").value = "Outro texto";
+    caixa("SN-SOR").dispatchEvent({ type: "input" });
+    caixa("SN-SOR").dispatchEvent({ type: "blur" });
+    await waitFor(() => putsObs.length === 2);
+    for (let i = 0; i < 10; i += 1) await settle();
+    assert.equal(caixa("SN-CONF").value, "Rascunho");
+    // O rascunho segue para o servidor no tempo dele (e não vaza para o próximo teste).
+    await new Promise(resolve => setTimeout(resolve, 850));
+    await waitFor(() => putsObs.length === 3);
+    assert.equal(putsObs[2].observacao, "Rascunho");
+  } finally { observacoes = null; espelharObs = []; putsObs.length = 0; }
 });
 
 test("Observação do andamento fica só leitura quando a leitura falha, sem derrubar a tabela", async () => {

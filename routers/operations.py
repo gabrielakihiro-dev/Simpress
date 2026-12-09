@@ -33,14 +33,9 @@ from domains.ticket_import import (
     ticket_annotation_row_hash,
 )
 from domains.os_marcas_finalizacao import NOME_ARQUIVO as NOME_ARQUIVO_MARCAS, FontesMarcas, alterar_marca, ler_marcas
-from domains.os_observacoes import ler_observacoes, salvar_observacao
+from domains import observacoes_vinculadas
 from domains import sebrae_vinculos
-from domains.sebrae_vinculos import (
-    derived_links,
-    finalization_links_by_key,
-    ticket_os_link_key,
-    vinculos_da_finalizacao,
-)
+from domains.sebrae_vinculos import ticket_os_link_key, vinculos_da_finalizacao
 from domains.ticket_reconciliation import serial_key, reconcile_ticket_workbooks
 from domains import ticket_reporting
 from domains.ticket_reporting import (
@@ -230,6 +225,7 @@ def create_operations_router(
     ticket_os_notes_file: Optional[Callable[[], Path]] = None,
     ticket_os_marks_file: Optional[Callable[[], Path]] = None,
     ticket_os_marks_sources: Optional[Callable[[], FontesMarcas]] = None,
+    sebrae_notes_dir: Optional[Callable[[], Path]] = None,
     equipment_header: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None,
     sebrae_tickets: Optional[Callable[[], Dict[str, List[Tuple[str, Dict[str, str]]]]]] = None,
     equipment_series_for_term: Optional[Callable[[str], List[str]]] = None,
@@ -239,6 +235,7 @@ def create_operations_router(
 
     ``dashboard_vinculos(report)`` proposes links derived from the Sebrae Dashboard (``origem: "dashboard"``).
     ``ticket_os_marks_sources()`` gives what the server knows now for the marks of finalized OS (``FontesMarcas``).
+    ``sebrae_notes_dir()`` gives the state folder of the ticket notes (F5); with it, OS notes mirror the linked ticket's (none: no mirror).
     ``equipment_header(serial)`` gives ``{"serie", "modelo"}`` of a registered equipment, else ``None`` (dossier route).
     ``sebrae_tickets()`` gives ``{"novos"|"antigos"|"finalizados": [(UTIC number, {"titulo", "solicitante", "descricao"})]}`` (search route; none: no tickets).
     ``equipment_series_for_term(term)`` gives the series of the equipment the Home search finds for the term (search route).
@@ -314,29 +311,24 @@ def create_operations_router(
 
     @router.get("/api/operacoes/chamados/vinculos-os")
     def get_ticket_os_links():
-        data = read_ticket_os_links(ticket_os_links_path())
-        finalized = finalization_ticket_os_links(data["vinculos"])
-        return {"vinculos": [*data["vinculos"].values(), *finalized.values(), *derived_ticket_os_links({**data["vinculos"], **finalized})]}
+        return {"vinculos": effective_ticket_os_links()}
 
-    def finalization_ticket_os_links(manual: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-        """Links implied by active finalization marks, by key (a manual link on the key wins); a failure never breaks the GET.
-        The marks never feed the resolver that builds them (``ticket_os_marks_sources``), and nothing here is stored."""
-        if ticket_os_marks_file is None:
-            return {}
-        try:
-            links = vinculos_da_finalizacao(ler_marcas(ticket_os_marks_path(), ticket_os_marks_fontes()), load_ticket_report())
-        except Exception as error:  # noqa: BLE001 - DomainBusyError included; log only the type, never ticket data
-            logger.warning("Vínculos de OS derivados das marcas de finalização indisponíveis (%s).", type(error).__name__)
-            return {}
-        return finalization_links_by_key(links, manual)
+    def effective_ticket_os_links() -> List[Dict[str, Any]]:
+        """Manual > finalizacao > dashboard (``sebrae_vinculos.vinculos_efetivos``); a failure of the marks or the Dashboard never breaks it.
+        The marks never feed the resolver that builds them (``ticket_os_marks_sources``), and nothing here is stored.
+        shortcut: derived links are never stored, so clearing one in the editor makes it reappear; upgrade if a "dismissed" list is needed."""
+        manual = read_ticket_os_links(ticket_os_links_path())["vinculos"]
+        da_finalizacao = None if ticket_os_marks_file is None else (
+            lambda: vinculos_da_finalizacao(ler_marcas(ticket_os_marks_path(), ticket_os_marks_fontes()), load_ticket_report()))
+        do_dashboard = None if dashboard_vinculos is None else (lambda: dashboard_vinculos(load_ticket_report()))
+        return sebrae_vinculos.vinculos_efetivos(manual, da_finalizacao, do_dashboard, logger)
 
     def derived_ticket_os_links(manual: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Dashboard-derived links; a manual link on the same key always wins, and a failure never breaks the GET.
-        shortcut: derived links are never stored, so clearing one in the editor makes it reappear; upgrade if a "dismissed" list is needed."""
+        """Dashboard-derived links for the dossier; a manual link on the same key always wins, and a failure never breaks the GET."""
         if dashboard_vinculos is None:
             return []
         try:
-            return derived_links(dashboard_vinculos(load_ticket_report()), manual)
+            return sebrae_vinculos.derived_links(dashboard_vinculos(load_ticket_report()), manual)
         except Exception as error:  # noqa: BLE001 - log only the type, never ticket data
             logger.warning("Vínculos de OS derivados do Dashboard indisponíveis (%s).", type(error).__name__)
             return []
@@ -388,13 +380,19 @@ def create_operations_router(
     def ticket_os_notes_path() -> Path:
         return ticket_os_notes_file() if ticket_os_notes_file else ticket_report_path().parent / "os_observacoes.json"
 
+    def sebrae_notes_state_dir() -> Optional[Path]:
+        return sebrae_notes_dir() if sebrae_notes_dir else None
+
     @router.get("/api/operacoes/chamados/observacoes")
     def get_ticket_os_notes():
-        return {"observacoes": ler_observacoes(ticket_os_notes_path())}
+        # linked ticket and OS show the same text (``observacoes_vinculadas``); the GET never writes
+        return {"observacoes": observacoes_vinculadas.ler_das_os(ticket_os_notes_path(), sebrae_notes_state_dir(), effective_ticket_os_links)}
 
     @router.put("/api/operacoes/chamados/observacoes")
     def save_ticket_os_note(payload: OsObservacaoPayload):
-        return salvar_observacao(ticket_os_notes_path(), payload.serie, payload.os, payload.observacao)
+        return observacoes_vinculadas.salvar_pela_os(
+            ticket_os_notes_path(), sebrae_notes_state_dir(), payload.serie, payload.os, payload.observacao, effective_ticket_os_links
+        )
 
     def ticket_os_marks_path() -> Path:
         return ticket_os_marks_file() if ticket_os_marks_file else ticket_report_path().parent / NOME_ARQUIVO_MARCAS
@@ -557,10 +555,8 @@ def create_operations_router(
         ordens: List[Dict[str, Any]] = []
         try:
             snapshots = displayed_ticket_snapshots(load_ticket_report())
-            manual = read_ticket_os_links(ticket_os_links_path())["vinculos"]
-            finalized = finalization_ticket_os_links(manual)  # same priority as GET vinculos-os: manual > finalizacao > dashboard
-            derived = {ticket_os_link_key(i["fonte"], i["serie"], i["os"]): i for i in derived_ticket_os_links({**manual, **finalized})}
-            links = {**derived, **finalized, **manual}
+            # same priority as GET vinculos-os (manual > finalizacao > dashboard); the keys are already unique
+            links = {ticket_os_link_key(i["fonte"], i["serie"], i["os"]): i for i in effective_ticket_os_links()}
             rows = snapshots[-1].get("chamados", []) if snapshots else []
             series: List[str] = []
             if equipment_series_for_term is not None:
