@@ -78,7 +78,7 @@ export function DialogoTicketUX() {
         <button type="button" className="ck-btn ck-btn--secundario" id="ux-ticket-cancelar" onClick={() => fecharTicketUX()}
           disabled={s.enviando}>{rotuloCancelar(s.temSessao, s.ocupado, s.enviando)}</button>
         <button type="button" className="ck-btn ck-btn--secundario" id="ux-ticket-preparar" onClick={() => void prepararNovamenteTicketUX()}
-          hidden={s.ocupado || !s.falha || s.incerto}>Preparar novamente</button>
+          hidden={s.ocupado || !s.falha || s.incerto || s.corrigirNaAba}>Preparar novamente</button>
         <button type="button" className="ck-btn ck-btn--secundario" id="ux-ticket-conferido" onClick={() => void conferirTicketUX()}
           hidden={s.ocupado || !s.incerto}>Conferi no UX; preparar de novo</button>
         <button type="button" className="ck-btn ck-btn--secundario" id="ux-ticket-simular" onClick={() => void executarTicketUX(false)}

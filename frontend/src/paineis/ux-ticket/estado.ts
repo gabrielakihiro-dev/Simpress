@@ -48,6 +48,7 @@ interface Pedido {
   enviando?: boolean;
   falha?: boolean;
   incerto?: boolean;
+  corrigirNaAba?: boolean; // Transporte: 422 de campo da planilha; o modal cobre a aba, então só Fechar e Transporte de novo
   concluido?: boolean;
 }
 
@@ -59,6 +60,7 @@ interface Derivados {
   temSessao: boolean;
   falha: boolean;
   incerto: boolean;
+  corrigirNaAba: boolean;
   concluido: boolean;
   motivo: string; // por que Simular e Finalizar estão desabilitados
   pronto: boolean;
@@ -110,7 +112,7 @@ function derivar(s: Pick<Estado, "registro" | "nome" | "email" | "telefone" | "c
   });
   return {
     existe: Boolean(p), ocupado, preparando: Boolean(p?.preparando), enviando: Boolean(p?.enviando), temSessao: Boolean(p?.session_id),
-    falha: Boolean(p?.falha), incerto: Boolean(p?.incerto), concluido: Boolean(p?.concluido), motivo, pronto: !ocupado && !motivo,
+    falha: Boolean(p?.falha), incerto: Boolean(p?.incerto), corrigirNaAba: Boolean(p?.corrigirNaAba), concluido: Boolean(p?.concluido), motivo, pronto: !ocupado && !motivo,
   };
 }
 
@@ -232,6 +234,7 @@ async function preparar(pedido: Pedido, conferido: boolean) {
   pedido.preparando = true;
   pedido.falha = false;
   pedido.incerto = false;
+  pedido.corrigirNaAba = false;
   pedido.concluido = false; // "Conferi no UX; preparar de novo" depois de envio incerto reabre o formulário
   pedido.session_id = null;
   mostrarErro("");
@@ -249,8 +252,10 @@ async function preparar(pedido: Pedido, conferido: boolean) {
   } catch (erro) {
     if (atual(pedido)) {
       falhar(pedido, erro);
-      // Botão Transporte: 422 = campo da planilha recusado no servidor (ex.: celular); o modal cobre a aba Transporte.
+      // Botão Transporte: campo da planilha recusado no servidor (ex.: celular). O véu do modal cobre a aba e o Tab fica
+      // no diálogo: Preparar novamente some e a dica manda fechar, corrigir e clicar em Transporte de novo.
       if (pedido.tipo === ENDERECO && !pedido.incerto && statusHttp(erro) === 422) {
+        pedido.corrigirNaAba = true;
         mostrarEstado("Erro", "Feche, corrija na aba Transporte e clique em Transporte de novo.");
       }
     }
@@ -351,7 +356,7 @@ export function fecharTicketUX() {
   app().fecharModalAcessivel(MODAL);
 }
 
-// Botão Transporte: o corpo antigo repetiria o mesmo 422 de campo para sempre; refaz com o formulário atual da aba.
+// Botão Transporte, falha do portal (409/503 etc.): refaz o corpo com o formulário atual da aba, nunca reenvia o antigo.
 // Campo faltando: a validação mostra o aviso e foca o campo, que fica atrás do modal; fecha o modal e devolve o foco.
 function corpoTransporteAtual(): Corpo | null {
   const payload = app().construirPayload?.();
@@ -364,7 +369,7 @@ function corpoTransporteAtual(): Corpo | null {
 
 export function prepararNovamenteTicketUX() {
   const pedido = vigente;
-  if (!pedido || pedido.ocupado || !pedido.falha || pedido.incerto) return;
+  if (!pedido || pedido.ocupado || !pedido.falha || pedido.incerto || pedido.corrigirNaAba) return;
   if (pedido.tipo === ENDERECO) {
     const corpo = corpoTransporteAtual();
     if (!corpo) return;
