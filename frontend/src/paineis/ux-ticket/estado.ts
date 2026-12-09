@@ -34,7 +34,8 @@ interface Dados {
 
 interface Envio { status: string; ticket?: unknown; mensagem?: string }
 
-// Corpo enviado ao /preparar (payload do evento simpress:transfer-generated + CEP) ou só a série (botão Transporte).
+// Corpo enviado ao /preparar (payload do evento simpress:transfer-generated + CEP) ou ao /preparar-alterar-endereco
+// (botão Transporte: o mesmo payload da planilha, sem CEP; o servidor gera a planilha só para anexar ao ticket).
 type Corpo = { serial: string } & Record<string, unknown>;
 
 interface Pedido {
@@ -90,6 +91,8 @@ interface AppAntigo {
   montarTextoSolicitacaoTransporte?(): TextoRegistro | undefined;
   montarTextoAlterarEndereco?(): TextoRegistro | undefined;
   serialAlterarEndereco?(): string | undefined;
+  construirPayload?(): ({ serial: string } & Record<string, unknown>) | null | undefined;
+  validarCamposObrigatoriosPlanilha?(): boolean | undefined;
 }
 const app = () => window as unknown as AppAntigo;
 
@@ -204,7 +207,7 @@ function aplicarPreparo(pedido: Pedido, dados: Dados) {
     telefone: mesclarSolicitante(estado.telefone, padrao?.telefone, dados.solicitante?.telefone),
   });
   if (pedido.tipo === ENDERECO) {
-    mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está em Transporte / Transferência Fisica de Equipamentos; Simular preenchimento completa o Registro e o solicitante. Nada foi enviado ao UX.");
+    mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está em Transporte / Transferência Fisica de Equipamentos; Simular preenchimento completa o Registro, o anexo e o solicitante. Nada foi enviado ao UX.");
   } else if (completo.endereco) {
     mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está preenchido até Meus Endereços; Simular preenchimento completa os CNPJs, o Registro, o anexo e o solicitante. Nada foi enviado ao UX.");
   } else if (completo.opcoes_endereco?.length) {
@@ -244,7 +247,13 @@ async function preparar(pedido: Pedido, conferido: boolean) {
     }
     aplicarPreparo(pedido, dados);
   } catch (erro) {
-    if (atual(pedido)) falhar(pedido, erro);
+    if (atual(pedido)) {
+      falhar(pedido, erro);
+      // Botão Transporte: 422 = campo da planilha recusado no servidor (ex.: celular); o modal cobre a aba Transporte.
+      if (pedido.tipo === ENDERECO && !pedido.incerto && statusHttp(erro) === 422) {
+        mostrarEstado("Erro", "Feche, corrija na aba Transporte e clique em Transporte de novo.");
+      }
+    }
   } finally {
     if (atual(pedido)) {
       pedido.ocupado = false;
@@ -296,7 +305,7 @@ export async function prepararTicketUX(payload?: { serial?: string } & Record<st
     encerrar();
     const unidade = (document.getElementById("select-unidade-destino") as HTMLSelectElement | null)?.value;
     const entrega_cep = tipo === ENDERECO ? "" : cepDaEntrega(lerEstado("unidadesList"), unidade);
-    const corpo: Corpo = tipo === ENDERECO ? { serial: payload.serial } : { ...payload, serial: payload.serial, entrega_cep };
+    const corpo: Corpo = tipo === ENDERECO ? { ...payload, serial: payload.serial } : { ...payload, serial: payload.serial, entrega_cep };
     const pedido: Pedido = vigente = { tipo, corpo, dados: null, session_id: null };
     // Desenha já: o modal abre com a série e o Registro deste pedido, não os do anterior.
     flushSync(() => limparModal(payload, tipo));
@@ -316,7 +325,10 @@ export async function prepararTicketUX(payload?: { serial?: string } & Record<st
   }
 }
 
-// Botão "Transporte" (#btn-alterar-endereco, nome antigo): só a série e os dois endereços; nunca chama /api/gerar-planilha.
+// Botão "Transporte" (#btn-alterar-endereco, nome antigo): acende com a série e os dois endereços; no clique valida os
+// campos da planilha como gerarPlanilhaExcel (toast e foco no campo) e manda o payload inteiro, para o servidor gerar a
+// planilha e anexá-la ao ticket (pedido do usuário de 09/12/2026). Nunca chama /api/gerar-planilha, não baixa arquivo,
+// não emite simpress:transfer-generated nem grava histórico de transferência.
 export function alterarEnderecoTicketUX() {
   const serial = app().serialAlterarEndereco?.();
   const { aviso } = app().montarTextoAlterarEndereco?.() || { aviso: "Não foi possível montar o texto do Registro." };
@@ -324,7 +336,10 @@ export function alterarEnderecoTicketUX() {
     app().showToast(serial ? String(aviso) : "Pesquise e selecione o equipamento antes de preparar o Transporte.", "warning");
     return;
   }
-  void prepararTicketUX({ serial }, ENDERECO);
+  const payload = app().construirPayload?.();
+  if (!payload) return;
+  if (!app().validarCamposObrigatoriosPlanilha?.()) return;
+  void prepararTicketUX(payload, ENDERECO);
 }
 
 export function fecharTicketUX() {
@@ -336,8 +351,26 @@ export function fecharTicketUX() {
   app().fecharModalAcessivel(MODAL);
 }
 
+// Botão Transporte: o corpo antigo repetiria o mesmo 422 de campo para sempre; refaz com o formulário atual da aba.
+// Campo faltando: a validação mostra o aviso e foca o campo, que fica atrás do modal; fecha o modal e devolve o foco.
+function corpoTransporteAtual(): Corpo | null {
+  const payload = app().construirPayload?.();
+  if (payload && app().validarCamposObrigatoriosPlanilha?.()) return { ...payload, serial: payload.serial };
+  const campo = document.activeElement as HTMLElement | null;
+  fecharTicketUX();
+  campo?.focus();
+  return null;
+}
+
 export function prepararNovamenteTicketUX() {
-  if (vigente && !vigente.ocupado && vigente.falha && !vigente.incerto) return preparar(vigente, false);
+  const pedido = vigente;
+  if (!pedido || pedido.ocupado || !pedido.falha || pedido.incerto) return;
+  if (pedido.tipo === ENDERECO) {
+    const corpo = corpoTransporteAtual();
+    if (!corpo) return;
+    pedido.corpo = corpo; // sem entrega_cep, como no primeiro preparo
+  }
+  return preparar(pedido, false);
 }
 
 export function conferirTicketUX() {

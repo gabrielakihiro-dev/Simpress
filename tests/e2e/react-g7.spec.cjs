@@ -488,7 +488,8 @@ test.describe("comportamento (1366 px)", () => {
 
 const SOLICITANTE_PADRAO = { nome: "Pessoa Padrão", email: "padrao@exemplo.com", telefone: "(41) 92222-2222" };
 const PREPARADO_ENDERECO = {
-  status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, solicitante: SOLICITANTE, ultimo_envio: null,
+  status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, arquivo: "Transferencia_LENTO.xlsx",
+  solicitante: SOLICITANTE, ultimo_envio: null,
 };
 const TRANSPORTE_INICIO = /^Prezados,\n\nSolicito o transporte do equipamento da unidade do Sebrae de .+ para a unidade do Sebrae de Cidade Teste/;
 const ALTERAR_INICIO = /^Prezados,\n\nSolicito alteração do endereço do equipamento da Unidade de .+ para .*Cidade Teste.*\.$/;
@@ -755,7 +756,7 @@ test.describe("ticket UX em React: casos do módulo antigo (1366 px)", () => {
     }]);
   });
 
-  test("Transporte prepara só com a série, esconde os campos da planilha e confirma com o incidente do Transporte", async ({ page }) => {
+  test("Transporte manda o payload da planilha sem CEP, mostra o anexo e confirma com o incidente do Transporte", async ({ page }) => {
     const chamadas = await telaTicket(page, (etapa, corpo) => (
       etapa === "preparar-alterar-endereco" ? { json: PREPARADO_ENDERECO } : padraoTicket(etapa, corpo)
     ));
@@ -763,11 +764,17 @@ test.describe("ticket UX em React: casos do módulo antigo (1366 px)", () => {
     const modal = page.getByRole("dialog", { name: "Gerar ticket no UX" });
     await expect(modal).toBeVisible();
     await expect(modal.getByRole("status")).toContainText("Pronto para simular ou finalizar");
-    expect(chamadas).toEqual([{ etapa: "preparar-alterar-endereco", corpo: { serial: "LENTO" } }]);
+    expect(etapasDe(chamadas)).toEqual(["preparar-alterar-endereco"]);
+    expect(chamadas[0].corpo).toMatchObject({
+      serial: "LENTO", entrega_cnpj: UNIDADE.cnpj, retirada_contato: "Pessoa Retirada", entrega_contato: "Maria Teste",
+      entrega_email: "entrega@exemplo.com", entrega_obs: "Nova contratação",
+    });
+    expect(chamadas[0].corpo).not.toHaveProperty("entrega_cep");
+    await expect(modal.locator("#ux-ticket-anexo")).toHaveText("Transferencia_LENTO.xlsx");
     const registro = modal.getByLabel("Registro");
     await expect(registro).toHaveValue(TRANSPORTE_INICIO);
     await expect(modal.locator("dt").filter({ hasText: "Endereço escolhido" })).toBeHidden();
-    for (const id of ["#ux-ticket-endereco", "#ux-ticket-cnpj-instalacao", "#ux-ticket-cnpj-faturamento", "#ux-ticket-anexo", "#ux-ticket-chamado-interno"]) {
+    for (const id of ["#ux-ticket-endereco", "#ux-ticket-cnpj-instalacao", "#ux-ticket-cnpj-faturamento", "#ux-ticket-chamado-interno"]) {
       await expect(page.locator(id)).toBeHidden();
     }
     const descricao = await registro.inputValue();

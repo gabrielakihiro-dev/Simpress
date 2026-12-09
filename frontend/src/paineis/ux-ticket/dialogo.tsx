@@ -34,7 +34,7 @@ export function DialogoTicketUX() {
         <dt hidden={endereco}>Endereço escolhido</dt><dd id="ux-ticket-endereco" hidden={endereco}>{s.resumo.endereco}</dd>
         <dt hidden={endereco}>CNPJ de Instalação</dt><dd id="ux-ticket-cnpj-instalacao" hidden={endereco}>{s.resumo.cnpjInstalacao}</dd>
         <dt hidden={endereco}>CNPJ de Faturamento</dt><dd id="ux-ticket-cnpj-faturamento" hidden={endereco}>{s.resumo.cnpjFaturamento}</dd>
-        <dt hidden={endereco}>Anexo</dt><dd id="ux-ticket-anexo" hidden={endereco}>{s.resumo.anexo}</dd>
+        <dt>Anexo</dt><dd id="ux-ticket-anexo">{s.resumo.anexo}</dd>
       </dl>
       <fieldset id="ux-ticket-enderecos" className="ux-ticket-enderecos" hidden={!s.ambiguo} disabled={!editavel}>
         <legend className="font-bold">Escolha o endereço</legend>

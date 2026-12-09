@@ -2,7 +2,8 @@ const { test, expect } = require("@playwright/test");
 const { abrirEtapaTransporte } = require("./support/etapas-transporte.cjs");
 
 // Transporte (F2), buttons swapped 23/11/2026: "Alterar Endereço" (#btn-gerar-planilha) downloads the file and then opens
-// "Alterar Endereço no UX"; "Transporte" (#btn-alterar-endereco) opens "Gerar ticket no UX" with only the série and the addresses.
+// "Alterar Endereço no UX"; "Transporte" (#btn-alterar-endereco) lights up with the série and the addresses and, on click,
+// validates the workbook fields and sends the whole workbook payload (no CEP) so the server attaches it (09/12/2026).
 // Every /api/ux/gerar-ticket/* call is stubbed here: no suite reaches the real ticket backend, Chrome or the UX.
 
 const SESSION = "b".repeat(32);
@@ -53,14 +54,19 @@ async function prepararTela(page, ticket, { contatos = true } = {}) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await expect(page.locator("#entrega-cnpj")).toHaveText(UNIDADE.cnpj);
-  const campos = {
-    "retirada-contato": "Pessoa Retirada", "retirada-email": "retirada@exemplo.com", "retirada-telefone": "(41) 91111-1111",
-    "retirada-obs": "Notebook + kit", "entrega-contato": "Maria Teste", "entrega-email": "entrega@exemplo.com",
-    "entrega-telefone": "(41) 3333-0000", "entrega-obs": "Nova contratação",
-  };
-  if (contatos) await abrirEtapaTransporte(page, 2, 3);
-  if (contatos) for (const [id, valor] of Object.entries(campos)) await page.locator(`#${id}`).fill(valor);
+  if (contatos) await preencherContatos(page);
   return chamadas;
+}
+
+const CONTATOS = {
+  "retirada-contato": "Pessoa Retirada", "retirada-email": "retirada@exemplo.com", "retirada-telefone": "(41) 91111-1111",
+  "retirada-obs": "Notebook + kit", "entrega-contato": "Maria Teste", "entrega-email": "entrega@exemplo.com",
+  "entrega-telefone": "(41) 3333-0000", "entrega-obs": "Nova contratação",
+};
+
+async function preencherContatos(page) {
+  await abrirEtapaTransporte(page, 2, 3);
+  for (const [id, valor] of Object.entries(CONTATOS)) await page.locator(`#${id}`).fill(valor);
 }
 
 async function gerarPlanilha(page) {
@@ -202,30 +208,60 @@ test("Texto para Transporte (F2) fills the request text with the pickup and deli
   await expect(page.locator("#modal-texto-transporte")).toBeHidden();
 });
 
-test("Transporte lights up with only the série and both addresses and never builds the workbook", async ({ page }) => {
+test("Transporte lights up with the série and both addresses, validates the workbook fields and sends the whole payload", async ({ page }) => {
   const chamadas = await prepararTela(page, (etapa, corpo) => {
     if (etapa === "preparar-alterar-endereco") {
-      return [200, { status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, solicitante: SOLICITANTE, ultimo_envio: null }];
+      return [200, { status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, arquivo: "Transferencia_LENTO.xlsx", solicitante: SOLICITANTE, ultimo_envio: null }];
     }
     return [200, corpo.enviar ? { status: "enviado", ticket: "445566" } : { status: "preenchido" }];
   }, { contatos: false });
   const planilhas = [];
   page.on("request", req => { if (req.url().includes("/api/gerar-planilha")) planilhas.push(req.url()); });
+  const downloads = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  await page.evaluate(() => {
+    window.__transferGerada = 0;
+    window.addEventListener("simpress:transfer-generated", () => { window.__transferGerada += 1; });
+  });
   const botoes = page.locator(".ck-acoes-barra button span");
   await expect(botoes.filter({ hasText: /^(Transporte|Alterar Endereço)$/ })).toHaveText(["Transporte", "Alterar Endereço"]);
   const alterar = page.locator("#btn-alterar-endereco");
-  await expect(alterar).toBeEnabled(); // no representative name, phone or e-mail needed
-  await alterar.click();
+  await expect(alterar).toBeEnabled(); // lights up before the contacts are filled
   const modal = page.getByRole("dialog", { name: "Gerar ticket no UX" });
+  // Incomplete workbook fields: the same toast and focus as the download, and nothing reaches the UX backend.
+  await alterar.click();
+  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Nome do destinatário”.");
+  await expect(page.locator("#entrega-contato")).toBeFocused();
+  await expect(modal).toBeHidden();
+  await page.locator("#entrega-contato").fill(CONTATOS["entrega-contato"]);
+  await alterar.click();
+  // The pickup contact comes prefilled from the fixture; the first empty workbook field is the pickup Observações.
+  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Observações” para gerar a planilha oficial.");
+  await expect(page.locator("#retirada-obs")).toBeFocused();
+  await expect(modal).toBeHidden();
+  expect(chamadas).toEqual([]);
+
+  await preencherContatos(page);
+  await alterar.click();
   await expect(modal).toBeVisible();
-  expect(chamadas[0]).toEqual({ etapa: "preparar-alterar-endereco", corpo: { serial: "LENTO" } });
+  expect(chamadas).toHaveLength(1);
+  const { etapa, corpo } = chamadas[0];
+  expect(etapa).toBe("preparar-alterar-endereco");
+  expect(corpo).toMatchObject({
+    serial: "LENTO", entrega_cnpj: UNIDADE.cnpj, entrega_endereco: UNIDADE.endereco_completo, entrega_cidade: UNIDADE.cidade,
+    retirada_contato: CONTATOS["retirada-contato"], retirada_email: CONTATOS["retirada-email"], retirada_obs: CONTATOS["retirada-obs"],
+    entrega_contato: CONTATOS["entrega-contato"], entrega_email: CONTATOS["entrega-email"], entrega_obs: CONTATOS["entrega-obs"],
+  });
+  expect(corpo).not.toHaveProperty("entrega_cep");
+  expect(corpo).not.toHaveProperty("conferido");
+  await expect(modal.locator("#ux-ticket-anexo")).toHaveText("Transferencia_LENTO.xlsx");
   await expect(modal.getByRole("status")).toContainText("Transferência Fisica de Equipamentos");
   const registro = modal.getByLabel("Registro");
   // Default Registro = the F2 "Texto para Transporte" (same function as the button).
   await expect(registro).toHaveValue(TRANSPORTE_INICIO);
   await expect(registro).toHaveValue(TRANSPORTE_ENDERECOS);
   expect(await page.evaluate(() => window.montarTextoSolicitacaoTransporte().texto)).toBe(await registro.inputValue());
-  for (const id of ["#ux-ticket-cnpj-instalacao", "#ux-ticket-cnpj-faturamento", "#ux-ticket-anexo", "#ux-ticket-chamado-interno"]) {
+  for (const id of ["#ux-ticket-cnpj-instalacao", "#ux-ticket-cnpj-faturamento", "#ux-ticket-chamado-interno"]) {
     await expect(modal.locator(id)).toBeHidden();
   }
   await semRolagemHorizontal(page);
@@ -234,5 +270,50 @@ test("Transporte lights up with only the série and both addresses and never bui
   await expect(modal.getByRole("status")).toContainText("Nenhum ticket foi enviado");
   expect(chamadas.at(-1)).toMatchObject({ etapa: "enviar", corpo: { enviar: false, confirmado: false, chamado_interno: "", solicitante: SOLICITANTE } });
   expect(planilhas).toEqual([]);
+  expect(downloads).toEqual([]); // the workbook only goes to the ticket: no download
+  expect(await page.evaluate(() => window.__transferGerada)).toBe(0); // and no transfer-history event
   expect(chamadas.filter(({ corpo }) => corpo.enviar === true)).toHaveLength(0);
+});
+
+test("Transporte: Preparar novamente after a 422 rebuilds the body from the corrected tab; a missing field closes the modal", async ({ page }) => {
+  // A 9-digit celular passes the browser and fails in domains/transfers.py: resending the old body would repeat the 422.
+  const recusa = "Informe um celular com DDD válido.";
+  const PREPARO = "preparar-alterar-endereco";
+  const preparos = todas => todas.filter(({ etapa }) => etapa === PREPARO);
+  const chamadas = await prepararTela(page, (etapa, _corpo, todas) => (etapa === PREPARO && preparos(todas).length !== 2
+    ? [422, { detail: recusa }]
+    : [200, { status: "preparado", tipo: "endereco", session_id: SESSION, serial: "LENTO", modelo: PREPARADO.modelo, arquivo: "Transferencia_LENTO.xlsx", solicitante: SOLICITANTE, ultimo_envio: null }]));
+  await page.locator("#entrega-telefone").fill("(41) 9999-999");
+  await page.locator("#btn-alterar-endereco").click();
+  const modal = page.getByRole("dialog", { name: "Gerar ticket no UX" });
+  await expect(modal.getByRole("alert")).toHaveText(recusa);
+  await expect(modal.getByRole("status")).toContainText("Feche, corrija na aba Transporte e clique em Transporte de novo.");
+  expect(preparos(chamadas)).toHaveLength(1);
+
+  // The tab changed after the refusal: Preparar novamente sends the new body (still without entrega_cep or conferido).
+  await page.locator("#entrega-telefone").fill(CONTATOS["entrega-telefone"]);
+  await modal.getByRole("button", { name: "Preparar novamente" }).click();
+  await expect.poll(() => preparos(chamadas).length).toBe(2);
+  const [primeiro, segundo] = preparos(chamadas);
+  expect(segundo.corpo).toMatchObject({ serial: "LENTO", entrega_telefone: CONTATOS["entrega-telefone"], entrega_contato: CONTATOS["entrega-contato"] });
+  expect(primeiro.corpo.entrega_telefone).not.toBe(segundo.corpo.entrega_telefone);
+  expect(segundo.corpo).not.toHaveProperty("entrega_cep");
+  expect(segundo.corpo).not.toHaveProperty("conferido");
+  await expect(modal.locator("#ux-ticket-anexo")).toHaveText("Transferencia_LENTO.xlsx");
+
+  // Third try refused again; a required field emptied meanwhile: no request, the modal closes and the field gets focus.
+  await modal.locator("#ux-ticket-cancelar").click();
+  await expect(modal).toBeHidden();
+  await page.locator("#btn-alterar-endereco").click();
+  await expect(modal.getByRole("alert")).toHaveText(recusa);
+  const antes = chamadas.length;
+  expect(preparos(chamadas)).toHaveLength(3);
+  expect(preparos(chamadas)[2].corpo.entrega_telefone).toBe(CONTATOS["entrega-telefone"]); // Fechar + Transporte: the real path
+  await page.locator("#entrega-contato").fill("");
+  await modal.getByRole("button", { name: "Preparar novamente" }).click();
+  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Nome do destinatário”.");
+  await expect(modal).toBeHidden();
+  await expect(page.locator("#entrega-contato")).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(chamadas).toHaveLength(antes); // nothing reached the UX backend (the failed session had nothing to cancel)
 });

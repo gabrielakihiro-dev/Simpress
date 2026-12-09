@@ -13,7 +13,7 @@ O pedido exige o assunto (`UX` e `chamado`/`solicita`/`atendimento`) e um verbo 
 (`abrir`, `criar`, `registrar` e flexões): perguntas como "quais chamados abertos no UX?"
 não acionam o portal. Mensagens com `ticket`, `cadastral`, `alteração de endereço` ou `razão social`
 também não acionam este fluxo (07/11/2026): o ticket de Atualização Cadastral nasce do botão `Alterar Endereço` (antigo `Gerar Planilha`; botões trocados em 23/11/2026) no
-Transporte (F2) e abre o modal `Alterar Endereço no UX`; o botão `Transporte` (só série) abre o modal `Gerar ticket no UX` com o Incidente `Transporte`; a regra 33 do `SYSTEM_PROMPT` faz o Assistente
+Transporte (F2) e abre o modal `Alterar Endereço no UX`; o botão `Transporte` abre o modal `Gerar ticket no UX` com o Incidente `Transporte` e a planilha anexada (09/12/2026); a regra 33 do `SYSTEM_PROMPT` faz o Assistente
 explicar isso, e ele não tem ferramenta para esse ticket. A ação de escrita só começa após a confirmação no cartão montado pelo
 programa. Se a seleção ou a descrição mudar, é necessário preparar de novo. Em caso de
 envio incerto, confira no portal antes de dizer **Conferi no UX** para preparar novamente.

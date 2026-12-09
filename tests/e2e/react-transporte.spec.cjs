@@ -365,7 +365,7 @@ const NOMES_PONTE = [
   "copiarTextoDoModal", "montarTextoSolicitacaoTransporte", "gerarTextoSolicitacaoTransporte", "montarTextoAlterarEndereco",
   "serialAlterarEndereco", "atualizarBotaoAlterarEndereco", "atualizarPreviaTransporteCockpit", "fecharModalTextoTransporte",
   "copiarSerieAtual", "copiarDadoLocalAtual", "copiarDadoEntrega", "copiarTextoSolicitacaoTransporte",
-  "validarCamposObrigatoriosPlanilha", "gerarPlanilhaExcel", "resetarFormulario", "prepararTransporte",
+  "validarCamposObrigatoriosPlanilha", "construirPayload", "gerarPlanilhaExcel", "resetarFormulario", "prepararTransporte",
 ];
 
 // Console esperado (padrão de react-final-c.spec.cjs): qualquer pageerror ou console.error fora desta lista falha o teste,
