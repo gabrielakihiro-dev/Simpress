@@ -231,7 +231,7 @@ def sugestoes_categoria(
     """Sugestão de A, B e J de um chamado novo, só para exibir (nada é gravado); campo já preenchido não é sugerido.
 
     A (Responsável) vem só das regras locais (``sugerir_responsavel``): CLIENTE para usuário, acesso e software,
-    SIMPRESS para defeito de hardware; nunca vai à IA.
+    SIMPRESS para defeito de hardware (monitor é CLIENTE, salvo outro equipamento com defeito); nunca vai à IA.
 
     Com ``sugestor`` (IA opcional, desligada por padrão) só os chamados que ficaram em OUTRO são enviados, e a IA só
     troca OUTRO por outra categoria válida; o J da IA vale só se as regras locais não deram J.

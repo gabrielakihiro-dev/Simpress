@@ -127,8 +127,8 @@ class ResponsavelTest(unittest.TestCase):
         return C.sugerir_responsavel(titulo, "", "", solicitante, opcoes)
 
     def test_hardware_e_simpress(self):
-        for titulo in ("Mouse sem fio parou", "Teclado com defeito", "Monitor não liga", "Fone de ouvido sem som", "Headset quebrado",
-                       "Notebook não liga", "Tela quebrada do notebook", "Bateria estufada"):
+        for titulo in ("Mouse sem fio parou", "Teclado com defeito", "Fone de ouvido sem som", "Headset quebrado",
+                       "Notebook não liga", "Bateria estufada"):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "SIMPRESS")
 
@@ -139,15 +139,82 @@ class ResponsavelTest(unittest.TestCase):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "CLIENTE")
 
+    def test_monitor_e_cliente_salvo_outro_equipamento_com_defeito(self):
+        for titulo in ("Monitor não liga", "Monitor quebrado", "Dois monitores com defeito", "Monitor com tela quebrada",
+                       "Monitor sem imagem"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "CLIENTE")
+        for titulo in ("Mouse e monitor quebrados", "Notebook quebrado, usuário usa monitor externo", "Monitor e teclado com defeito",
+                       "Monitor com tela azul"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "SIMPRESS")
+
+    def test_defeito_de_tela_so_vale_perto_da_palavra_tela_no_mesmo_campo(self):
+        cliente = (("Teams não funciona", "segue print da tela"), ("Outlook não responde", "tela congelada"),
+                   ("Arquivo apagado", "aparece na tela"), ("Impressora com manchas", "erro na tela"),
+                   ("Impressora preta", "tela de configuração"), ("Tela de bloqueio", "não funciona o VPN"))
+        for titulo, descricao in cliente:
+            with self.subTest(titulo=titulo, descricao=descricao):
+                self.assertEqual(C.sugerir_responsavel(titulo, descricao, "", "Fulana Souza", ("CLIENTE", "SIMPRESS")), "CLIENTE")
+        for titulo, descricao in (("Tela preta no Teams", ""), ("Tela apagando sozinha", ""), ("Tela azul ao ligar", ""),
+                                  ("Impressora com tela quebrada", ""), ("Sistema travando", "tela não responde")):  # a última é limite conhecido
+            with self.subTest(titulo=titulo, descricao=descricao):
+                self.assertEqual(C.sugerir_responsavel(titulo, descricao, "", "Fulana Souza", ("CLIENTE", "SIMPRESS")), "SIMPRESS")
+
+    def test_monitor_com_computador_do_monitor_e_periferico_sem_defeito(self):
+        for titulo in ("Monitor não liga no computador", "Monitor do computador com defeito", "Monitor do notebook quebrado"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "CLIENTE")
+        for titulo in ("Monitor e computador quebrados", "Monitor não liga e notebook quebrado", "Monitor com defeito e notebook não liga",
+                       "Monitor do usuário e pc com defeito", "Monitor ok, tela do notebook quebrada", "Monitor e tela do notebook quebrados",
+                       "Monitor ligado ao notebook com tela azul"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "SIMPRESS")
+        self.assertEqual(C.sugerir_responsavel("Monitor", "tela azul no notebook", "", "Fulana Souza", ("CLIENTE", "SIMPRESS")), "SIMPRESS")
+
+    def test_tela_de_software_nao_e_defeito_fisico(self):
+        for titulo, descricao in (("Senha", "tela de login não funciona"), ("Tela de bloqueio não aparece", ""),
+                                  ("Cadastro", "tela de cadastro não responde")):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(C.sugerir_responsavel(titulo, descricao, "", "Fulana Souza", ("CLIENTE", "SIMPRESS")), "CLIENTE")
+        self.assertEqual(self.sugerir("Monitor e mouse novos"), "SIMPRESS")  # limite conhecido: periférico sem defeito
+
+    def test_pasta_temp_precisa_da_frase_exata(self):
+        self.assertEqual(self.sugerir("Estudo para alterar a pasta temp de rotinas que necessitam de LOG e mouse"), "CLIENTE")
+        self.assertEqual(self.sugerir("Estudo da pasta temp com LOG e mouse"), "SIMPRESS")
+
+    def test_tela_com_defeito_e_simpress_e_sem_defeito_e_cliente(self):
+        for titulo in ("Tela quebrada", "Notebook com tela trincada", "Tela azul ao ligar", "Tela quebrada do notebook", "Notebook com tela quebrada",
+                       "Tela rachada", "Tela riscada", "Tela preta", "Tela sem imagem", "Tela com listras", "Tela manchada",
+                       "Tela não funciona", "Tela touch não responde", "Tela piscando e mouse"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "SIMPRESS")
+        for titulo in ("Telas piscando", "Ajustar tela", "Tela piscando", "Notebook lento e tela piscando"):
+            with self.subTest(titulo=titulo):
+                self.assertEqual(self.sugerir(titulo), "CLIENTE")
+        for titulo in ("Telefone", "Telão", "Monitoramento"):
+            with self.subTest(titulo=titulo):
+                self.assertIsNone(self.sugerir(titulo))
+
+    def test_estudo_pasta_temp_de_rotinas_com_log_e_cliente(self):
+        frase = "Estudo para alterar a pasta temp de rotinas que necessitam de LOG"
+        self.assertEqual(self.sugerir(frase), "CLIENTE")
+        self.assertEqual(
+            C.sugerir_responsavel("Pedido", "Segue: estudo para alterar a PASTA TEMP de rotinas que necessitam de log no servidor", "", "Fulana Souza", ("CLIENTE", "SIMPRESS")),
+            "CLIENTE",
+        )
+        self.assertEqual(self.sugerir(f"{frase} - notebook quebrado"), "CLIENTE")
+        self.assertEqual(self.sugerir("Notebook quebrado"), "SIMPRESS")
+
     def test_lentidao_de_computador_e_cliente_defeito_fisico_e_simpress_resto_sem_sugestao(self):
         for titulo in ("Computador travando", "Notebook lento", "Computador congelando", "Computador travou", "Travamento no sistema"):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "CLIENTE")
-        for titulo in ("Computador não liga", "Notebook com tela quebrada"):
+        for titulo in ("Computador não liga", "Notebook com bateria estufada"):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "SIMPRESS")
         self.assertIsNone(self.sugerir("Computador travando", solicitante="API SEBRAE"))
-        for titulo in ("Bateria não carrega", "Dobradiça solta", "Tela piscando", "Lentes", "Trava de segurança do notebook",
+        for titulo in ("Bateria não carrega", "Dobradiça solta", "Lentes", "Monitoramento de rede", "Telefone sem sinal", "Telão da sala", "Trava de segurança do notebook",
                        "Notebook esquentando", "Troca de notebook", "Internet lenta", "Assunto geral"):
             with self.subTest(titulo=titulo):
                 self.assertIsNone(self.sugerir(titulo))
@@ -160,7 +227,7 @@ class ResponsavelTest(unittest.TestCase):
                 self.assertEqual(C.sugerir_tipo(titulo, "", "", "Fulana Souza", None), "INCIDENTE")
 
     def test_resto_do_hardware_segue_simpress(self):
-        for titulo in ("Monitor não liga", "Carregador do notebook", "Cabo de força do notebook queimado", "Porta HDMI do notebook quebrada"):
+        for titulo in ("Carregador do notebook", "Cabo de força do notebook queimado", "Porta HDMI do notebook quebrada"):
             with self.subTest(titulo=titulo):
                 self.assertEqual(self.sugerir(titulo), "SIMPRESS")
 

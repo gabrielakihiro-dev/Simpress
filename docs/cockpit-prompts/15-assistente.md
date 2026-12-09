@@ -250,9 +250,10 @@ Motivo: num teste real ("anexa esse PDF no chamado de remoção de usuário da F
 
 ## Sugestão de Responsável (A) nos chamados novos (13/11/2026)
 
-Pedido do usuário de 13/11/2026: os chamados novos também trazem `sugestao_responsavel` (A): `CLIENTE` para usuário, acesso, software, e-mail, arquivo e impressora; `SIMPRESS` para defeito de hardware (teclado, mouse, fone, monitor).
+Pedido do usuário de 13/11/2026: os chamados novos também trazem `sugestao_responsavel` (A): `CLIENTE` para usuário, acesso, software, e-mail, arquivo e impressora; `SIMPRESS` para defeito de hardware (teclado, mouse, fone); monitor/monitores no texto é `CLIENTE`, mesmo com defeito, salvo outro equipamento com defeito no texto (aí `SIMPRESS`; a tela do próprio monitor e o computador "do monitor", com ligação de posse sem " e ", não contam; tela azul conta como defeito do computador) (08/12/2026); tela com defeito (quebrada, rachada, riscada, preta, sem imagem, apagada, listras, manchas, "não funciona", "não responde") a até 3 palavras de "tela" no mesmo campo, e "tela azul" (sempre), são `SIMPRESS`; tela sem defeito e telas de software (login, bloqueio, inicial, cadastro, configuração, sistema) são `CLIENTE` (08/12/2026).
 
 - Lentidão ou travamento de computador, notebook ou sistema ("travando", "lento") também é `CLIENTE` (04/12/2026, pedido do usuário); defeito físico explícito (não liga, tela quebrada) segue `SIMPRESS`; outros sintomas sem indício e lentidão de rede ficam sem sugestão.
+- Chamado com "Estudo para alterar a pasta temp de rotinas que necessitam de LOG" também é `CLIENTE` (08/12/2026, pedido do usuário), com prioridade sobre `SIMPRESS`.
 - Base: regra 36 do `SYSTEM_PROMPT` e descrição de `chamados_novos_sebrae` (`domains/assistant_tools.py`), só leitura.
 - Efeito: o Assistente informa como sugestão e nunca diz que gravou A; quem confirma é o usuário, com `Usar` na F5.
 - Testes: `tests/test_assistant.py` (`sugestao_responsavel` na lista e no prompt).
