@@ -7,15 +7,21 @@ proposes links in the store's format; ``os_do_chamado`` goes the other way, givi
 from __future__ import annotations
 
 import json
+import logging
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 from core.errors import DomainBusyError
 from domains.inventory_comparison import normalize_reference_value
 from domains.sebrae_chamados import NUMERO_UTIC
 from domains.sebrae_cruzamento import _chave_serie, _numero_da_os, serie_equivalente_macbook
+
+logger = logging.getLogger(__name__)
+_ESTRITO: ContextVar[bool] = ContextVar("sebrae_vinculos_estrito", default=False)
 
 
 def _os_chave(valor: Any) -> str:
@@ -84,6 +90,54 @@ def derived_links(items: Iterable[Dict[str, Any]], manual: Mapping[str, Any]) ->
     shortcut: derived links are never stored, so clearing one in the editor makes it reappear; upgrade if a "dismissed" list is needed."""
     derived = {ticket_os_link_key(item["fonte"], item["serie"], item["os"]): item for item in items}
     return [item for key, item in derived.items() if key not in manual]
+
+
+def vinculos_efetivos(
+    manual: Mapping[str, Dict[str, Any]],
+    da_finalizacao: Optional[Callable[[], Iterable[Dict[str, Any]]]],
+    do_dashboard: Optional[Callable[[], Iterable[Dict[str, Any]]]],
+    registro: logging.Logger = logger,
+) -> List[Dict[str, Any]]:
+    """Effective OS links, one per (fonte, serie, OS) key: manual > finalizacao > dashboard, in that order.
+
+    The single place of this priority (GET vinculos-os, the search and the linked notes of F5/F6). ``da_finalizacao``
+    gives ``vinculos_da_finalizacao`` items and ``do_dashboard`` the Dashboard-derived ones; ``None`` or a failure adds
+    nothing and logs only the error type (never ticket data) on ``registro``. Nothing here is stored.
+    Inside ``estrito()`` (the writes of the linked notes) a failure raises ``DomainBusyError`` instead: a smaller group
+    would lose an edit or bring a cleared text back."""
+    def ler(fonte: Optional[Callable[[], Iterable[Dict[str, Any]]]], mensagem: str) -> List[Dict[str, Any]]:
+        if fonte is None:
+            return []
+        try:
+            return list(fonte())
+        except Exception as error:  # noqa: BLE001 - DomainBusyError included; log only the type, never ticket data
+            registro.warning(mensagem, type(error).__name__)
+            if _ESTRITO.get():
+                if isinstance(error, DomainBusyError):
+                    raise
+                raise DomainBusyError(
+                    "Os vínculos entre chamados e OS não puderam ser lidos agora; nada foi gravado. Tente novamente em instantes."
+                ) from error
+            return []
+
+    finalizados = finalization_links_by_key(ler(da_finalizacao, "Vínculos de OS derivados das marcas de finalização indisponíveis (%s)."), manual)
+    derivados = derived_links(ler(do_dashboard, "Vínculos de OS derivados do Dashboard indisponíveis (%s)."), {**manual, **finalizados})
+    return [*manual.values(), *finalizados.values(), *derivados]
+
+
+@contextmanager
+def estrito() -> Iterator[None]:
+    """Inside it, ``vinculos_efetivos`` raises ``DomainBusyError`` when the marks or the Dashboard fail (used by writes)."""
+    marca = _ESTRITO.set(True)
+    try:
+        yield
+    finally:
+        _ESTRITO.reset(marca)
+
+
+def em_modo_estrito() -> bool:
+    """True inside ``estrito()``: a source that reads an unreadable file as empty must raise instead (``main``'s Dashboard sources)."""
+    return _ESTRITO.get()
 
 
 def _ordens_da_serie(chamados: Sequence[Any], alvo: str) -> Dict[str, Dict[str, Tuple[str, str]]]:

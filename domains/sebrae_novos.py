@@ -211,6 +211,8 @@ def ordenar_pela_coluna_c(itens: Iterable[Any], valor_c: Callable[[Any], Optiona
 def ler_existentes(caminho: Path, estrito: bool = False) -> Optional[Dict[str, Any]]:
     """``None``: nunca importado (ausente). Com ``estrito``, arquivo ilegível levanta ``DomainBusyError`` em vez de virar ``None``."""
     dados = _ler(caminho, estrito)
+    if dados is not None and estrito and not (isinstance(dados.get("numeros"), list) and isinstance(dados.get("abertos", []), list)):
+        raise DomainBusyError(f"O arquivo {caminho.name} tem estrutura inválida e foi preservado. Restaure uma cópia válida.")
     if dados is None or not isinstance(dados.get("numeros"), list):
         return None
     listas = dados.get("listas")
