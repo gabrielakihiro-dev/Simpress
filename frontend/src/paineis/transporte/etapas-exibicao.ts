@@ -6,12 +6,12 @@ import { iniciais } from "../../componentes/nl-modelo.ts";
 // fração da barra) moram nesta loja, não em etapas.ts. A loja nunca lê o DOM: o que os chips "esquecem" (por exemplo, os
 // de entrega quando a unidade some) só muda quando etapas.ts chama `desenhar`, exatamente como antes.
 
-export type EstadoEtapa = "ok" | "falta" | "auto";
+export type EstadoEtapa = "ok" | "falta" | "auto" | "opcional";
 export type NumeroEtapa = 1 | 2 | 3 | 4;
 export type SituacaoPasso = "feito" | "atual" | "pendente";
 
 export const ETAPAS: readonly NumeroEtapa[] = [1, 2, 3, 4];
-export const ROTULO_ESTADO: Readonly<Record<EstadoEtapa, string>> = { ok: "ok", falta: "falta", auto: "automático" };
+export const ROTULO_ESTADO: Readonly<Record<EstadoEtapa, string>> = { ok: "ok", falta: "falta", auto: "automático", opcional: "opcional" };
 
 export const CHAVES_CHECKLIST = ["equipamento", "retirada", "retirada-obs", "filial", "destinatario", "entrega-obs", "contrato", "horarios"] as const;
 export type ChaveChecklist = typeof CHAVES_CHECKLIST[number];
@@ -39,8 +39,8 @@ export const CAMPOS_LIDOS = [
   "entrega-horario", "entrega-almoco", "entrega-pausa-duracao",
 ] as const;
 
-const OBRIGATORIOS_RETIRADA = ["retirada-contato", "retirada-email", "retirada-telefone", "retirada-obs"];
-const OBRIGATORIOS_ENTREGA = ["select-unidade-destino", "entrega-contato", "entrega-email", "entrega-telefone", "entrega-obs"];
+const OBRIGATORIOS_RETIRADA = ["retirada-contato", "retirada-email"];
+const OBRIGATORIOS_ENTREGA = ["select-unidade-destino", "entrega-contato", "entrega-email"];
 
 /** O mínimo para decidir o estado das etapas: a série e os valores (sem espaços nas pontas) dos campos de CAMPOS_LIDOS. */
 export interface BaseEtapas {
@@ -98,6 +98,8 @@ const campo = (base: BaseEtapas, id: string) => base.campos[id] ?? "";
 const todosPreenchidos = (base: BaseEtapas, ids: readonly string[]) => ids.every(id => Boolean(campo(base, id)));
 const selo = (estado: EstadoEtapa): ExibicaoChecklist => ({ estado, selo: ROTULO_ESTADO[estado] });
 const marca = (preenchido: boolean): EstadoEtapa => (preenchido ? "ok" : "falta");
+// Campo opcional (Observações): preenchido é "ok"; vazio não é pendência.
+const marcaOpcional = (preenchido: boolean): EstadoEtapa => (preenchido ? "ok" : "opcional");
 
 export function estadoDaEtapa(base: BaseEtapas, etapa: number): EstadoEtapa {
   if (etapa === 1) return marca(Boolean(base.serie));
@@ -151,11 +153,11 @@ export function comporExibicao(leitura: LeituraEtapas, controle: ControleEtapas)
     },
     checklist: {
       equipamento: selo(marca(temSerie)),
-      retirada: selo(marca(todosPreenchidos(leitura, ["retirada-contato", "retirada-email", "retirada-telefone"]))),
-      "retirada-obs": selo(marca(Boolean(campo(leitura, "retirada-obs")))),
+      retirada: selo(marca(todosPreenchidos(leitura, ["retirada-contato", "retirada-email"]))),
+      "retirada-obs": selo(marcaOpcional(Boolean(campo(leitura, "retirada-obs")))),
       filial: selo(marca(Boolean(campo(leitura, "select-unidade-destino")))),
-      destinatario: selo(marca(todosPreenchidos(leitura, ["entrega-contato", "entrega-email", "entrega-telefone"]))),
-      "entrega-obs": selo(marca(Boolean(campo(leitura, "entrega-obs")))),
+      destinatario: selo(marca(todosPreenchidos(leitura, ["entrega-contato", "entrega-email"]))),
+      "entrega-obs": selo(marcaOpcional(Boolean(campo(leitura, "entrega-obs")))),
       contrato: selo(marca(Boolean(leitura.contrato))),
       horarios: selo(todosPreenchidos(leitura, ["entrega-horario", "entrega-almoco"]) ? "auto" : "falta"),
     },
@@ -174,7 +176,7 @@ export function comporExibicao(leitura: LeituraEtapas, controle: ControleEtapas)
 }
 
 /**
- * O que o partial já traz antes de qualquer desenho (etapa 1 atual e aberta, três etapas e sete itens "falta", Agenda
+ * O que o partial já traz antes de qualquer desenho (etapa 1 atual e aberta, três etapas e cinco itens "falta", Agenda
  * "automático", chips vazios, avatares "?", barra em 0); o primeiro render do React não muda nada na tela.
  */
 export function estadoInicialEtapas(): EstadoEtapasExibicao {
@@ -182,7 +184,7 @@ export function estadoInicialEtapas(): EstadoEtapasExibicao {
     atual: n === 1, estado, aberta: n === 1, selo: ROTULO_ESTADO[estado], segmento: n === 1 ? "atual" : "pendente",
   });
   const chips = Object.fromEntries(CHAVES_CHIP.map(chave => [chave, ""])) as Record<ChaveChip, string>;
-  const checklist = Object.fromEntries(CHAVES_CHECKLIST.map(chave => [chave, selo(chave === "horarios" ? "auto" : "falta")])) as Record<ChaveChecklist, ExibicaoChecklist>;
+  const checklist = Object.fromEntries(CHAVES_CHECKLIST.map(chave => [chave, selo(chave === "horarios" ? "auto" : chave === "retirada-obs" || chave === "entrega-obs" ? "opcional" : "falta")])) as Record<ChaveChecklist, ExibicaoChecklist>;
   return {
     etapas: { 1: etapa(1, "falta"), 2: etapa(2, "falta"), 3: etapa(3, "falta"), 4: etapa(4, "auto") },
     chips,

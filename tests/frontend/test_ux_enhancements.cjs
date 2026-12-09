@@ -22,7 +22,7 @@ test("required-field list mirrors the generation gate in the transfer form", () 
   const transfer = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "paineis", "transporte", "estado.ts"), "utf8");
   const gate = transfer.match(/function validarCamposObrigatoriosPlanilha\(\)\s*\{([\s\S]*?)\n\s*return true;/)?.[1] || "";
   const gateIds = [...gate.matchAll(/id: "([^"]+)"/g)].map(match => match[1]);
-  assert.ok(gateIds.length >= 9, "the generation gate should still list its required fields");
+  assert.ok(gateIds.length >= 6, "the generation gate should still list its required fields");
   assert.deepEqual([...ux.REQUIRED_FIELDS.map(item => item.id)].sort(), [...new Set(gateIds)].sort());
 });
 
@@ -33,15 +33,23 @@ test("fieldProblem distinguishes empty, malformed e-mail and valid values", () =
   assert.equal(ux.fieldProblem(null), null);
 });
 
+test("celular e observações são opcionais: vazio passa, celular preenchido ainda é conferido", () => {
+  const ids = ux.REQUIRED_FIELDS.map(item => item.id);
+  for (const id of ["retirada-telefone", "retirada-obs", "entrega-telefone", "entrega-obs"]) assert.ok(!ids.includes(id), id);
+  assert.equal(ux.fieldProblem({ ...field(""), id: "retirada-telefone" }), null);
+  assert.equal(ux.fieldProblem({ ...field("123"), id: "entrega-telefone" }), "phone");
+  assert.equal(ux.fieldProblem({ ...field("(41) 99999-9999"), id: "entrega-telefone" }), null);
+});
+
 test("pending list honors the conditional lunch-break duration and keeps gate order", () => {
   const values = Object.fromEntries(ux.REQUIRED_FIELDS.map(({ id }) => [id, field("ok")]));
   values["retirada-email"] = field("", { type: "email" });
   values["entrega-pausa-duracao"] = field("", { required: false });
-  values["entrega-obs"] = field(" ");
+  values["entrega-email"] = field(" ", { type: "email" });
   const pending = ux.listPendingFields(id => values[id]);
   assert.deepEqual(pending.map(item => [item.id, item.problem]), [
     ["retirada-email", "required"],
-    ["entrega-obs", "required"],
+    ["entrega-email", "required"],
   ]);
   values["entrega-pausa-duracao"].required = true;
   assert.equal(ux.listPendingFields(id => values[id]).length, 3);
