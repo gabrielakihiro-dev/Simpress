@@ -137,6 +137,14 @@ export const ler = () => estado;
 const mensagem = (erro: unknown) => (erro instanceof Error ? erro.message : String(erro));
 const statusHttp = (erro: unknown) => (erro as Partial<ApiFetchError> | null | undefined)?.status;
 const codigo = (erro: unknown) => ((erro as Partial<ApiFetchError> | null | undefined)?.data as { codigo?: string } | null | undefined)?.codigo;
+// 422 de campo da planilha: lista {campo, msg} da validação (main.py) fora do contrato, ou "Preencha o campo obrigatório"
+// (routers/transfers.py). Contrato, cliente sem configuração e planilha vazia ou grande demais não se corrigem na aba.
+function recusaDeCampo(erro: unknown) {
+  if (statusHttp(erro) !== 422) return false;
+  const detail = ((erro as Partial<ApiFetchError> | null | undefined)?.data as { detail?: unknown } | null | undefined)?.detail;
+  if (Array.isArray(detail)) return detail.some(item => (item as { campo?: unknown } | null)?.campo !== "contrato");
+  return typeof detail === "string" && detail.startsWith("Preencha o campo obrigatório");
+}
 
 function post<T>(etapa: string, dados: unknown) {
   return apiFetch<T>(API + "/" + etapa, {
@@ -254,7 +262,7 @@ async function preparar(pedido: Pedido, conferido: boolean) {
       falhar(pedido, erro);
       // Botão Transporte: campo da planilha recusado no servidor (ex.: celular). O véu do modal cobre a aba e o Tab fica
       // no diálogo: Preparar novamente some e a dica manda fechar, corrigir e clicar em Transporte de novo.
-      if (pedido.tipo === ENDERECO && !pedido.incerto && statusHttp(erro) === 422) {
+      if (pedido.tipo === ENDERECO && recusaDeCampo(erro)) {
         pedido.corrigirNaAba = true;
         mostrarEstado("Erro", "Feche, corrija na aba Transporte e clique em Transporte de novo.");
       }

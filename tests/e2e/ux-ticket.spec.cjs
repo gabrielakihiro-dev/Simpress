@@ -322,4 +322,39 @@ test("Transporte: a field 422 hides Preparar novamente; closing, fixing the tab 
   expect(conferido).not.toHaveProperty("entrega_cep");
   await expect(modal.locator("#ux-ticket-anexo")).toHaveText("Transferencia_LENTO.xlsx");
   expect(chamadas.filter(({ corpo }) => corpo.enviar === true)).toHaveLength(0);
+
+  // 4. A 422 that the tab cannot fix (client not configured, then a divergent contract): server message only, no hint,
+  // and Preparar novamente stays, rebuilding the body from the tab.
+  await modal.locator("#ux-ticket-cancelar").click();
+  await expect(modal).toBeHidden();
+  await page.locator("#btn-alterar-endereco").click();
+  await expect(modal.getByRole("alert")).toHaveText(naoConfigurado);
+  await expect(modal.getByRole("status")).toContainText("Corrija o que o aviso indica e use Preparar novamente.");
+  await expect(modal.getByRole("status")).not.toContainText(dica);
+  await prepararNovamente.click();
+  await expect.poll(() => preparos(chamadas).length).toBe(5);
+  expect(preparos(chamadas)[4].corpo).toMatchObject({ serial: "LENTO", entrega_telefone: CONTATOS["entrega-telefone"] });
+  expect(preparos(chamadas)[4].corpo).not.toHaveProperty("conferido");
+  await expect(modal.getByRole("alert")).toContainText("Este sistema só gera transferências do contrato 000.");
+  await expect(modal.getByRole("status")).not.toContainText(dica);
+  await expect(prepararNovamente).toBeVisible();
+
+  // Defensive: if a required field is empty when Preparar novamente rebuilds the body, nothing is sent, the modal closes
+  // and the field gets focus (fill() reaches the field behind the veil; a person cannot).
+  const antes = chamadas.length;
+  await page.locator("#entrega-contato").fill("");
+  await prepararNovamente.click();
+  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Nome do destinatário”.");
+  await expect(modal).toBeHidden();
+  await expect(page.locator("#entrega-contato")).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(chamadas).toHaveLength(antes);
+
+  // 5. The other field format ("Preencha o campo obrigatório", routers/transfers.py) also gets the hint and no Preparar novamente.
+  await page.locator("#entrega-contato").fill(CONTATOS["entrega-contato"]);
+  await page.locator("#btn-alterar-endereco").click();
+  await expect(modal.getByRole("alert")).toHaveText(obrigatorio);
+  await expect(modal.getByRole("status")).toContainText(dica);
+  await expect(prepararNovamente).toBeHidden();
+  expect(preparos(chamadas)).toHaveLength(6);
 });
