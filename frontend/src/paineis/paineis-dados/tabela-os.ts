@@ -623,7 +623,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
       const salvo = notas.itens.get(key) || "";
       if (!reg) osObs.set(key, reg = { texto: salvo, enviado: salvo, seq: 0, emVoo: 0, timer: 0, fila: null });
       // Só troca pelo servidor sem rascunho nem envio posterior à leitura.
-      else if (reg.texto === reg.enviado && !reg.emVoo && reg.seq <= notas.seq) reg.texto = reg.enviado = salvo;
+      else trocarPeloServidor(reg, notas, key);
     }
     textarea.value = reg ? reg.texto : "";
     if (!notas) {
@@ -673,6 +673,9 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         if (reg.textarea!.value === texto) reg.textarea!.value = reg.enviado;
       }
       feedbackOs(reg.feedback!, "Salva.", "ok");
+      // Chamado e OS vinculados têm o mesmo texto (08/12/2026): o F5 relê na próxima vez e as outras caixas daqui já trocam.
+      doc.dispatchEvent(new Event("simpress:os"));
+      void lerNotasOs().then(notas => notas && osObs.forEach((r, k) => trocarPeloServidor(r, notas, k)));
       return true;
     } catch (error: unknown) {
       feedbackOs(reg.feedback!, `Não foi possível salvar: ${(error as { message?: string }).message}`, "erro");
@@ -680,6 +683,23 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     } finally {
       reg.emVoo -= 1;
     }
+  }
+
+  // Troca pelo servidor só a caixa sem rascunho nem envio posterior à leitura.
+  function trocarPeloServidor(reg: RegistroObservacaoOs, notas: NotasOs, key: string) {
+    if (reg.texto === reg.enviado && !reg.emVoo && reg.seq <= notas.seq) {
+      reg.texto = reg.enviado = notas.itens.get(key) || "";
+      if (reg.textarea) reg.textarea.value = reg.texto;
+    }
+  }
+
+  // Falha na leitura vira null (caixa só leitura); `seq` é o da hora do pedido.
+  function lerNotasOs(): Promise<NotasOs | null> {
+    const seq = osObsSeq;
+    return osSummaryRequest<{ observacoes?: Array<{ serie?: unknown; os?: unknown; observacao?: unknown }> }>("/api/operacoes/chamados/observacoes").then(dados => dados.observacoes ? {
+      seq,
+      itens: new Map<string, string>(dados.observacoes.map((item): [string, string] => [osObsKey(item.serie, item.os), String(item.observacao || "")])),
+    } : null, () => null);
   }
 
   function ticketSummarySourceLabel(sources: FonteOs | FonteOs[]) {
@@ -1196,7 +1216,6 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
       statusOs(section).textContent = "Carregando OS…";
     });
     try {
-      const notasSeq = osObsSeq;
       const reportRequest = osSummaryRequest<RelatorioOs>("/api/operacoes/chamados");
       // O usuário logado depende só do relatório: o pedido sai assim que ele chega, junto das outras cargas.
       const usersRequest = reportRequest.then(async report => {
@@ -1226,20 +1245,16 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         }
         return { records, relacoes, proprios, users, userFailure };
       });
-      const [report, linksData, notasData, marcasData, { records, relacoes, proprios, users, userFailure }] = await Promise.all([
+      const [report, linksData, notas, marcasData, { records, relacoes, proprios, users, userFailure }] = await Promise.all([
         reportRequest,
         osSummaryRequest<{ vinculos?: VinculoOs[] }>("/api/operacoes/chamados/vinculos-os"),
         // Falha nas observações não derruba a tabela: a caixa fica só leitura.
-        osSummaryRequest<{ observacoes?: Array<{ serie?: unknown; os?: unknown; observacao?: unknown }> }>("/api/operacoes/chamados/observacoes").catch(() => null),
+        lerNotasOs(),
         // Falha nas marcas também não derruba a tabela: o status avisa que elas estão indisponíveis.
         osSummaryRequest<{ marcas?: unknown[] }>(MARCA_ROTA).catch(() => null),
         usersRequest,
       ]);
       const marcas = Array.isArray(marcasData?.marcas) ? modelo.marcasPorOs(marcasData.marcas) : null;
-      const notas: NotasOs | null = Array.isArray(notasData?.observacoes) ? {
-        seq: notasSeq,
-        itens: new Map<string, string>(notasData.observacoes.map((item): [string, string] => [osObsKey(item.serie, item.os), String(item.observacao || "")])),
-      } : null;
       const modelos = new Map<string, string>((Array.isArray(report?.chamados) ? report.chamados : [])
         .map((ticket): [string, string] => [serialKey(ticket?.serie), (Array.isArray(ticket?.simpress?.modelos) ? ticket.simpress.modelos : []).join(" ")]));
       const linkItems = Array.isArray(linksData.vinculos) ? linksData.vinculos : [];

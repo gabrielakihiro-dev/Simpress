@@ -2126,11 +2126,27 @@ def _dashboard_comparison_events() -> List[Dict[str, Any]]:
     return eventos
 
 
+_DASHBOARD_TICKET_REPORT_CACHE: Dict[str, Any] = {}
+
+
 def _dashboard_ticket_report() -> Optional[Dict[str, Any]]:
     # Read-only; a missing file hides the stale tickets alert and an unreadable one makes it unavailable.
-    if not TICKET_REPORT_FILE.exists():
+    # Same cache as ``load_ticket_report`` (routers/operations.py): shared read-only until path, mtime or size change.
+    try:
+        stat = TICKET_REPORT_FILE.stat()
+    except FileNotFoundError:
         return None
-    data = json.loads(TICKET_REPORT_FILE.read_text(encoding="utf-8"))
+    signature = (str(TICKET_REPORT_FILE), stat.st_mtime_ns, stat.st_size)
+    entry = _DASHBOARD_TICKET_REPORT_CACHE.get("relatorio")
+    if entry and entry[0] == signature:
+        data = entry[1]
+    else:
+        data = json.loads(TICKET_REPORT_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            _DASHBOARD_TICKET_REPORT_CACHE["relatorio"] = (signature, data)  # one tuple: parallel GETs see a whole entry or none
+    # Checked on the cached value too: a GET may have cached a report without a ticket list.
+    if not (isinstance(data, dict) and isinstance(data.get("chamados"), list)) and sebrae_vinculos.em_modo_estrito():
+        raise DomainBusyError("O acompanhamento de chamados está inválido; os vínculos entre chamados e OS não puderam ser lidos.")
     return data if isinstance(data, dict) else None
 
 
@@ -2337,23 +2353,51 @@ def _dashboard_endpoint_index() -> Optional[Dict[str, Any]]:
     )
 
 
-def _dashboard_derived_os_links(report: Dict[str, Any]) -> List[Dict[str, Any]]:
-    importado = sebrae_novos.ler_existentes(sebrae_novos.caminhos_padrao(STATE_DIR).existentes)
+def _dashboard_derived_os_links(report: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    # Inside sebrae_vinculos.estrito() (writes of the linked notes) an unreadable source raises: a smaller group loses edits.
+    estrito = sebrae_vinculos.em_modo_estrito()
+    importado = sebrae_novos.ler_existentes(sebrae_novos.caminhos_padrao(STATE_DIR).existentes, estrito=estrito)
     abertos = importado["abertos"] if importado else []
-    return sebrae_vinculos.vinculos_derivados(
-        abertos, report, _dashboard_endpoint_index() if abertos else None, sebrae_os_recusadas.ler_ou_vazio(STATE_DIR) if abertos else None,
-        manuais=_dashboard_manual_os_links() if abertos else (),
-    )
+    if not abertos:
+        return sebrae_vinculos.vinculos_derivados([], report)
+    indice = _dashboard_endpoint_index()
+    if indice is None and estrito:
+        raise DomainBusyError("A base de equipamentos ainda não foi carregada; os vínculos do Dashboard não puderam ser lidos.")
+    recusadas = sebrae_os_recusadas.ler(STATE_DIR) if estrito else sebrae_os_recusadas.ler_ou_vazio(STATE_DIR)
+    return sebrae_vinculos.vinculos_derivados(abertos, report, indice, recusadas, manuais=_dashboard_manual_os_links())
 
 
 def _dashboard_manual_os_links() -> List[Dict[str, Any]]:
     """Manual links only (no ``origem``), so a link derived from the Dashboard never feeds column E back."""
     try:
         data = json.loads((STATE_DIR / "os_chamados_vinculos.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
     except (OSError, ValueError):
+        if sebrae_vinculos.em_modo_estrito():
+            raise
         return []
     links = data.get("vinculos") if isinstance(data, dict) else None
     return [v for v in links.values() if isinstance(v, dict) and not v.get("origem")] if isinstance(links, dict) else []
+
+
+def _vinculos_os_efetivos() -> List[Dict[str, Any]]:
+    """Same links as ``GET /api/operacoes/chamados/vinculos-os`` (manual > finalizacao > dashboard), for the ticket note mirrored on the OS."""
+    manual = sebrae_vinculos.read_ticket_os_links(STATE_DIR / "os_chamados_vinculos.json")["vinculos"]
+    relatorio: Dict[str, Any] = {}
+
+    def report() -> Optional[Dict[str, Any]]:  # read once per call
+        if "valor" not in relatorio:
+            relatorio["valor"] = _dashboard_ticket_report()
+        return relatorio["valor"]
+
+    return sebrae_vinculos.vinculos_efetivos(
+        manual,
+        lambda: sebrae_vinculos.vinculos_da_finalizacao(
+            os_marcas_finalizacao.ler_marcas(os_marcas_finalizacao.caminho_marcas(STATE_DIR), _marcas_fontes()), report(),
+        ),
+        lambda: _dashboard_derived_os_links(report()),
+    )
 
 
 def _equipment_dossier_header(serial: str) -> Optional[Dict[str, Any]]:
@@ -2433,6 +2477,7 @@ operations_router = create_operations_router(
     dashboard_vinculos=_dashboard_derived_os_links,
     ticket_os_marks_file=lambda: os_marcas_finalizacao.caminho_marcas(STATE_DIR),
     ticket_os_marks_sources=_marcas_fontes,
+    sebrae_notes_dir=lambda: STATE_DIR,
     equipment_header=_equipment_dossier_header,
     sebrae_tickets=_sebrae_tickets,
     equipment_series_for_term=_equipment_series_for_term,
@@ -2663,6 +2708,8 @@ app.include_router(create_sebrae_dashboard_router(SebraeDashboardServices(
     vinculos_os=_dashboard_manual_os_links,
     indice_endpoint=_dashboard_endpoint_index,
     runner=get_chrome_automation_runner,
+    observacoes_os=lambda: STATE_DIR / "os_observacoes.json",
+    vinculos_efetivos=_vinculos_os_efetivos,
 )))
 
 

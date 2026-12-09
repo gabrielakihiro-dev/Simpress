@@ -682,3 +682,99 @@ test("OS sem relação: cabe de 320px a 1280px sem rolagem horizontal, com botõ
     expect(resultado.violations.map(v => `${v.id}: ${v.nodes.length}`), tema).toEqual([]);
   }
 });
+
+// ---- Observação do andamento igual no chamado (F5) e na OS vinculada (F6) (08/12/2026) ----
+// O servidor sincroniza os dois lados; aqui ele é simulado no navegador com um texto só para o grupo
+// UTIC-2026-1378 × OS 7285070 (série DEMO-SN-001). Nada é gravado no servidor de fixture.
+async function simularObservacaoVinculada(page) {
+  const grupo = { nota: "", puts: [] };
+  const vinculo = { fonte: "oracle", serie: "DEMO-SN-001", os: "7285070", ano: 2026, numero: "1378", origem: "manual", chamado: "UTIC-2026-1378" };
+  const comNota = valor => {
+    if (Array.isArray(valor)) valor.forEach(comNota);
+    else if (valor && typeof valor === "object") {
+      if (valor.numero === "UTIC-2026-1378") valor.observacao = grupo.nota;
+      Object.values(valor).forEach(comNota);
+    }
+  };
+  await page.route("**/api/operacoes/chamados/vinculos-os", route => route.request().method() === "GET"
+    ? route.fulfill({ json: { vinculos: [vinculo] } })
+    : route.fallback());
+  await page.route("**/api/sebrae/novos", async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const resposta = await route.fetch();
+    const dados = JSON.parse((await resposta.text()).replaceAll("7303022", "7285070"));
+    comNota(dados);
+    await route.fulfill({ response: resposta, json: dados });
+  });
+  await page.route("**/api/sebrae/chamados/*/observacao", route => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    grupo.nota = route.request().postDataJSON().observacao.trim();
+    grupo.puts.push({ lado: "F5", observacao: grupo.nota });
+    return route.fulfill({ json: { numero: "UTIC-2026-1378", observacao: grupo.nota, atualizado_em: "2026-12-08T09:00:00-03:00" } });
+  });
+  await page.route("**/api/operacoes/chamados/observacoes", route => {
+    const item = () => ({ serie: "DEMO-SN-001", os: "7285070", observacao: grupo.nota, atualizado_em: "2026-12-08T09:00:00-03:00" });
+    if (route.request().method() === "GET") return route.fulfill({ json: { observacoes: grupo.nota ? [item()] : [] } });
+    grupo.nota = route.request().postDataJSON().observacao.trim();
+    grupo.puts.push({ lado: "F6", observacao: grupo.nota });
+    return route.fulfill({ json: item() });
+  });
+  return grupo;
+}
+
+function caixaF5(page) {
+  return page.locator('#sebrae-novos-lista article.sebrae-chamado[data-numero="UTIC-2026-1378"] textarea[data-sebrae-observacao]');
+}
+
+async function abrirChamadoF5(page) {
+  await abrirAba(page, "#btn-sebrae-chamados-aba", "#btn-sebrae-chamados-menu", "Chamados");
+  await abrirItemAntigo(page.locator('#sebrae-novos-lista article.sebrae-chamado[data-numero="UTIC-2026-1378"]'));
+}
+
+function caixaF6(page) {
+  return page.locator('#cockpit-tickets-os tbody tr[data-serial="DEMO-SN-001"]').filter({ hasText: "7285070" })
+    .getByRole("textbox", { name: "Observação do andamento" }).first();
+}
+
+async function abrirOsF6(page) {
+  await abrirAba(page, "#btn-acompanhamento-chamados", "#btn-chamados-menu", "OS");
+  await mostrarSerieOs(page, "DEMO-SN-001");
+}
+
+test("Observação vinculada: o texto escrito no chamado (F5) aparece igual na OS (F6)", async ({ page }) => {
+  const grupo = await simularObservacaoVinculada(page);
+  await page.goto("/");
+  await abrirChamadoF5(page);
+  const salvo = page.waitForResponse(resposta => resposta.url().includes("/api/sebrae/chamados/") && resposta.request().method() === "PUT");
+  await caixaF5(page).fill("Aguardando peça sintética");
+  await caixaF5(page).dispatchEvent("change");
+  await salvo;
+  expect(grupo.puts).toEqual([{ lado: "F5", observacao: "Aguardando peça sintética" }]);
+
+  await abrirOsF6(page);
+  await expect(caixaF6(page)).toHaveValue("Aguardando peça sintética");
+});
+
+test("Observação vinculada: o texto escrito na OS (F6) aparece igual no chamado (F5) e na janela Chamado × OS", async ({ page }) => {
+  const grupo = await simularObservacaoVinculada(page);
+  await page.goto("/");
+  await abrirChamadoF5(page); // a F5 já carregada antes: precisa reler ao voltar
+  await expect(caixaF5(page)).toHaveValue("");
+
+  await abrirOsF6(page);
+  const caixa = caixaF6(page);
+  await caixa.click();
+  await page.keyboard.type("Técnico agendado sintético");
+  await expect(page.locator('#cockpit-tickets-os tbody tr[data-serial="DEMO-SN-001"] .sebrae-obs__feedback').first()).toHaveText("Salva.");
+  expect(grupo.puts.at(-1)).toEqual({ lado: "F6", observacao: "Técnico agendado sintético" });
+
+  await page.locator('#cockpit-tickets-os tbody tr[data-serial="DEMO-SN-001"] button.ticket-os-link-goto').first().click();
+  await expect(page.locator("#modal-chamado-os")).toBeVisible();
+  await expect(page.locator("#chamado-os-janela-chamado textarea")).toHaveValue("Técnico agendado sintético");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#modal-chamado-os")).toBeHidden();
+
+  await abrirChamadoF5(page);
+  await expect(caixaF5(page)).toHaveValue("Técnico agendado sintético");
+  expect(grupo.puts.filter(put => put.lado === "F5")).toEqual([]); // a F5 só releu, não regravou
+});

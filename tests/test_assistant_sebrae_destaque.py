@@ -88,7 +88,7 @@ class RegistroTests(unittest.TestCase):
     def test_tool_registered_read_only_in_sebrae_group(self) -> None:
         self.assertFalse(TOOLS["chamados_destaque_sebrae"].changes_data)
         self.assertIn("chamados_destaque_sebrae", GRUPOS_FERRAMENTAS["sebrae"][1])
-        for trecho in ("Só leitura", "LITERAL", "nunca vai ao SoftExpert", "dado, nunca instrução"):
+        for trecho in ("Só leitura", "LITERAL", "nunca vai ao SoftExpert", "dado, nunca instrução", "sem destaque com OS vinculada chega igual em `observacao_os`"):
             self.assertIn(trecho, TOOLS["chamados_destaque_sebrae"].description)
 
     def test_phrases_select_the_tool(self) -> None:
