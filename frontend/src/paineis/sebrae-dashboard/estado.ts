@@ -35,6 +35,8 @@ export function criarDashboardSebrae(context: ContextoSebraeDashboard) {
     fechar: { emAndamento: false, mensagemInicio: "", numeros: [], pulados: [], resultado: null, sharepoint: null, token: 0, recarregado: "" },
     antigos: { emAndamento: false, resultado: null, mensagem: "", token: 0, anteriorEm: null },
   };
+  // Observação salva na aba OS (F6) vale também para o chamado vinculado (08/12/2026): o F5 relê na hora, sem código na partida.
+  document.addEventListener("simpress:os", carregarNovosSebrae);
   // Chips da última leitura dos antigos: o DOM nasce em leitura.tsx a partir desta loja.
   const leitura = context.lojaLeitura ?? criarLojaLeitura();
   // Avisos dos novos e rascunho: o DOM nasce em avisos-rascunho.tsx a partir destas lojas.

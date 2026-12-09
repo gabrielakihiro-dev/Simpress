@@ -43,20 +43,22 @@ def _carregar(arquivo: Path) -> Dict[str, Any]:
     return dados
 
 
-def ler_observacoes(arquivo: Path) -> List[Dict[str, str]]:
+def ler_observacoes(arquivo: Path, com_chamado: bool = False) -> List[Dict[str, str]]:
+    """Entradas públicas; ``com_chamado`` junta o chamado que originou o texto (``""`` sem ele), só para ``observacoes_vinculadas``."""
     return [
         {
             "serie": str(item.get("serie") or ""),
             "os": str(item.get("os") or ""),
             "observacao": item["observacao"],
             "atualizado_em": str(item.get("atualizado_em") or ""),
+            **({"chamado": str(item.get("chamado") or "")} if com_chamado else {}),
         }
         for item in _carregar(arquivo).values()
     ]
 
 
-def salvar_observacao(arquivo: Path, serie: str, ordem_servico: str, texto: Any) -> Dict[str, str]:
-    """Grava sob lock; texto vazio remove a entrada."""
+def salvar_observacao(arquivo: Path, serie: str, ordem_servico: str, texto: Any, chamado: str = "") -> Dict[str, str]:
+    """Grava sob lock; texto vazio remove a entrada. ``chamado`` (gravação sincronizada) fica só no arquivo, fora do retorno."""
     chave = chave_os(serie, ordem_servico)
     observacao = validar_observacao(texto)
     entrada = {"serie": serie, "os": ordem_servico, "observacao": observacao, "atualizado_em": agora_iso() if observacao else ""}
@@ -64,7 +66,7 @@ def salvar_observacao(arquivo: Path, serie: str, ordem_servico: str, texto: Any)
         with lock_paths([arquivo]):
             dados = _carregar(arquivo)
             if observacao:
-                dados[chave] = entrada
+                dados[chave] = {**entrada, "chamado": chamado} if chamado else entrada
             else:
                 dados.pop(chave, None)
             arquivo.parent.mkdir(parents=True, exist_ok=True)

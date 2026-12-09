@@ -25,7 +25,7 @@ from core.errors import DomainBusyError, DomainConflictError, DomainValidationEr
 from core.config import REGIONAL_REPRESENTATIVE_DEFAULTS_FILE, REGIONAL_REPRESENTATIVES_FILE, format_size_limit
 from core.integrity import atomic_write_json, lock_paths
 from domains import (
-    local_setup, sebrae_credenciais, sebrae_dashboard_gravacao, sebrae_finalizacao as fin,
+    local_setup, observacoes_vinculadas, sebrae_credenciais, sebrae_dashboard_gravacao, sebrae_finalizacao as fin,
     sebrae_historico, sebrae_novos, sebrae_observacoes as obs, sebrae_os_recusadas,
 )
 from domains import sebrae_categoria  # noqa: F401 - reexportado: os testes fazem patch.object(rota_sebrae.sebrae_categoria, ...)
@@ -407,8 +407,10 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
 
     @router.put("/api/sebrae/chamados/{numero}/observacao")
     def definir_observacao(numero: str, payload: ObservacaoPayload):
-        """Anotação interna do chamado (salva automaticamente em disco, sem tocar SoftExpert nem Dashboard)."""
-        resultado = obs.salvar_observacao(_pasta_estado(), numero, payload.observacao)
+        """Anotação interna do chamado (salva automaticamente em disco, sem tocar SoftExpert nem Dashboard); vai igual às OS vinculadas."""
+        resultado = observacoes_vinculadas.salvar_pelo_chamado(
+            _pasta_estado(), services.observacoes_os() if services.observacoes_os else None, numero, payload.observacao, services.vinculos_efetivos,
+        )
         return JSONResponse(resultado, headers={"Cache-Control": "no-store"})
 
     @router.put("/api/sebrae/chamados/{numero}/os-recusada")
@@ -452,8 +454,8 @@ def create_sebrae_dashboard_router(services: SebraeDashboardServices) -> APIRout
 
     @router.get("/api/sebrae/observacoes")
     def listar_observacoes():
-        """Lista todas as anotações internas gravadas em disco."""
-        return JSONResponse({"observacoes": obs.ler_observacoes(_pasta_estado())}, headers={"Cache-Control": "no-store"})
+        """Lista as anotações internas, com o texto das OS vinculadas quando o chamado não tem o seu (nunca grava)."""
+        return JSONResponse({"observacoes": tela.observacoes_efetivas(services)}, headers={"Cache-Control": "no-store"})
 
     @router.post("/api/sebrae/chamados/{numero}/anexo")
     async def anexar_pdf(numero: str, file: UploadFile = File(...)):

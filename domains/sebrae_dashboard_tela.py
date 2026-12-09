@@ -12,8 +12,8 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 
 from core.errors import DomainBusyError
 from domains import (
-    sebrae_categoria, sebrae_categoria_ia, sebrae_credenciais, sebrae_cruzamento, sebrae_finalizacao as fin,
-    sebrae_novos, sebrae_observacoes as obs, sebrae_os_nova, sebrae_os_recusadas,
+    observacoes_vinculadas, sebrae_categoria, sebrae_categoria_ia, sebrae_credenciais, sebrae_cruzamento, sebrae_finalizacao as fin,
+    sebrae_novos, sebrae_os_nova, sebrae_os_recusadas,
 )
 from domains.assistant_lgpd import e_solicitante_sistema
 from domains.sebrae_chamados import extrair_numeros
@@ -33,10 +33,19 @@ class SebraeDashboardServices:
     apelidos: Callable[[], Mapping[str, str]] = lambda: {}  # SERIE -> apelido, só para exibir no cartão (nunca gravado)
     indice_endpoint: Callable[[], Optional[Mapping[str, Any]]] = lambda: None  # Endpoint index + Simpress base serials, only for the MacBook ``S`` equivalence in column E
     runner: Optional[Callable[[], ChromeAutomationRunner]] = None  # starts the ``fechar`` routine; without it nothing is finalized
+    observacoes_os: Optional[Callable[[], Path]] = None  # OS notes file (F6); without it the ticket note is not mirrored
+    vinculos_efetivos: Callable[[], Sequence[Mapping[str, Any]]] = lambda: ()  # manual > finalizacao > dashboard, only for the mirrored note (never column E)
 
 
 def pasta_estado(services: SebraeDashboardServices) -> Path:
     return fin.pasta_estado(services.caminhos().existentes)
+
+
+def observacoes_efetivas(services: SebraeDashboardServices) -> Dict[str, Dict[str, Any]]:
+    """Ticket notes with the text of the linked OS group (``observacoes_vinculadas``); never writes."""
+    return observacoes_vinculadas.ler_dos_chamados(
+        pasta_estado(services), services.observacoes_os() if services.observacoes_os else None, services.vinculos_efetivos,
+    )
 
 
 def relatorio(services: SebraeDashboardServices) -> Optional[Mapping[str, Any]]:
@@ -189,7 +198,7 @@ def abertos_com_sugestoes(
     os_novas = os_novas_dos_abertos(services, abertos, antigos, registros, sugestoes, relatorio_lido, indice)
     juntas = os_juntas_dos_abertos(services, abertos, relatorio_lido)
     finalizacao = fin.ler_estado(pasta_estado(services)) if abertos else {}
-    obs_map = observacoes if observacoes is not None else (obs.ler_observacoes(pasta_estado(services)) if abertos else {})
+    obs_map = observacoes if observacoes is not None else (observacoes_efetivas(services) if abertos else {})
     apelidos = uma_vez(leituras, "apelidos", services.apelidos) if abertos else {}
     com_senha = sebrae_credenciais.numeros(pasta_estado(services)) if abertos else frozenset()
     return [
@@ -200,7 +209,7 @@ def abertos_com_sugestoes(
          "leitura_softexpert": antigos.get(str(a.get("numero"))),
          "nao_encontrado_softexpert": str(a.get("numero")) in ausentes,
          "tem_credencial": str(a.get("numero")) in com_senha,  # only the flag; the value needs the click (GET .../credenciais)
-         "observacao": obs_map.get(str(a.get("numero") or ""), {}).get("observacao", ""),
+         "observacao": observacoes_vinculadas.texto_de(obs_map, a.get("numero")),
          "destaque": destacado(obs_map, a.get("numero")),
          **os_nova_e_sem_relacao(os_novas.get(str(a.get("numero")))),  # ``softexpert`` is the finalization state; this is the read data
          "os_juntas": juntas.get(str(a.get("numero") or "").strip(), []),  # "Manter as duas" (04/12/2026): OS ativas além da E
@@ -231,7 +240,7 @@ def sugestoes_categoria(
     """Sugestão de A, B e J de um chamado novo, só para exibir (nada é gravado); campo já preenchido não é sugerido.
 
     A (Responsável) vem só das regras locais (``sugerir_responsavel``): CLIENTE para usuário, acesso e software,
-    SIMPRESS para defeito de hardware; nunca vai à IA.
+    SIMPRESS para defeito de hardware (monitor é CLIENTE, salvo outro equipamento com defeito); nunca vai à IA.
 
     Com ``sugestor`` (IA opcional, desligada por padrão) só os chamados que ficaram em OUTRO são enviados, e a IA só
     troca OUTRO por outra categoria válida; o J da IA vale só se as regras locais não deram J.
@@ -302,7 +311,7 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
     novos_lidos = novos(services, caminhos, lancados, abertos_utic, importado["numeros_finalizados"]) if importado else None
     pasta = pasta_estado(services)
     finalizacao = fin.ler_estado(pasta) if (novos_lidos or importado) else {}
-    observacoes = obs.ler_observacoes(pasta) if (novos_lidos or importado) else {}
+    notas = observacoes_efetivas(services) if (novos_lidos or importado) else {}
     com_senha = sebrae_credenciais.numeros(pasta) if novos_lidos else frozenset()
     leituras: Dict[str, Any] = {}
     apelidos = uma_vez(leituras, "apelidos", services.apelidos) if novos_lidos else {}
@@ -313,14 +322,14 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
     opcoes_a = importado["listas"].get("A", []) if importado else []
     sugestor = sugestor_ia(nomes_pessoas, novos_lidos, importado) if (novos_lidos and ia) else None  # IA opcional: fora de qualquer trava de arquivo (ia=False)
     finalizados = [
-        {**f, "observacao": observacoes.get(str(f.get("numero") or ""), {}).get("observacao", ""),
-         "destaque": destacado(observacoes, f.get("numero"))}
+        {**f, "observacao": observacoes_vinculadas.texto_de(notas, f.get("numero")),
+         "destaque": destacado(notas, f.get("numero"))}
         for f in fin.finalizados_no_dashboard(pasta)
     ] if importado else []
     return {
         "importado": None if importado is None else {
             "versao": importado["versao"], "arquivo": importado["arquivo"], "importado_em": importado["importado_em"], "total": len(lancados),
-            "listas": importado["listas"], "abertos": abertos_com_sugestoes(services, importado["abertos"], observacoes, opcoes_a, leituras),
+            "listas": importado["listas"], "abertos": abertos_com_sugestoes(services, importado["abertos"], notas, opcoes_a, leituras),
             "finalizados": finalizados,
             "atualizavel": sebrae_novos.ler_planilha(sebrae_novos.caminho_planilha(caminhos), importado["sha256"]) is not None,
             "saida_pronta": sebrae_novos.caminho_saida(caminhos, NOME_ATUALIZADO).is_file(),
@@ -331,8 +340,8 @@ def estado_base(services: SebraeDashboardServices, nomes_pessoas: Callable[[], L
             "formulario": [
                 {**item, "apelido": apelido(apelidos, item["linha"].get("K")),
                  "softexpert": fin.publico(finalizacao.get(item["numero"])),
-                 "observacao": observacoes.get(item["numero"], {}).get("observacao", ""),
-                 "destaque": destacado(observacoes, item["numero"]),
+                 "observacao": observacoes_vinculadas.texto_de(notas, item["numero"]),
+                 "destaque": destacado(notas, item["numero"]),
                  "tem_credencial": item["numero"] in com_senha,
                  **sugestoes_categoria(item["linha"], opcoes_b, indice_categoria, sugestor, opcoes_a)}
                 for item in sebrae_novos.formulario(
