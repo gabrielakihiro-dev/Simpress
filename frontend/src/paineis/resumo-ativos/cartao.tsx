@@ -52,7 +52,7 @@ export function CartaoRegionais() {
     ? `Nenhum ativo de ${categoria.label} na base local.`
     : "A distribuição por cidade não está disponível.";
   const estadoBarras = carregando ? "carregando" : resultado ? (painel ? "pronto" : "erro") : undefined;
-  const linhas = mostradas.length ? ({ "--linhas": String(Math.ceil(mostradas.length / 2)) } as CSSProperties) : undefined;
+  const linhas = mostradas.length ? ({ "--linhas": String(Math.ceil(mostradas.length / 2)), "--linhas3": String(Math.ceil(mostradas.length / 3)) } as CSSProperties) : undefined;
 
   return (
     <div className="ck-cartao ck-regionais">
