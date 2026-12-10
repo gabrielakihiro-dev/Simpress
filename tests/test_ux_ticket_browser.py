@@ -270,10 +270,13 @@ class PreencherTests(unittest.TestCase):
         browser._preencher(telefone, "(41) 90000-0000", nome="telefone", digitado="41900000000")
         self.assertEqual(telefone.valor, "41900000000")
 
-    def test_alterar_endereco_fills_only_registro_and_requester(self):
+    def test_alterar_endereco_fills_registro_attachment_and_requester(self):
         pagina = Pagina()
         for campo, valor in (("selectIncidente", "Transporte"), ("selectMotivo", "Transferência Fisica de Equipamentos")):
             pagina.controles[f"ng-select:has(input#{campo}) .ng-value-label"] = Controle(texto=valor)
+        entrada = pagina.locator('input[type="file"]')
+        listado = pagina.get_by_text("planilha.xlsx")
+        entrada.set_input_files = lambda arquivo, **_k: (entrada.arquivos.append(arquivo), setattr(listado, "quantidade", 1))
         form = formulario(tipo=TIPO_ENDERECO, chamado_interno="12345678")
         browser.PortalTicketUXChrome(Contexto())._preencher_campos(pagina, form)
         self.assertEqual(pagina.controles[browser.DESCRICAO].valor, form.descricao)
@@ -282,7 +285,18 @@ class PreencherTests(unittest.TestCase):
         for seletor in ("input#atualizarCnpjInstalacao", "input#atualizarCnpjFaturamento"):
             self.assertNotIn(seletor, pagina.controles)
         self.assertEqual(pagina.controles["input#InputNumeroChamado"].valor, "")  # never typed
-        self.assertTrue(all(not controle.arquivos for controle in pagina.controles.values()))  # no attachment
+        # The workbook goes in memory through the single file input (user request of 09/12/2026).
+        self.assertEqual(entrada.arquivos, [{"name": "planilha.xlsx", "mimeType": browser.MIME_XLSX, "buffer": b"xlsx"}])
+        self.assertEqual(pagina.botoes, {})  # never clicks "Anexar documento"
+
+    def test_attachment_refuses_an_empty_or_too_big_workbook_with_distinct_messages(self):
+        pagina = Pagina()
+        for conteudo, mensagem in ((b"", "A planilha gerada veio vazia."),
+                                   (b"x" * (browser.ANEXO_MAX + 1), "A planilha gerada passa de 5 MB, o limite de anexo do UX.")):
+            with self.subTest(tamanho=len(conteudo)), self.assertRaises(ux_chamados.ErroUX) as erro:
+                browser.PortalTicketUXChrome._anexar(pagina, "planilha.xlsx", conteudo)
+            self.assertEqual((erro.exception.status, str(erro.exception)), (422, mensagem))
+        self.assertNotIn('input[type="file"]', pagina.controles)  # refused before touching the file input
 
 
 class EnviarTests(unittest.TestCase):
@@ -415,9 +429,9 @@ class ConferenciaFinalTests(unittest.TestCase):
             self.assertNotIn("Pessoa", str(erro.exception))
 
 
-    def test_alterar_endereco_checks_transporte_without_cep_cnpj_or_attachment(self):
-        # The Transferência Fisica form has no CEP, CNPJ or attachment; Nº interno stays empty on screen.
-        # The form still carries CNPJs, address and a file name: reading any of them would diverge.
+    def test_alterar_endereco_checks_transporte_and_the_attachment_without_cep_or_cnpj(self):
+        # The Transferência Fisica form has no CEP or CNPJ; Nº interno stays empty on screen; the workbook is attached
+        # (09/12/2026) and must be listed exactly once. The form still carries CNPJs and an address: reading them would diverge.
         form = formulario(tipo=TIPO_ENDERECO, chamado_interno="")
         pagina = Pagina()
         for campo, valor in (("selectIncidente", "Transporte"), ("selectMotivo", "Transferência Fisica de Equipamentos")):
@@ -426,10 +440,15 @@ class ConferenciaFinalTests(unittest.TestCase):
                                ("input#telefone", "41999990000"), ("input#InputNumeroChamado", "")):
             pagina.controles[seletor] = Controle(valor=valor)
         portal = browser.PortalTicketUXChrome(Contexto())
+        for vezes in (0, 2):  # missing or duplicated attachment blocks Finalizar
+            pagina.textos[form.arquivo_nome] = Controle(vezes)
+            with self.subTest(anexo=vezes), self.assertRaises(ux_chamados.ErroUX) as erro:
+                portal._conferir_tudo(pagina, "ABC123", "HP 250R G9", CEP, form)
+            self.assertEqual(erro.exception.status, 409)
+        pagina.textos[form.arquivo_nome] = Controle(1)
         portal._conferir_tudo(pagina, "ABC123", "HP 250R G9", CEP, form)
         for seletor in ("input#atualizarCnpjInstalacao", "input#atualizarCnpjFaturamento", "input#cep-novo-endereco"):
             self.assertNotIn(seletor, pagina.controles)
-        self.assertNotIn("planilha.xlsx", pagina.textos)
         # Atualização Cadastral left selected on screen is a divergence for this ticket.
         pagina.controles["ng-select:has(input#selectIncidente) .ng-value-label"] = Controle(texto=INCIDENTE)
         with self.assertRaises(ux_chamados.ErroUX) as erro:
@@ -442,6 +461,43 @@ class ContingenciaTests(unittest.TestCase):
         self.contexto = Contexto()
         self.portal = browser.PortalTicketUXChrome(self.contexto)
         self.portal._esperar_consulta = mock.Mock()
+
+    def test_alterar_endereco_without_a_single_file_input_never_reaches_finalizar(self):
+        # Zero or two input[type=file]: preencher fails (409) at the Anexo step on every try, the tab is never marked
+        # ready, and the following enviar refuses before the Finalizar click (the only path to it).
+        ambiente = mock.patch.dict(os.environ)
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+        os.environ.pop(ux_chamados.VAR_SEM_ENVIO, None)
+        form = formulario(tipo=TIPO_ENDERECO, chamado_interno="")
+        for quantidade in (0, 2):
+            with self.subTest(campos=quantidade):
+                pagina = Pagina()
+                self.contexto.pages[:] = [pagina]
+                for campo, valor in (("selectIncidente", "Transporte"), ("selectMotivo", "Transferência Fisica de Equipamentos")):
+                    pagina.controles[f"ng-select:has(input#{campo}) .ng-value-label"] = Controle(texto=valor)
+                entrada = pagina.controles['input[type="file"]'] = Controle(quantidade)
+                finalizar = pagina.get_by_role("button", name="Finalizar")
+
+                def ate_motivo(page, serial, aba, tipo):
+                    page.url = ORIGEM + browser.ROTA_ABRIR
+                    return "HP 250R G9"
+
+                self.portal._ate_motivo = ate_motivo
+                self.portal._conferir_equipamento = mock.Mock()
+                antes = mock.Mock()
+                with self.assertLogs(browser.logger, "WARNING"), self.assertRaises(ux_chamados.ErroUX) as erro:
+                    self.portal.preencher("ABC123", "HP 250R G9", "sessao", CEP, form)
+                self.assertEqual(erro.exception.status, 409)
+                self.assertIn('passo "Anexo"', str(erro.exception))
+                self.assertIsNone(self.portal._pronto)
+                self.assertEqual(entrada.arquivos, [])
+                with mock.patch.object(browser, "exigir_dados_cliente", return_value=("10101", "11.222.333/0001-81")), \
+                        self.assertRaises(ux_chamados.ErroUX) as erro:
+                    self.portal.enviar("sessao", antes)
+                self.assertEqual(erro.exception.status, 409)
+                antes.assert_not_called()
+                self.assertEqual(finalizar.cliques, 0)
 
     def test_alterar_endereco_picks_transporte_and_stops_without_cep(self):
         escolhas = []

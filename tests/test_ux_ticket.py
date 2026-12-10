@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from core.config import client_billing_cnpj
@@ -149,6 +149,12 @@ class TicketsUXTests(unittest.TestCase):
             "arquivo_nome": "Transferencia_ABC123_Curitiba-Pato_Branco.xlsx", "arquivo": b"xlsx", **alteracoes,
         })
 
+    def preparar_transporte(self, **alteracoes):
+        return self.servico.preparar_alterar_endereco(**{
+            "serial": "abc123", "arquivo_nome": "Transferencia_ABC123_Curitiba-PatoBranco.xlsx", "arquivo": b"xlsx",
+            **alteracoes,
+        })
+
     def executar(self, sessao, **alteracoes):
         return self.servico.executar(**{
             "session_id": sessao["session_id"], "serial": "ABC123", "descricao": "Atualizar o endereço do equipamento.",
@@ -180,9 +186,9 @@ class TicketsUXTests(unittest.TestCase):
         }), encoding="utf-8")
         esperado = {"nome": "Pessoa Exemplo", "email": "nome.exemplo@pr.sebrae.com.br", "telefone": "(41) 90000-0000"}
         self.assertEqual(self.preparar()["solicitante"], esperado)
-        self.assertEqual(self.servico.preparar_alterar_endereco(serial="abc123")["solicitante"], esperado)
+        self.assertEqual(self.preparar_transporte()["solicitante"], esperado)
         perfil.write_text("{não é json", encoding="utf-8")  # a broken profile never blocks the modal
-        self.assertEqual(self.servico.preparar_alterar_endereco(serial="abc123")["solicitante"], {"nome": "", "email": "", "telefone": ""})
+        self.assertEqual(self.preparar_transporte()["solicitante"], {"nome": "", "email": "", "telefone": ""})
 
     def test_ambiguous_address_returns_the_list_and_requires_an_exact_choice(self):
         self.portal.opcoes = [PATO_BRANCO, PATO_BRANCO.replace("BORTOT", "BORTOT II")]
@@ -327,9 +333,10 @@ class TicketsUXTests(unittest.TestCase):
         self.assertEqual(self.portal.envios, 0)
         self.assertEqual(len(self.historico()), 1)
 
-    def test_alterar_endereco_session_has_no_workbook_cnpj_or_internal_number(self):
-        sessao = self.servico.preparar_alterar_endereco(serial="abc123")
+    def test_alterar_endereco_session_keeps_the_workbook_without_cnpj_or_internal_number(self):
+        sessao = self.preparar_transporte()
         self.assertEqual((sessao["status"], sessao["tipo"], sessao["serial"]), ("preparado", ux_ticket.TIPO_ENDERECO, "ABC123"))
+        self.assertEqual(sessao["arquivo"], "Transferencia_ABC123_Curitiba-PatoBranco.xlsx")
         self.assertNotIn("cnpj_faturamento", sessao)
         self.assertEqual(self.portal.ceps, [])  # no Meus Endereços / CEP step
         with self.assertRaises(ux_chamados.ErroUX) as erro:
@@ -337,14 +344,26 @@ class TicketsUXTests(unittest.TestCase):
         self.assertEqual(erro.exception.status, 422)
         self.executar(sessao, chamado_interno="12345678")
         formulario = self.portal.formularios[-1]
-        self.assertEqual((formulario.tipo, formulario.chamado_interno, formulario.arquivo), (ux_ticket.TIPO_ENDERECO, "", b""))
+        # Anexo do Excel no ticket Transporte: pedido do usuário de 09/12/2026.
+        self.assertEqual(
+            (formulario.tipo, formulario.chamado_interno, formulario.arquivo_nome, formulario.arquivo),
+            (ux_ticket.TIPO_ENDERECO, "", "Transferencia_ABC123_Curitiba-PatoBranco.xlsx", b"xlsx"),
+        )
+
+    def test_alterar_endereco_refuses_an_empty_or_too_big_workbook_before_the_portal(self):
+        for arquivo, mensagem in ((b"", "A planilha gerada veio vazia."),
+                                  (b"x" * (ux_ticket.ANEXO_MAX + 1), "A planilha gerada passa de 5 MB, o limite de anexo do UX.")):
+            with self.subTest(tamanho=len(arquivo)), self.assertRaises(ux_chamados.ErroUX) as erro:
+                self.preparar_transporte(arquivo=arquivo)
+            self.assertEqual((erro.exception.status, str(erro.exception)), (422, mensagem))
+        self.assertEqual(self.portal.abas, {})
 
     def test_alterar_endereco_keeps_the_real_send_gates(self):
-        sessao = self.servico.preparar_alterar_endereco(serial="BRM551RN1Y")
+        sessao = self.preparar_transporte(serial="BRM551RN1Y")
         with self.assertRaises(ux_chamados.ErroUX) as erro:
             self.executar(sessao, serial="BRM551RN1Y", enviar=True, confirmado=True)
         self.assertEqual((erro.exception.status, str(erro.exception)), (422, ux_chamados.MSG_SERIE_TESTE))
-        sessao = self.servico.preparar_alterar_endereco(serial="abc123")
+        sessao = self.preparar_transporte()
         with self.assertRaises(ux_chamados.ErroUX) as erro:
             self.executar(sessao, enviar=True, confirmado=False)
         self.assertEqual((erro.exception.status, str(erro.exception)), (422, "O envio real do ticket exige confirmação."))
@@ -427,20 +446,51 @@ class RouterTests(unittest.TestCase):
         resposta = self.client.post("/api/ux/gerar-ticket/cancelar", json={"session_id": sessao["session_id"]})
         self.assertEqual(resposta.json(), {"status": "cancelado"})
 
-    def test_alterar_endereco_route_needs_only_the_series_and_never_builds_the_workbook(self):
-        resposta = self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json={"serial": "ABC123"})
+    def test_alterar_endereco_route_builds_the_workbook_and_attaches_it_to_the_session(self):
+        corpo = {campo: valor for campo, valor in self.corpo.items() if campo != "entrega_cep"}
+        resposta = self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json=corpo)
         self.assertEqual(resposta.status_code, 200, resposta.text)
         sessao = resposta.json()
-        self.assertEqual((sessao["status"], sessao["tipo"]), ("preparado", "endereco"))
-        self.gerar.assert_not_called()
+        self.assertEqual((sessao["status"], sessao["tipo"], sessao["arquivo"]),
+                         ("preparado", "endereco", "Transferencia_ABC123_A-B.xlsx"))
+        self.gerar.assert_called_once()
+        self.assertEqual(self.gerar.call_args.args[0].entrega_contato, "Pessoa")
+        self.assertEqual(self.gerar.call_args.args[1], Path("modelo.xlsx"))
         texto = (
             "Prezados,\n\nSolicito alteração do endereço do equipamento da Unidade de "
             "Curitiba/PR para Pato Branco/PR."
         )
         self.assertEqual(self.enviar(sessao, descricao=texto).json()["status"], "preenchido")
-        self.assertEqual(self.portal.formularios[-1].descricao, texto)
-        extra = self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json={"serial": "ABC123", "entrega_cnpj": "1"})
-        self.assertEqual(extra.status_code, 422)
+        formulario = self.portal.formularios[-1]
+        self.assertEqual((formulario.descricao, formulario.tipo), (texto, "endereco"))
+        self.assertEqual((formulario.arquivo_nome, formulario.arquivo), ("Transferencia_ABC123_A-B.xlsx", b"xlsx"))
+        self.assertEqual(self.client.post(
+            "/api/ux/gerar-ticket/preparar-alterar-endereco", json={**corpo, "conferido": "true"},
+        ).status_code, 422)  # strict boolean
+
+    def test_alterar_endereco_route_refuses_missing_workbook_fields_before_opening_the_portal(self):
+        corpo = {campo: valor for campo, valor in self.corpo.items() if campo != "entrega_cep"}
+        sem_contato = {campo: valor for campo, valor in corpo.items() if campo != "entrega_contato"}
+        self.assertEqual(self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json=sem_contato).status_code, 422)
+        self.assertEqual(self.client.post(
+            "/api/ux/gerar-ticket/preparar-alterar-endereco", json={"serial": "ABC123"},
+        ).status_code, 422)  # the old série-only body
+        self.gerar.assert_not_called()
+        mensagem = 'Preencha o campo obrigatório "Celular" para gerar a planilha oficial.'
+        self.gerar.side_effect = HTTPException(status_code=422, detail=mensagem)
+        resposta = self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json=corpo)
+        self.assertEqual((resposta.status_code, resposta.json()["detail"]), (422, mensagem))
+        self.assertEqual(self.portal.abas, {})  # no UX tab was opened
+
+    def test_alterar_endereco_route_refuses_extra_fields_and_control_characters_in_the_serie(self):
+        # Same guards as SeriePayload (routers/ux_chamados.py): unknown field or a série with a control character is 422.
+        corpo = {campo: valor for campo, valor in self.corpo.items() if campo != "entrega_cep"}
+        for nome, invalido in (("campo a mais", {**corpo, "inesperado": "x"}), ("BEL na série", {**corpo, "serial": "ABC\u0007123"})):
+            with self.subTest(nome):
+                resposta = self.client.post("/api/ux/gerar-ticket/preparar-alterar-endereco", json=invalido)
+                self.assertEqual(resposta.status_code, 422, resposta.text)
+        self.gerar.assert_not_called()
+        self.assertEqual(self.portal.abas, {})  # no UX tab was opened
 
     def test_transport_request_text_is_accepted_as_the_ticket_description_unchanged(self):
         # Default Registro of "Gerar ticket no UX" = the F2 "Texto para Transporte" (montarTextoSolicitacaoTransporte).

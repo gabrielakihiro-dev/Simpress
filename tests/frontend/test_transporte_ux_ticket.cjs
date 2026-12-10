@@ -323,7 +323,7 @@ test("Deslocamento é o padrão da Home e o Texto para Transporte fica no F2", (
   assert.doesNotMatch(html, /btn-copiar-resumo-cockpit/);
 });
 
-// Botões trocados em 23/11/2026: "Transporte" é o #btn-alterar-endereco (só série) e "Alterar Endereço" o #btn-gerar-planilha.
+// Botões trocados em 23/11/2026: "Transporte" é o #btn-alterar-endereco (anexa a planilha ao ticket desde 09/12/2026) e "Alterar Endereço" o #btn-gerar-planilha.
 test("the bar shows Transporte first and Alterar Endereço second, before Texto para Transporte", () => {
   const transporte = html.indexOf('id="btn-alterar-endereco"');
   const alterar = html.indexOf('id="btn-gerar-planilha"');

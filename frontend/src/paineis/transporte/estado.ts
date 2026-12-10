@@ -660,7 +660,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
   }
 
   // Registro of the "Alterar Endereço" button (workbook + Atualização Cadastral); short form, Retirada city to Entrega city.
-  // Also gates the "Transporte" button (#btn-alterar-endereco): série and both addresses, no workbook.
+  // Also gates the "Transporte" button (#btn-alterar-endereco), which attaches the workbook since 09/12/2026.
   function montarTextoAlterarEndereco(): TextoGerado {
     const retiradaEndereco = elemento("retirada-endereco").value.trim();
     const entregaEndereco = elemento("entrega-endereco").value.trim();
@@ -966,7 +966,7 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     montarTextoAlterarEndereco, serialAlterarEndereco, atualizarBotaoAlterarEndereco,
     atualizarPreviaTransporteCockpit,
     fecharModalTextoTransporte, copiarSerieAtual, copiarDadoLocalAtual, copiarDadoEntrega,
-    copiarTextoSolicitacaoTransporte, validarCamposObrigatoriosPlanilha, gerarPlanilhaExcel, resetarFormulario,
+    copiarTextoSolicitacaoTransporte, validarCamposObrigatoriosPlanilha, construirPayload, gerarPlanilhaExcel, resetarFormulario,
     prepararTransporte,
   };
 }

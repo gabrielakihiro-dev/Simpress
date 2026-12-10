@@ -186,7 +186,8 @@ const TABELA = {
     // atualizarResumoSerieTransferencia, ativarAbaTransferencia, atualizarEstadoCopiaCnpjEntrega, atualizarChipsUnidade,
     // handleUnidadeDestinoChange, adicionarObsChamado, recolherVisualizacoesModelosChamado, atualizarPreviaTransporteCockpit;
     // (2) devolve valor lido por quem chama (ux-ticket, ou a validação antes de gerar a planilha): montarTextoSolicitacaoTransporte,
-    // montarTextoAlterarEndereco, serialAlterarEndereco, validarCamposObrigatoriosPlanilha; (3) abrirAbaTransporteDoEquipamento
+    // montarTextoAlterarEndereco, serialAlterarEndereco, validarCamposObrigatoriosPlanilha, construirPayload (o botão
+    // Transporte manda o payload da planilha ao ticket UX, 09/12/2026); (3) abrirAbaTransporteDoEquipamento
     // (ativa a aba e foca o painel; só data-on-click a chama, mantida síncrona fora do escopo do E3-B4);
     // (4) controlarAbasTransferencia recebe $event e faz preventDefault e click sintético no mesmo turno do teclado;
     // (5) abrirHomeParaPesquisarEquipamento: o botão do banner de transferência vazia abre a Home e foca a busca no
@@ -197,7 +198,8 @@ const TABELA = {
       "controlarAbasTransferencia", "atualizarEstadoCopiaCnpjEntrega", "atualizarChipsUnidade",
       "handleUnidadeDestinoChange", "adicionarObsChamado", "recolherVisualizacoesModelosChamado",
       "montarTextoSolicitacaoTransporte", "montarTextoAlterarEndereco", "serialAlterarEndereco",
-      "atualizarPreviaTransporteCockpit", "validarCamposObrigatoriosPlanilha", "abrirHomeParaPesquisarEquipamento",
+      "atualizarPreviaTransporteCockpit", "validarCamposObrigatoriosPlanilha", "construirPayload",
+      "abrirHomeParaPesquisarEquipamento",
     ],
     assincronas: [
       "forcarSedePradoVelho", "trocarEquipamentoTransporte",

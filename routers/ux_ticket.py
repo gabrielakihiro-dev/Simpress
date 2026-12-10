@@ -25,9 +25,18 @@ class PrepararTicketPayload(TransferenciaPayload):
     conferido: StrictBool = False
 
 
-class PrepararAlterarEnderecoPayload(SeriePayload):
-    """"Transporte" button: only the série; no workbook, CNPJ or CEP (the Registro text comes in /enviar)."""
+class PrepararAlterarEnderecoPayload(TransferenciaPayload):
+    """"Transporte" button: the same body as /api/gerar-planilha (the workbook is built here and only attached to the
+    ticket, never downloaded or recorded as a transfer); no CEP (the Registro text comes in /enviar). Like SeriePayload,
+    it refuses unknown fields and a série with control characters."""
+    model_config = ConfigDict(extra="forbid")
+
     conferido: StrictBool = False
+
+    @field_validator("serial")
+    @classmethod
+    def normalizar_serie(cls, valor: str) -> str:
+        return SeriePayload.normalizar_serie(valor)
 
 
 class EscolherEnderecoPayload(SeriePayload):
@@ -79,9 +88,13 @@ def create_ux_ticket_router(servico: TicketsUX, template_provider: Callable[[], 
 
     @router.post("/preparar-alterar-endereco", response_model=None)
     def preparar_alterar_endereco(payload: PrepararAlterarEnderecoPayload) -> dict[str, Any] | JSONResponse:
-        resultado: dict[str, Any] | JSONResponse = executar(lambda: servico.preparar_alterar_endereco(
-            serial=payload.serial, conferido=payload.conferido,
-        ))
+        def acao() -> dict[str, Any]:
+            # Built before the portal is opened: a missing workbook field is a 422 with no UX tab (anexo autorizado em 09/12/2026).
+            nome, conteudo = gerar_planilha_transferencia_bytes(payload, template_provider())
+            return servico.preparar_alterar_endereco(
+                serial=payload.serial, arquivo_nome=nome, arquivo=conteudo, conferido=payload.conferido,
+            )
+        resultado: dict[str, Any] | JSONResponse = executar(acao)
         return resultado
 
     @router.post("/escolher-endereco", response_model=None)

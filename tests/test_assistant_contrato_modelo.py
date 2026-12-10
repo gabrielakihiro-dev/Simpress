@@ -18,8 +18,8 @@ SHA256_POR_SECAO = {
     "tool_schemas_false": "e167a0d37929839b6e4465fd7f068e7a934c32efe731c10818c1ed5132ae1559",
     "mensagens": "19a619dba6b20bcb78c39014b1cf35f59028959423a4f8f4ca7824a48d1f6576",
     "ferramentas_locais_ux": "9f553132586c39cedaadae3e17483b41168bf424d532d8dc21780f2ebef4b3ba",
-    "system_prompt": "28bba3bcb4aaa8df1d7a3ac5f596dfbb89ac94d9d712e745ceb8cfea13901845",
-    "montar_prompt": "ab19b4595db58793691f2618e77ec7867c162dae3f88b2392b7823981bfa6e32",
+    "system_prompt": "e0ba6b558cc6b3594ed4ae8ae0d37e968d4771b9a247635b1ce9c87999be1b6c",
+    "montar_prompt": "4f025d86c0c8e2a44c8e8d2c77d191e5754e0730dd83ae81c7f18a78456cbe5a",
     "membros": "5a49bf59566edae3dab62df09abd5caa09ca01341dac0d031b058d94f1fe0337",
     "assinaturas": "afdce359bcb6f19de64a8a55b66042bada4c7e9825068c22d3e0bd3466b3a443",
 }

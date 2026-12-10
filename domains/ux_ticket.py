@@ -1,7 +1,8 @@
 """Session and history for preparing the UX "Gerar ticket" from the Transporte tab.
 
 Two kinds (buttons swapped 23/11/2026): "Alterar Endereço" (Atualização Cadastral with the transfer workbook attached)
-and "Transporte" (Transporte / Transferência Fisica de Equipamentos, no workbook, CNPJ, CEP or Nº interno)."""
+and "Transporte" (Transporte / Transferência Fisica de Equipamentos with the transfer workbook attached since 09/12/2026;
+no CNPJ, CEP or Nº interno)."""
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
@@ -31,7 +32,7 @@ HISTORY_NAME = "ux_tickets_historico.json"
 INCIDENTE = "Atualização Cadastral"
 MOTIVO = "Alteração de Endereço ou Razão Social"
 TIPO_ATUALIZACAO = "atualizacao"  # button "Alterar Endereço" (workbook + Atualização Cadastral)
-TIPO_ENDERECO = "endereco"  # button "Transporte" (série only)
+TIPO_ENDERECO = "endereco"  # button "Transporte" (workbook + Transferência Fisica)
 # Incidente and Motivo per kind, exact UX labels ("Fisica" without accent, as the portal lists it).
 ESCOLHAS = {
     TIPO_ATUALIZACAO: (INCIDENTE, MOTIVO),
@@ -144,6 +145,14 @@ def enderecos_correspondentes(opcoes: list[str], endereco: str, cidade: str, cep
     return achados
 
 
+def _exigir_anexo(arquivo: bytes) -> None:
+    """Both kinds attach the workbook: empty or over the UX limit is refused before Chrome is touched."""
+    if not arquivo:
+        raise ErroUX(422, "A planilha gerada veio vazia.")
+    if len(arquivo) > ANEXO_MAX:
+        raise ErroUX(422, "A planilha gerada passa de 5 MB, o limite de anexo do UX.")
+
+
 def validar_descricao_ticket(descricao: str) -> str:
     texto = descricao.replace("\r\n", "\n").strip()
     if not texto or len(texto) > DESCRICAO_MAX or PLACEHOLDER.search(texto):
@@ -250,8 +259,7 @@ class TicketsUX:
             raise ErroUX(422, "O CEP informado não confere com o endereço da unidade de entrega.")
         if len(re.sub(r"\D", "", entrega_cnpj)) != 14:
             raise ErroUX(422, "Informe o CNPJ da unidade de entrega.")
-        if not arquivo or len(arquivo) > ANEXO_MAX:
-            raise ErroUX(422, "A planilha gerada passa de 5 MB, o limite de anexo do UX.")
+        _exigir_anexo(arquivo)
         aba = f"simpress-gerar-ticket-{uuid4().hex}"
         with self._conectar() as portal:
             historico = self._liberar_incerto(serial, conferido)
@@ -280,10 +288,14 @@ class TicketsUX:
                 "ultimo_envio": {"ticket": ultimo["ticket"], "data": ultimo["data"]} if ultimo else None,
             }
 
-    def preparar_alterar_endereco(self, *, serial: str, conferido: bool = False) -> dict[str, Any]:
-        """"Transporte" button: Transporte / Transferência Fisica in the UX; no workbook, CNPJ, CEP or address choice."""
+    def preparar_alterar_endereco(
+        self, *, serial: str, arquivo_nome: str, arquivo: bytes, conferido: bool = False,
+    ) -> dict[str, Any]:
+        """"Transporte" button: Transporte / Transferência Fisica in the UX with the workbook attached (09/12/2026);
+        no CNPJ, CEP or address choice."""
         serial = serial.strip().upper()
         exigir_dados_cliente()
+        _exigir_anexo(arquivo)
         aba = f"simpress-gerar-ticket-{uuid4().hex}"
         with self._conectar() as portal:
             historico = self._liberar_incerto(serial, conferido)
@@ -291,13 +303,13 @@ class TicketsUX:
             if not modelo.strip():
                 raise ErroUX(409, "O UX não mostrou o modelo do equipamento.")
             session_id = self._nova_sessao(Sessao(
-                serial, modelo, aba, "", "", (), "", "", b"", self._clock() + SESSION_TTL, TIPO_ENDERECO,
+                serial, modelo, aba, "", "", (), "", arquivo_nome, arquivo, self._clock() + SESSION_TTL, TIPO_ENDERECO,
             ))
             self._fechar_pendentes(portal)
             ultimo = self._ultimo(historico, serial, "enviado")
             return {
                 "status": "preparado", "tipo": TIPO_ENDERECO, "session_id": session_id, "serial": serial,
-                "modelo": modelo,
+                "modelo": modelo, "arquivo": arquivo_nome,
                 "solicitante": self.solicitante_padrao(),
                 "ultimo_envio": {"ticket": ultimo["ticket"], "data": ultimo["data"]} if ultimo else None,
             }

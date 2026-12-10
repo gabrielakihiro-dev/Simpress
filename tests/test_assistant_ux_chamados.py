@@ -139,6 +139,9 @@ class AssistantUXTests(unittest.TestCase):
                        "retirada e entrega"):
             self.assertIn(trecho, SYSTEM_PROMPT)
         self.assertNotIn("não tem mais o modelo", SYSTEM_PROMPT)
+        # Since 09/12/2026 the "Transporte" ticket also carries the workbook attachment.
+        self.assertIn("gera a planilha no servidor sem baixá-la e a anexa ao ticket", SYSTEM_PROMPT)
+        self.assertNotIn("sem planilha, CNPJ, CEP, anexo", SYSTEM_PROMPT)
 
     def test_other_message_while_preparing_cancels_it_and_goes_to_the_model(self):
         rotas = []

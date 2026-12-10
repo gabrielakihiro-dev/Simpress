@@ -207,7 +207,7 @@ class RefusalWithoutClientDataTests(ClientTestCase):
             )
         self.assertEqual((erro.exception.status, str(erro.exception)), (422, CLIENT_NOT_CONFIGURED))
         with self.assertRaises(ErroUX) as erro:
-            service.preparar_alterar_endereco(serial="abc123")
+            service.preparar_alterar_endereco(serial="abc123", arquivo_nome="Transferencia.xlsx", arquivo=b"xlsx")
         self.assertEqual(erro.exception.status, 422)
         with self.assertRaises(ErroUX) as erro:
             service.executar(

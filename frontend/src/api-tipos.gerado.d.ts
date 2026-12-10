@@ -959,6 +959,35 @@ export type PowerShellPayload = {
 
 export type PrepararAlterarEnderecoPayload = {
   "serial": string;
+  "descricao_equipamento"?: string;
+  "razao_social"?: string;
+  "contrato"?: string;
+  "retirada_cidade"?: string;
+  "retirada_cnpj"?: string;
+  "retirada_endereco"?: string;
+  "retirada_horario"?: string;
+  "retirada_almoco"?: string;
+  "retirada_pausa_duracao"?: string;
+  "retirada_tipo_acesso"?: string;
+  "retirada_acesso_obs"?: string;
+  "retirada_contato"?: string;
+  "retirada_email"?: string;
+  "retirada_telefone"?: string;
+  "retirada_obs"?: string;
+  "retirada_voltagem"?: string;
+  "entrega_cidade"?: string;
+  "entrega_cnpj": string;
+  "entrega_endereco": string;
+  "entrega_horario"?: string;
+  "entrega_almoco"?: string;
+  "entrega_pausa_duracao"?: string;
+  "entrega_tipo_acesso"?: string;
+  "entrega_acesso_obs"?: string;
+  "entrega_contato": string;
+  "entrega_email"?: string;
+  "entrega_telefone"?: string;
+  "entrega_obs"?: string;
+  "entrega_voltagem"?: string;
   "conferido"?: boolean;
 };
 
