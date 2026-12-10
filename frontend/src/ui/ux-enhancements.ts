@@ -26,16 +26,19 @@ export type UxWindow = Window & typeof globalThis & {
 export const REQUIRED_FIELDS: readonly Readonly<CampoObrigatorio>[] = Object.freeze([
   { id: "retirada-contato", label: "Nome do contato na retirada" },
   { id: "retirada-email", label: "E-mail do contato na retirada" },
-  { id: "retirada-telefone", label: "Celular da retirada" },
-  { id: "retirada-obs", label: "Observações da retirada" },
   { id: "entrega-email", label: "E-mail do destinatário" },
-  { id: "entrega-telefone", label: "Celular do destinatário" },
   { id: "entrega-horario", label: "Expediente da entrega" },
   { id: "entrega-almoco", label: "Almoço da entrega" },
   { id: "entrega-pausa-duracao", label: "Duração da pausa da entrega", conditional: true },
-  { id: "entrega-obs", label: "Observações da entrega" },
 ].map((campo: CampoObrigatorio) => Object.freeze(campo)));
-const REQUIRED_IDS = new Set(REQUIRED_FIELDS.map((field: CampoObrigatorio) => field.id));
+// Celular é opcional: vazio passa, mas preenchido é conferido no formato.
+export const OPTIONAL_PHONE_FIELDS: readonly Readonly<CampoObrigatorio>[] = Object.freeze([
+  { id: "retirada-telefone", label: "Celular da retirada" },
+  { id: "entrega-telefone", label: "Celular do destinatário" },
+].map((campo: CampoObrigatorio) => Object.freeze(campo)));
+const OPTIONAL_PHONE_IDS = new Set(OPTIONAL_PHONE_FIELDS.map((field: CampoObrigatorio) => field.id));
+const VALIDATED_FIELDS: readonly Readonly<CampoObrigatorio>[] = [...REQUIRED_FIELDS, ...OPTIONAL_PHONE_FIELDS];
+const REQUIRED_IDS = new Set(VALIDATED_FIELDS.map((field: CampoObrigatorio) => field.id));
 export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   required: "Campo obrigatório.",
   email: "E-mail em formato inválido.",
@@ -79,7 +82,7 @@ export function formatPhone(value?: unknown): string {
 
 export function fieldProblem(field?: { value?: unknown; type?: string; checkValidity?: () => boolean; id?: string } | null): string | null {
   if (!field) return null;
-  if (!String(field.value ?? "").trim()) return "required";
+  if (!String(field.value ?? "").trim()) return OPTIONAL_PHONE_IDS.has(String(field.id || "")) ? null : "required";
   if (field.type === "email" && typeof field.checkValidity === "function" && !field.checkValidity()) return "email";
   if (/-telefone$/.test(String(field.id || "")) && phoneProblem(field.value)) return "phone";
   return null;
@@ -139,7 +142,7 @@ export function isFieldActive(definition: CampoObrigatorio, field?: { required?:
 }
 
 export function listPendingFields(getElementById: (id: string) => HTMLElement | null): PendingField[] {
-  return REQUIRED_FIELDS.flatMap((definition: CampoObrigatorio) => {
+  return VALIDATED_FIELDS.flatMap((definition: CampoObrigatorio) => {
     const field = getElementById(definition.id) as UxFormField | null;
     if (!isFieldActive(definition, field)) return [];
     const problem = fieldProblem(field);
@@ -300,7 +303,7 @@ export function install(win: UxWindow): void {
   }
 
   function validateTouchedFields(): void {
-    REQUIRED_FIELDS.forEach((definition: CampoObrigatorio) => {
+    VALIDATED_FIELDS.forEach((definition: CampoObrigatorio) => {
       const field = byId(definition.id) as UxFormField | null;
       if (!field) return;
       const problem = isFieldActive(definition, field) ? fieldProblem(field) : null;
@@ -310,7 +313,7 @@ export function install(win: UxWindow): void {
   }
 
   function setTouched(touched: boolean): void {
-    REQUIRED_FIELDS.forEach(({ id }: CampoObrigatorio) => {
+    VALIDATED_FIELDS.forEach(({ id }: CampoObrigatorio) => {
       const field = byId(id);
       if (!field) return;
       if (touched) field.dataset.uxTouched = "true";

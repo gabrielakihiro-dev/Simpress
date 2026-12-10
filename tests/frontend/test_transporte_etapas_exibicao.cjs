@@ -11,8 +11,8 @@ const {
 } = require("../../frontend/src/paineis/transporte/etapas-exibicao.ts");
 
 const CAMPOS_VAZIOS = Object.fromEntries(CAMPOS_LIDOS.map(id => [id, ""]));
-const RETIRADA = { "retirada-contato": "Contato Teste", "retirada-email": "a@exemplo.invalid", "retirada-telefone": "(41) 90000-0000", "retirada-obs": "Obs" };
-const ENTREGA = { "select-unidade-destino": "102", "entrega-contato": "Destino Teste", "entrega-email": "b@exemplo.invalid", "entrega-telefone": "(41) 90000-0001", "entrega-obs": "Obs" };
+const RETIRADA = { "retirada-contato": "Contato Teste", "retirada-email": "a@exemplo.invalid" };
+const ENTREGA = { "select-unidade-destino": "102", "entrega-contato": "Destino Teste", "entrega-email": "b@exemplo.invalid" };
 const AGENDA = { "entrega-horario": "09:00:00 às 18:00:00", "entrega-almoco": "12:00:00", "entrega-pausa-duracao": "1h" };
 const leitura = (campos = {}, extra = {}) => ({
   serie: "", modelo: "", apelido: "", cidadeRetirada: "", cidadeEntrega: "", contrato: "",
@@ -46,7 +46,7 @@ test("checklist, passos e chips seguem as regras de texto", () => {
     { serie: "SN-1", modelo: "Modelo", apelido: "APEL", cidadeRetirada: "Origem", cidadeEntrega: "Destino", contrato: "123/2026" });
   const exibicao = comporExibicao(base, controle());
   assert.deepEqual(Object.fromEntries(CHAVES_CHECKLIST.map(c => [c, exibicao.checklist[c].selo])), {
-    equipamento: "ok", retirada: "ok", "retirada-obs": "ok", filial: "falta", destinatario: "falta", "entrega-obs": "falta", contrato: "ok", horarios: "automático",
+    equipamento: "ok", retirada: "ok", "retirada-obs": "opcional", filial: "falta", destinatario: "falta", "entrega-obs": "opcional", contrato: "ok", horarios: "automático",
   });
   assert.deepEqual(exibicao.passos, ["feito", "atual", "pendente"]);
   assert.deepEqual(exibicao.chips, {

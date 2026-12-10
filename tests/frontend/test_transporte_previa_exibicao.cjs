@@ -23,10 +23,10 @@ test("linhas sem dados: traço nas simples e [Rótulo] destacado nas obrigatóri
   const linhas = comporLinhas(leitura(), "");
   assert.deepEqual(Object.keys(linhas), [...CHAVES_LINHA]);
   for (const chave of ["equipment", "alias", "pickup", "pickup-cnpj", "access", "delivery", "cep", "delivery-cnpj"]) assert.equal(linhas[chave], VAZIO, chave);
-  assert.deepEqual(linhas.contact, [falta("Nome"), SEP, falta("Celular")]);
-  assert.deepEqual(linhas.recipient, [falta("Destinatário"), SEP, falta("Celular")]);
+  assert.deepEqual(linhas.contact, [falta("Nome")]);
+  assert.deepEqual(linhas.recipient, [falta("Destinatário")]);
   assert.deepEqual(linhas["delivery-hours"], [falta("Expediente"), SEP, falta("Almoço"), SEP, falta("Pausa")]);
-  assert.deepEqual(linhas.notes, [falta("Observações")]);
+  assert.equal(linhas.notes, VAZIO);
   // O horário sempre leva "almoço —" quando só o almoço está vazio: o texto é montado antes do filtro (comportamento mantido).
   assert.equal(linhas.hours, "almoço —");
 });
@@ -57,7 +57,7 @@ test("retirada, entrega, horário, acesso e CEP", () => {
   assert.equal(linhas["pickup-cnpj"], "00.000.000/0001-00");
   assert.deepEqual(linhas.contact, [texto("Contato"), SEP, texto("(41) 90000-0009")]);
   assert.deepEqual(linhas["delivery-hours"], [texto("08:00"), SEP, texto("12:00"), SEP, texto("1h")]);
-  assert.deepEqual(linhas.notes, [texto("Obs")]);
+  assert.equal(linhas.notes, "Obs");
   // Só o local ou só o endereço: sem separador sobrando.
   assert.equal(comporLinhas(leitura({ entregaLocal: "Cidade Beta" }), "").delivery, "Cidade Beta");
   assert.equal(comporLinhas(leitura({}, { "entrega-endereco": "Rua Beta, 20" }), "").delivery, "Rua Beta, 20");

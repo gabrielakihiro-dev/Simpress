@@ -46,14 +46,10 @@ def gerar_planilha_transferencia_bytes(payload: TransferenciaPayload, template_f
         ("entrega_endereco", "Endereço"),
         ("retirada_contato", "Nome do contato na retirada"),
         ("retirada_email", "E-mail do contato na retirada"),
-        ("retirada_telefone", "Celular"),
-        ("retirada_obs", "Observações"),
         ("entrega_contato", "Nome do Destinatário ou Representante"),
         ("entrega_email", "E-mail do Destinatário"),
-        ("entrega_telefone", "Celular"),
         ("entrega_horario", "Expediente da unidade de entrega"),
         ("entrega_almoco", "Horário de almoço da unidade de entrega"),
-        ("entrega_obs", "Observações"),
     )
     almoco_entrega_normalizado = unicodedata.normalize("NFD", payload.entrega_almoco)
     almoco_entrega_normalizado = almoco_entrega_normalizado.encode("ascii", "ignore").decode("ascii").casefold()
