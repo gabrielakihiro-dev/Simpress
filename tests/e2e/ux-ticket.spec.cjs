@@ -235,9 +235,9 @@ test("Transporte lights up with the série and both addresses, validates the wor
   await expect(modal).toBeHidden();
   await page.locator("#entrega-contato").fill(CONTATOS["entrega-contato"]);
   await alterar.click();
-  // The pickup contact comes prefilled from the fixture; the first empty workbook field is the pickup Observações.
-  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “Observações” para gerar a planilha oficial.");
-  await expect(page.locator("#retirada-obs")).toBeFocused();
+  // The pickup contact comes prefilled from the fixture; Observações is optional on Alterar Endereço (ea50bc7), so the next required field is the delivery e-mail.
+  await expect(page.locator("#toast-container")).toContainText("Preencha o campo obrigatório “E-mail do Destinatário” para gerar a planilha oficial.");
+  await expect(page.locator("#entrega-email")).toBeFocused();
   await expect(modal).toBeHidden();
   expect(chamadas).toEqual([]);
 
