@@ -542,12 +542,7 @@ test.describe("comportamento (só no desktop)", () => {
     expect(chamadasDe(ambiente, "POST", "/api/gerar-planilha")).toHaveLength(0);
 
     await page.locator("#select-unidade-destino").selectOption("unidade-maringa");
-    await gerar.click();
-    await esperarToast(page, "Preencha o campo obrigatório “Observações” para gerar a planilha oficial.");
-    expect(chamadasDe(ambiente, "POST", "/api/gerar-planilha")).toHaveLength(0);
-
-    await page.locator("#retirada-obs").fill("Retirada de teste");
-    await page.locator("#entrega-obs").fill("Entrega de teste");
+    // Celular e Observações são opcionais: só o destino preenche o que faltava.
     const portao = ambiente.segurar("planilha");
     const download = page.waitForEvent("download");
     await gerar.dblclick();

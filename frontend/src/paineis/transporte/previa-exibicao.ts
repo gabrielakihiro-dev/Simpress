@@ -105,13 +105,19 @@ export interface LojaPrevia extends SaidaPrevia {
 const campo = (campos: Readonly<Record<string, string>>, id: string): string => String(campos[id] ?? "").trim() || TEXTO_VAZIO;
 const unirSemVazios = (itens: readonly string[], separador: string): string => itens.filter(item => item && item !== TEXTO_VAZIO).join(separador) || TEXTO_VAZIO;
 
-// Campo obrigatório vazio aparece como [Rótulo] destacado, em vez de sumir da prévia.
-function comFaltas(campos: Readonly<Record<string, string>>, partes: readonly (readonly [string, string])[]): readonly Segmento[] {
+// Campo obrigatório vazio aparece como [Rótulo] destacado, em vez de sumir da prévia; o opcional (Celular) só aparece quando preenchido.
+function comFaltas(campos: Readonly<Record<string, string>>, partes: readonly (readonly [string, string])[], opcionais: readonly string[] = []): readonly Segmento[] {
   const segmentos: Segmento[] = [];
   partes.forEach(([id, rotulo]) => {
     const texto = campo(campos, id);
     if (segmentos.length) segmentos.push({ texto: " · ", falta: false });
     segmentos.push(texto !== TEXTO_VAZIO ? { texto, falta: false } : { texto: `[${rotulo}]`, falta: true });
+  });
+  opcionais.forEach(id => {
+    const texto = campo(campos, id);
+    if (texto === TEXTO_VAZIO) return;
+    if (segmentos.length) segmentos.push({ texto: " · ", falta: false });
+    segmentos.push({ texto, falta: false });
   });
   return segmentos;
 }
@@ -134,16 +140,16 @@ export function comporLinhas(leitura: LeituraPrevia, serieExibida: string): Read
     alias: String(equipamento?.apelido || "").trim() || TEXTO_VAZIO,
     pickup: unirSemVazios([leitura.retiradaLocal, campo(campos, "retirada-endereco")], " — "),
     "pickup-cnpj": campo(campos, "retirada-cnpj"),
-    contact: comFaltas(campos, [["retirada-contato", "Nome"], ["retirada-telefone", "Celular"]]),
+    contact: comFaltas(campos, [["retirada-contato", "Nome"]], ["retirada-telefone"]),
     // `almoço —` nunca é descartado: o texto é montado antes do filtro, como sempre foi.
     hours: [campo(campos, "retirada-horario"), `almoço ${campo(campos, "retirada-almoco")}`].filter(item => item !== TEXTO_VAZIO).join(" · ") || TEXTO_VAZIO,
     access: [campo(campos, "retirada-tipo-acesso"), campo(campos, "retirada-voltagem")].filter(item => item !== TEXTO_VAZIO).join(" · ") || TEXTO_VAZIO,
     delivery: unirSemVazios([leitura.entregaLocal, campo(campos, "entrega-endereco")], " — "),
     cep: leitura.cep.trim() || TEXTO_VAZIO,
     "delivery-cnpj": campo(campos, "entrega-cnpj"),
-    recipient: comFaltas(campos, [["entrega-contato", "Destinatário"], ["entrega-telefone", "Celular"]]),
+    recipient: comFaltas(campos, [["entrega-contato", "Destinatário"]], ["entrega-telefone"]),
     "delivery-hours": comFaltas(campos, [["entrega-horario", "Expediente"], ["entrega-almoco", "Almoço"], ["entrega-pausa-duracao", "Pausa"]]),
-    notes: comFaltas(campos, [["entrega-obs", "Observações"]]),
+    notes: campo(campos, "entrega-obs"),
   };
 }
 

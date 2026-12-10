@@ -255,8 +255,8 @@ const FALTA = rotulo => `<span class="ck-previa__falta">[${rotulo}]</span>`;
 const LINHAS_SEM_EQUIPAMENTO = {
   equipment: "—", alias: "—", pickup: "—", "pickup-cnpj": "—", contact: "Contato de Origem Teste · (41) 90000-0009",
   hours: "09:00:00 às 18:00:00 · almoço 12:00:00", access: "Elevador / Rampa / Térreo · Bivolt", delivery: "—", cep: "—",
-  "delivery-cnpj": "—", recipient: `${FALTA("Destinatário")} · ${FALTA("Celular")}`,
-  "delivery-hours": "09:00:00 às 18:00:00 · 12:00:00 · 1h", notes: FALTA("Observações"),
+  "delivery-cnpj": "—", recipient: FALTA("Destinatário"),
+  "delivery-hours": "09:00:00 às 18:00:00 · 12:00:00 · 1h", notes: "—",
 };
 const LINHAS_EQUIPAMENTO = {
   ...LINHAS_SEM_EQUIPAMENTO, equipment: "SN-TESTE-001 · Modelo de teste", alias: "PRTESTE001",
@@ -264,7 +264,7 @@ const LINHAS_EQUIPAMENTO = {
 };
 const LINHAS_UNIDADE = {
   ...LINHAS_EQUIPAMENTO, delivery: "Cidade Beta — Rua Beta, 20 - Centro - Cidade Beta/PR - CEP 80000-002", cep: "80000-002",
-  "delivery-cnpj": "22.222.222/0001-22", recipient: `Destinatario Teste · ${FALTA("Celular")}`,
+  "delivery-cnpj": "22.222.222/0001-22", recipient: "Destinatario Teste",
 };
 const LINHAS_PREENCHIDO = { ...LINHAS_UNIDADE, recipient: "Destinatario Teste · (41) 90000-0001", notes: "Entrega de teste" };
 const linhasDaPrevia = linhas => Object.entries(linhas).map(([chave, html]) => `${chave}=${html}`);
@@ -275,43 +275,45 @@ const BANNER_SELECIONADO = "selected|pronto|SN-TESTE-001|PRTESTE001|false|Modelo
 const ESTADO_INICIAL = {
   etapas: [
     etapa(1, { atual: true, estado: "falta", aberta: true, seg: SEG_ATUAL }),
-    etapa(2, { estado: "falta", seg: SEG_PENDENTE }),
+    etapa(2, { estado: "ok", seg: SEG_PENDENTE }),
     etapa(3, { estado: "falta", seg: SEG_PENDENTE }),
     etapa(4, { estado: "auto", seg: SEG_PENDENTE }),
   ],
   chips: CHIPS_SEM_EQUIPAMENTO,
-  chk: checklist({ equipamento: "falta", retirada: "ok", retiradaObs: "falta", filial: "falta", destinatario: "falta", entregaObs: "falta", contrato: "ok" }),
+  chk: checklist({ equipamento: "falta", retirada: "ok", retiradaObs: "opcional", filial: "falta", destinatario: "falta", entregaObs: "opcional", contrato: "ok" }),
   passos: ["atual/step", "pendente/null", "pendente/null"],
-  barra: "55|0.5454545454545454",
-  contagem: "6/11 campos|alerta",
+  barra: "71|0.7142857142857143",
+  contagem: "5/7 campos|alerta",
   previa: "Aguardando equipamento|empty|vazio|neutro",
   avatares: [AVATAR_RETIRADA, AVATAR_DESTINO_VAZIO, AVATAR_DESTINO_VAZIO],
   banner: BANNER_VAZIO,
-  status: "ready|Faltam 4 campos obrigatórios.",
-  pendente: "pending|4pendentes",
+  status: "ready|Falta 1 campo obrigatório.",
+  pendente: "pending|1pendente",
   botoes: "gerar.disabled=false|transporte.disabled=true",
   resumo: linhasDaPrevia(LINHAS_SEM_EQUIPAMENTO),
   locais: "#0|#0",
   passoSerie: "#0",
   copiarCnpj: "copiar-cnpj-entrega.disabled=true",
 };
+// Na carga, antes de recalcular com o contato de origem da configuração, a etapa 2 ainda aparece pendente.
+const ETAPAS_ANTES_DO_RECALCULO = ESTADO_INICIAL.etapas.map((e, i) => (i === 1 ? e.replace("estado=ok", "estado=falta").replace("selo=ok/ok", "selo=falta/falta") : e));
 const ESTADO_EQUIPAMENTO = {
   etapas: [
     etapa(1, { estado: "ok", seg: SEG_FEITO }),
-    etapa(2, { atual: true, estado: "ok", aberta: true, seg: SEG_ATUAL }),
-    etapa(3, { estado: "falta", seg: SEG_PENDENTE }),
+    etapa(2, { estado: "ok", seg: SEG_FEITO }),
+    etapa(3, { atual: true, estado: "falta", aberta: true, seg: SEG_ATUAL }),
     etapa(4, { estado: "auto", seg: SEG_PENDENTE }),
   ],
   chips: CHIPS_EQUIPAMENTO,
-  chk: checklist({ equipamento: "ok", retirada: "ok", retiradaObs: "ok", filial: "falta", destinatario: "falta", entregaObs: "falta", contrato: "ok" }),
+  chk: checklist({ equipamento: "ok", retirada: "ok", retiradaObs: "ok", filial: "falta", destinatario: "falta", entregaObs: "opcional", contrato: "ok" }),
   passos: ["feito/null", "atual/step", "pendente/null"],
-  barra: "64|0.6363636363636364",
-  contagem: "7/11 campos|alerta",
+  barra: "71|0.7142857142857143",
+  contagem: "5/7 campos|alerta",
   previa: "Selecione a entrega|pending|vazio|alerta",
   avatares: [AVATAR_RETIRADA, AVATAR_DESTINO_VAZIO, AVATAR_DESTINO_VAZIO],
   banner: BANNER_SELECIONADO,
   status: MSG_STATUS_CARREGADO,
-  pendente: "pending|3pendentes",
+  pendente: "pending|1pendente",
   botoes: "gerar.disabled=false|transporte.disabled=true",
   resumo: linhasDaPrevia(LINHAS_EQUIPAMENTO),
   locais: "Cidade Origem#1|#0",
@@ -322,14 +324,14 @@ const ESTADO_UNIDADE = {
   ...ESTADO_EQUIPAMENTO,
   etapas: [
     etapa(1, { estado: "ok", seg: SEG_FEITO }),
-    etapa(2, { atual: true, estado: "ok", aberta: true, seg: SEG_ATUAL }),
-    etapa(3, { estado: "falta", aberta: true, seg: SEG_PENDENTE }),
+    etapa(2, { estado: "ok", seg: SEG_FEITO }),
+    etapa(3, { atual: true, estado: "falta", aberta: true, seg: SEG_ATUAL }),
     etapa(4, { estado: "auto", seg: SEG_PENDENTE }),
   ],
   chips: CHIPS_UNIDADE,
-  chk: checklist({ equipamento: "ok", retirada: "ok", retiradaObs: "ok", filial: "ok", destinatario: "falta", entregaObs: "falta", contrato: "ok" }),
-  barra: "73|0.7272727272727273",
-  contagem: "8/11 campos|alerta",
+  chk: checklist({ equipamento: "ok", retirada: "ok", retiradaObs: "ok", filial: "ok", destinatario: "falta", entregaObs: "opcional", contrato: "ok" }),
+  barra: "86|0.8571428571428571",
+  contagem: "6/7 campos|alerta",
   previa: "Prévia atualizada|ready|pronto|ok",
   avatares: [AVATAR_RETIRADA, AVATAR_DESTINO, AVATAR_DESTINO],
   botoes: "gerar.disabled=false|transporte.disabled=false",
@@ -341,13 +343,13 @@ const ESTADO_PREENCHIDO = {
   ...ESTADO_UNIDADE,
   etapas: [
     etapa(1, { estado: "ok", seg: SEG_FEITO }),
-    etapa(2, { atual: true, estado: "ok", aberta: true, seg: SEG_ATUAL }),
-    etapa(3, { estado: "ok", aberta: true, seg: SEG_FEITO }),
+    etapa(2, { estado: "ok", seg: SEG_FEITO }),
+    etapa(3, { atual: true, estado: "ok", aberta: true, seg: SEG_ATUAL }),
     etapa(4, { estado: "auto", seg: SEG_FEITO }),
   ],
   chk: checklist({ equipamento: "ok", retirada: "ok", retiradaObs: "ok", filial: "ok", destinatario: "ok", entregaObs: "ok", contrato: "ok" }),
   barra: "100|1",
-  contagem: "11/11 campos|ok",
+  contagem: "7/7 campos|ok",
   pendente: "success|✓Campos completos",
   resumo: linhasDaPrevia(LINHAS_PREENCHIDO),
 };
@@ -463,9 +465,9 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     // entrega é recalculado pela atualização da lista).
     const semUnidade = await instantaneo(page);
     expect(semUnidade).toMatchObject({
-      // Neste teste o destinatário não foi preenchido: sem ele e sem o celular, a contagem fica em 7/11.
+      // Neste teste o destinatário não foi preenchido: sem ele, a contagem fica em 5/7 (celular e observações não contam).
       resumo: linhasDaPrevia({ ...LINHAS_UNIDADE, recipient: LINHAS_SEM_EQUIPAMENTO.recipient }), locais: ESTADO_UNIDADE.locais,
-      previa: ESTADO_UNIDADE.previa, contagem: "7/11 campos|alerta", banner: ESTADO_UNIDADE.banner, passoSerie: ESTADO_UNIDADE.passoSerie,
+      previa: ESTADO_UNIDADE.previa, contagem: "5/7 campos|alerta", banner: ESTADO_UNIDADE.banner, passoSerie: ESTADO_UNIDADE.passoSerie,
       copiarCnpj: "copiar-cnpj-entrega.disabled=true", botoes: ESTADO_UNIDADE.botoes,
     });
 
@@ -497,7 +499,7 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     // checklist, barra, contagem e chip mostram o estado "velho" (7 pendentes). Só o que não depende disso é fixado aqui;
     // o estado completo, já recalculado, é o de ESTADO_INICIAL (depois de Nova transferência).
     await expect.poll(() => instantaneo(page)).toMatchObject({
-      etapas: ESTADO_INICIAL.etapas, chips: ESTADO_INICIAL.chips, passos: ESTADO_INICIAL.passos, previa: ESTADO_INICIAL.previa,
+      etapas: ETAPAS_ANTES_DO_RECALCULO, chips: ESTADO_INICIAL.chips, passos: ESTADO_INICIAL.passos, previa: ESTADO_INICIAL.previa,
       banner: ESTADO_INICIAL.banner, botoes: ESTADO_INICIAL.botoes, locais: ESTADO_INICIAL.locais,
       passoSerie: ESTADO_INICIAL.passoSerie, copiarCnpj: ESTADO_INICIAL.copiarCnpj,
     });
@@ -534,22 +536,28 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
       return `${n}:${document.getElementById(`nlt-gatilho-${n}`).getAttribute("aria-expanded")}/${secao.dataset.atual}`;
     }).join(" "));
     const foco = () => page.evaluate(() => document.activeElement.id);
-    // Com equipamento carregado a etapa 2 é a atual e a única aberta.
-    await expect.poll(resumo).toBe("1:false/false 2:true/true 3:false/false 4:false/false");
+    // Com equipamento carregado e a retirada completa, a etapa 3 (entrega) é a atual e a única aberta.
+    await expect.poll(resumo).toBe("1:false/false 2:false/false 3:true/true 4:false/false");
 
     await page.locator("#nlt-gatilho-1").click();
-    await expect.poll(resumo).toBe("1:true/false 2:true/true 3:false/false 4:false/false");
+    await expect.poll(resumo).toBe("1:true/false 2:false/false 3:true/true 4:false/false");
     expect(await foco()).toBe("nlt-gatilho-1");
     await page.locator("#nlt-gatilho-1").click();
-    await expect.poll(resumo).toBe("1:false/false 2:true/true 3:false/false 4:false/false");
+    await expect.poll(resumo).toBe("1:false/false 2:false/false 3:true/true 4:false/false");
 
     // O chip de pendências abre a etapa do próximo campo pendente e leva o foco até ele.
     const chip = page.locator("#ux-pending-chip");
-    await expect(chip).toHaveAttribute("aria-label", "Ir ao próximo campo pendente: 3 pendentes. Próximo: E-mail do destinatário");
-    await expect(chip).toHaveAttribute("title", "3 campos pendentes. Próximo: E-mail do destinatário");
+    await expect(chip).toHaveAttribute("aria-label", "Ir ao próximo campo pendente: 1 pendente. Próximo: E-mail do destinatário");
+    await expect(chip).toHaveAttribute("title", "1 campo pendente. Próximo: E-mail do destinatário");
+    // Com a etapa 3 (entrega) fechada, o chip a reabre e leva o foco ao campo pendente.
+    await page.locator("#nlt-gatilho-3").click();
+    await expect.poll(resumo).toBe("1:false/false 2:false/false 3:false/true 4:false/false");
     await chip.click();
-    await expect.poll(resumo).toBe("1:false/false 2:true/true 3:true/false 4:false/false");
+    await expect.poll(resumo).toBe("1:false/false 2:false/false 3:true/true 4:false/false");
     expect(await foco()).toBe("entrega-email");
+
+    await page.locator("#nlt-gatilho-2").click();
+    await expect.poll(resumo).toBe("1:false/false 2:true/false 3:true/true 4:false/false");
 
     // "Voltar" da etapa 2 fecha a 2, abre a 1, marca-a como atual e foca o cabeçalho.
     await page.locator('#ck-passo-retirada [data-nlt-ir="1"]').click();
@@ -676,7 +684,7 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     expect(escritas(amb).map(c => c.caminho)).toEqual(["/api/gerar-planilha", "/api/gerar-planilha"]);
   });
 
-  test("validações antes de gerar: avisos exatos, foco no campo e nenhuma requisição", async ({ page }) => {
+  test("validações antes de gerar: avisos exatos, foco no campo, sem requisição até o fim e geração com opcionais vazios", async ({ page }) => {
     const amb = await preparar(page);
     const botao = page.locator("#btn-gerar-planilha");
     await abrirTransporte(page);
@@ -708,11 +716,18 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
     expect(await page.evaluate(() => document.activeElement.id)).toBe("entrega-email");
 
     await page.locator("#entrega-email").fill("destino.teste@exemplo.invalid");
-    await page.locator("#entrega-telefone").fill("");
-    await botao.click();
-    await esperarToast(page, "Preencha o campo obrigatório “Celular” para gerar a planilha oficial.");
+    // Até aqui nenhuma requisição saiu.
     expect(planilhas(amb)).toHaveLength(0);
     expect(escritas(amb)).toHaveLength(0);
+
+    // Celular e Observações da retirada e da entrega são opcionais: vazios, não bloqueiam a geração.
+    await page.locator("#entrega-telefone").fill("");
+    await page.locator("#entrega-obs").fill("");
+    await abrirEtapaTransporte(page, 2);
+    await page.locator("#retirada-telefone").fill("");
+    await page.locator("#retirada-obs").fill("");
+    await botao.click();
+    await expect.poll(() => planilhas(amb).length).toBe(1);
   });
 
   test("textos de transporte e botão Transporte: liberados só com os dois endereços", async ({ page }) => {
@@ -819,9 +834,9 @@ test.describe("Transporte (caracterização antes da conversão para React)", ()
       soNome: ["selected|pronto|AB-4||true|Nome: N|AB-4", "1/0"],
       nenhum: ["empty|vazio|||true|Nenhum equipamento selecionado.|", "1/0"],
       previaDuas: "0/2",
-      digitar: [`Obs síncrona|8/11 campos|alerta`, "0/1"],
-      apagar: [`${FALTA("Observações")}|7/11 campos|alerta`, "0/1"],
-      adicionar: ["Texto extra|8/11 campos|alerta", "Texto extra", "0/1"],
+      digitar: [`Obs síncrona|5/7 campos|alerta`, "0/1"],
+      apagar: ["—|5/7 campos|alerta", "0/1"],
+      adicionar: ["Texto extra|5/7 campos|alerta", "Texto extra", "0/1"],
     });
     // Abrir a aba Transporte relê o equipamento realmente selecionado e reescreve série, banner e descrição.
     await abrirTransporte(page);

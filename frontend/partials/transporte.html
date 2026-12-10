@@ -134,7 +134,7 @@
               </div>
               <div class="nl-campo"><input type="text" id="retirada-tipo-acesso" value="Elevador / Rampa / Térreo" class="nl-campo__inp" placeholder=" " /><label class="nl-campo__rot" for="retirada-tipo-acesso">Tipo de acesso</label></div>
               <div class="nl-campo"><input type="text" id="retirada-voltagem" value="Bivolt" class="nl-campo__inp" placeholder=" " /><label class="nl-campo__rot" for="retirada-voltagem">Voltagem</label></div>
-              <div class="nl-campo nlt-span-2"><input type="text" id="retirada-obs" required class="nl-campo__inp" placeholder="Ex: Notebook + kit na mochila" /><label class="nl-campo__rot" for="retirada-obs">Observações <span class="required-mark" aria-hidden="true">*</span></label></div>
+              <div class="nl-campo nlt-span-2"><input type="text" id="retirada-obs" class="nl-campo__inp" placeholder="Ex: Notebook + kit na mochila" /><label class="nl-campo__rot" for="retirada-obs">Observações</label></div>
             </div>
             <div class="nlt-resp" id="nlt-resp-retirada" role="group" aria-labelledby="nlt-resp-retirada-rot">
               <div class="nlt-resp__cab">
@@ -143,7 +143,7 @@
               </div>
               <div class="nl-campo"><input type="text" id="retirada-contato" required class="nl-campo__inp" autocomplete="name" placeholder=" " /><label class="nl-campo__rot" for="retirada-contato">Nome <span class="required-mark" aria-hidden="true">*</span></label></div>
               <div class="nl-campo"><input type="email" id="retirada-email" required class="nl-campo__inp" autocomplete="email" placeholder=" " /><label class="nl-campo__rot" for="retirada-email">E-mail <span class="required-mark" aria-hidden="true">*</span></label></div>
-              <div class="nl-campo"><input type="text" id="retirada-telefone" required class="nl-campo__inp ck-mono" inputmode="tel" autocomplete="tel" placeholder="(00) 9xxxx-xxxx" /><label class="nl-campo__rot" for="retirada-telefone">Celular <span class="required-mark" aria-hidden="true">*</span></label></div>
+              <div class="nl-campo"><input type="text" id="retirada-telefone" class="nl-campo__inp ck-mono" inputmode="tel" autocomplete="tel" placeholder="(00) 9xxxx-xxxx" /><label class="nl-campo__rot" for="retirada-telefone">Celular</label></div>
             </div>
           </div>
           <div class="nlt-rodape">
@@ -196,7 +196,7 @@
                 <div class="nl-campo"><select id="entrega-representante" data-on-change="handleRepresentanteRegionalChange" data-args='["entrega", "$value"]' class="nl-campo__inp" aria-label="Representante regional da unidade de entrega"></select><label class="nl-campo__rot" for="entrega-representante">Representante regional</label></div>
                 <button type="button" id="btn-editar-representante-entrega" class="ck-btn ck-btn--secundario ck-btn--sm" aria-haspopup="dialog" aria-controls="modal-representante-regional" aria-label="Editar representante regional da unidade de entrega" disabled data-on-click="abrirEdicaoRepresentanteRegional" data-args='["entrega"]'>Editar</button>
               </div>
-              <div class="nl-campo nlt-span-2"><textarea id="entrega-obs" required rows="2" class="nl-campo__inp" placeholder="Ex: Equipamento para nova contratação / Substituição preventiva..."></textarea><label class="nl-campo__rot" for="entrega-obs">Observações <span class="required-mark" aria-hidden="true">*</span></label></div>
+              <div class="nl-campo nlt-span-2"><textarea id="entrega-obs" rows="2" class="nl-campo__inp" placeholder="Ex: Equipamento para nova contratação / Substituição preventiva..."></textarea><label class="nl-campo__rot" for="entrega-obs">Observações</label></div>
               <div class="ck-obs-rapidas nlt-span-2" role="group" aria-label="Observações rápidas">
                 <button type="button" data-on-click="adicionarObsChamado" data-args='["Equipamento para colaborador(a) substituição preventiva."]' class="ck-btn ck-btn--secundario ck-btn--sm"><svg class="ck-ico ck-ico--xs" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>Substituição</button>
                 <button type="button" data-on-click="adicionarObsChamado" data-args='["Equipamento destinado ao onboarding de novo colaborador(a)."]' class="ck-btn ck-btn--secundario ck-btn--sm"><svg class="ck-ico ck-ico--xs" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>Novo colaborador</button>
@@ -210,7 +210,7 @@
               </div>
               <div class="nl-campo"><input type="text" id="entrega-contato" required class="nl-campo__inp" placeholder="Nome do destinatário" /><label class="nl-campo__rot" for="entrega-contato">Destinatário <span class="required-mark" aria-hidden="true">*</span></label></div>
               <div class="nl-campo"><input type="email" id="entrega-email" required class="nl-campo__inp" placeholder="nome@pr.sebrae.com.br" /><label class="nl-campo__rot" for="entrega-email">E-mail <span class="required-mark" aria-hidden="true">*</span></label></div>
-              <div class="nl-campo"><input type="text" id="entrega-telefone" required class="nl-campo__inp ck-mono" inputmode="tel" autocomplete="tel" placeholder="(00) 9xxxx-xxxx" /><label class="nl-campo__rot" for="entrega-telefone">Celular <span class="required-mark" aria-hidden="true">*</span></label></div>
+              <div class="nl-campo"><input type="text" id="entrega-telefone" class="nl-campo__inp ck-mono" inputmode="tel" autocomplete="tel" placeholder="(00) 9xxxx-xxxx" /><label class="nl-campo__rot" for="entrega-telefone">Celular</label></div>
             </div>
           </div>
           <div class="nlt-rodape">
@@ -274,10 +274,10 @@
         <ul class="nlt-checklist" id="nlt-checklist" aria-label="Checklist da transferência">
           <li class="nlt-chk" id="nlt-chk-equipamento" data-estado="falta"><span class="nlt-chk__rot">Equipamento</span><span class="nlt-selo" data-estado="falta">falta</span></li>
           <li class="nlt-chk" id="nlt-chk-retirada" data-estado="falta"><span class="nlt-chk__rot">Retirada · contato</span><span class="nlt-selo" data-estado="falta">falta</span></li>
-          <li class="nlt-chk" id="nlt-chk-retirada-obs" data-estado="falta"><span class="nlt-chk__rot">Retirada · observações</span><span class="nlt-selo" data-estado="falta">falta</span></li>
+          <li class="nlt-chk" id="nlt-chk-retirada-obs" data-estado="opcional"><span class="nlt-chk__rot">Retirada · observações</span><span class="nlt-selo" data-estado="opcional">opcional</span></li>
           <li class="nlt-chk" id="nlt-chk-filial" data-estado="falta"><span class="nlt-chk__rot">Filial de destino</span><span class="nlt-selo" data-estado="falta">falta</span></li>
-          <li class="nlt-chk" id="nlt-chk-destinatario" data-estado="falta"><span class="nlt-chk__rot">Destinatário · E-mail · Celular</span><span class="nlt-selo" data-estado="falta">falta</span></li>
-          <li class="nlt-chk" id="nlt-chk-entrega-obs" data-estado="falta"><span class="nlt-chk__rot">Entrega · observações</span><span class="nlt-selo" data-estado="falta">falta</span></li>
+          <li class="nlt-chk" id="nlt-chk-destinatario" data-estado="falta"><span class="nlt-chk__rot">Destinatário · E-mail</span><span class="nlt-selo" data-estado="falta">falta</span></li>
+          <li class="nlt-chk" id="nlt-chk-entrega-obs" data-estado="opcional"><span class="nlt-chk__rot">Entrega · observações</span><span class="nlt-selo" data-estado="opcional">opcional</span></li>
           <li class="nlt-chk" id="nlt-chk-contrato" data-estado="falta"><span class="nlt-chk__rot">Contrato</span><span class="nlt-selo" data-estado="falta">falta</span></li>
           <li class="nlt-chk" id="nlt-chk-horarios" data-estado="auto"><span class="nlt-chk__rot">Horários</span><span class="nlt-selo" data-estado="auto">automático</span></li>
         </ul>

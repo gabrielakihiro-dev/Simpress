@@ -175,9 +175,9 @@ Equipamento com apelido `Backup <Cidade>` (por exemplo `Backup Curitiba 03`) usa
 ## 6. Gerar uma transferência
 
 1. Na **Home**, pesquise o equipamento e selecione-o. Confira os dados do cartão (modelo, série, localidade).
-2. Abra manualmente a aba **Transporte** no menu lateral. A aba tem quatro etapas (Equipamento, Retirada, Entrega e Agenda); a primeira incompleta abre sozinha e as outras ficam recolhidas, com um resumo e o selo ok, falta ou automático.
+2. Abra manualmente a aba **Transporte** no menu lateral. A aba tem quatro etapas (Equipamento, Retirada, Entrega e Agenda); a primeira incompleta abre sozinha e as outras ficam recolhidas, com um resumo e o selo ok, falta ou automático. Como nome e e-mail do contato de retirada vêm da configuração local, a etapa Retirada já costuma estar completa e a primeira incompleta a abrir é a Entrega.
 3. Revise **origem** (retirada) e **destino** (entrega): CNPJ, endereço e contatos. O **Catálogo de unidades** ajuda a preencher.
-4. Preencha todos os campos obrigatórios: série; CNPJ e endereço de retirada e entrega; nome, e-mail e telefone do contato de retirada; observações da retirada; nome, e-mail e telefone do destinatário; horário, almoço e observações da entrega (e a duração da pausa, se o escritório fechar para o almoço). Botões como **+ Substituição** inserem observações prontas.
+4. Preencha todos os campos obrigatórios: série; CNPJ e endereço de retirada e entrega; nome e e-mail do contato de retirada; nome e e-mail do destinatário; horário e almoço da entrega (e a duração da pausa, se o escritório fechar para o almoço). Celular e observações da retirada e da entrega são opcionais (desde 09/12/2026); o celular, se preenchido, precisa ter DDD e número. Botões como **+ Substituição** inserem observações prontas.
 5. Clique em **Transporte** (antigo **Gerar Planilha**), o botão principal da coluna **Pré-visualização**. O arquivo é baixado pelo navegador. Se faltar um campo obrigatório numa etapa recolhida, a etapa abre sozinha e o campo recebe o foco.
 6. Abra a planilha baixada e confira os dados antes de encaminhá-la.
 

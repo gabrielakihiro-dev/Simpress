@@ -76,8 +76,8 @@ O `#tab-panel-retirada-entrega` vira um grid de 3 colunas:
 - Botão `Editar` (`#btn-editar-representante-retirada`) ao lado do select: abre o modal `#modal-representante-regional` (`Salvar`, `Restaurar padrão`, `Cancelar`) e grava só a alteração da cidade em `config/representantes_regionais.json` (local, fora do Git). O padrão (nome, e-mail e telefone; o código guarda só cidades e horários) vem do arquivo local `data/state/representantes_regionais_padrao.json`, e a cidade sem nome efetivo aparece como `Não definido ainda`. Se esse arquivo estiver inválido, a tela avisa uma vez (toast) e `Salvar` é recusado (503) sem gravar nada, até corrigi-lo (13/11/2026). Mesmo botão na Entrega: `#btn-editar-representante-entrega`.
 - Nome (`#retirada-contato`) — obrigatório (*)
 - E-mail (`#retirada-email`) — obrigatório (*)
-- Celular (`#retirada-telefone`) — obrigatório (*), font-mono
-- Observações (`#retirada-obs`) — obrigatório (*)
+- Celular (`#retirada-telefone`) — opcional desde 09/12/2026 (sem *; preenchido, o formato é conferido), font-mono
+- Observações (`#retirada-obs`) — opcional desde 09/12/2026 (sem *)
 
 #### IDs preservados
 
@@ -118,11 +118,11 @@ Mantenha o `#select-unidade-destino` no DOM (pode ficar `hidden`) para que o JS 
 - Representante regional (`#entrega-representante`)
 - Destinatário (`#entrega-contato`) — obrigatório (*)
 - E-mail (`#entrega-email`) — obrigatório (*)
-- Celular (`#entrega-telefone`) — obrigatório (*), font-mono
+- Celular (`#entrega-telefone`) — opcional desde 09/12/2026 (sem *; preenchido, o formato é conferido), font-mono
 - Expediente (`#entrega-horario`) — obrigatório (*)
 - Almoço (`#entrega-almoco`) — obrigatório (*)
 - Pausa (`#entrega-pausa-duracao`) — obrigatório (*)
-- Observações (`#entrega-obs`) — obrigatório (*)
+- Observações (`#entrega-obs`) — opcional desde 09/12/2026 (sem *; o selo da checklist mostra "opcional" quando vazio)
 
 #### Chips de observação rápida
 

@@ -794,13 +794,9 @@ export function criarFormularioTransferencia(context: ContextoTransferencia) {
     const campos = [
       { id: "retirada-contato", nome: "Nome do contato na retirada" },
       { id: "retirada-email", nome: "E-mail do contato na retirada" },
-      { id: "retirada-telefone", nome: "Celular" },
-      { id: "retirada-obs", nome: "Observações" },
       { id: "entrega-email", nome: "E-mail do Destinatário" },
-      { id: "entrega-telefone", nome: "Celular" },
       { id: "entrega-horario", nome: "Expediente da unidade de entrega" },
-      { id: "entrega-almoco", nome: "Horário de almoço da unidade de entrega" },
-      { id: "entrega-obs", nome: "Observações" }
+      { id: "entrega-almoco", nome: "Horário de almoço da unidade de entrega" }
     ];
     if (!app.entregaAlmocoNaoFecha()) {
       campos.push({ id: "entrega-pausa-duracao", nome: "Duração da pausa da unidade de entrega" });

@@ -1692,6 +1692,26 @@ class WorkflowIntegrityTests(unittest.TestCase):
         self.assertEqual(generated_workbook["Transferência"]["J31"].value, "")
         generated_workbook.close()
 
+    def test_transfer_sheet_is_generated_with_empty_mobile_phone_and_observations(self):
+        template = make_transfer_template(self.input_dir / "modelo-opcionais-ficticio.xlsx")
+        payload = make_transfer_payload(retirada_telefone="", retirada_obs="", entrega_telefone="", entrega_obs="")
+        with patch.object(main, "TEMPLATE_FILE", template):
+            response = main.gerar_planilha(payload)
+
+        self.assertEqual(response.status_code, 200)
+        output_path = self.root / "opcionais-vazios-ficticio.xlsx"
+        output_path.write_bytes(asyncio.run(_collect_stream(response)))
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Unknown extension is not supported and will be removed")
+            generated_workbook = openpyxl.load_workbook(output_path, data_only=False)
+        sheet = generated_workbook["Transferência"]
+        self.assertEqual(sheet["B8"].value, "SERIE-FICTICIA")
+        self.assertEqual(sheet["B25"].value, "EQUIPAMENTO FICTICIO")
+        self.assertFalse(sheet["J23"].value)
+        self.assertFalse(sheet["J35"].value)
+        self.assertFalse(sheet["B37"].value)
+        generated_workbook.close()
+
     def test_non_latin_serial_still_yields_a_valid_download_name(self):
         template = make_transfer_template(self.input_dir / "modelo-serial-unicode-ficticio.xlsx")
         with patch.object(main, "TEMPLATE_FILE", template):
