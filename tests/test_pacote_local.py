@@ -182,6 +182,7 @@ class AllowlistTests(unittest.TestCase):
             "data/state/dashboard_agendamento.json", "data/state/inventory_update_idempotency.json",
             "data/state/assinatura_tecnico.svg", "data/state/sebrae_historico.json", "data/state/sebrae_os_recusadas.json",
             "data/state/sebrae_excel_diario.json", "data/state/sebrae_categoria_indice.json",
+            "config/modelos_chamado.json", "data/state/usuarios_manuais/usuarios_manuais_datas.json",
         ]
         faltando = [
             rel for rel in [f"data/state/{nome}" for nome in literais] + conhecidos
@@ -191,6 +192,8 @@ class AllowlistTests(unittest.TestCase):
         self.assertEqual(faltando, [])
         self.assertIn("data/planilhas_entrada/_modelos/transferencia.xlsx", ALLOWLIST)
         self.assertIn("data/state/usuarios_manuais/usuarios_pendencias.json", ALLOWLIST)
+        self.assertIn("config/modelos_chamado.json", ALLOWLIST)
+        self.assertIn("data/state/usuarios_manuais/usuarios_manuais_datas.json", ALLOWLIST)
 
     def test_allowlist_so_json_e_xlsx_e_sem_sobreposicao_com_fora(self):
         self.assertTrue(all(rel.endswith((".json", ".xlsx")) for rel in ALLOWLIST))
@@ -303,6 +306,7 @@ class ValidacaoTests(PacoteLocalBase):
         self.recusa(montar_zip({cliente_rel(): b'{"cnpj_faturamento": "11.111.111/1111-11"}'}),
                     f"conteúdo inválido em {Path(cliente_rel()).name}")  # só o nome, nunca o caminho
         self.recusa(montar_zip({CHAMADOS: b'{"chamados": {}}'}), "conteúdo inválido em historico_chamados.json")
+        self.recusa(montar_zip({"config/modelos_chamado.json": b"[]"}), "conteúdo inválido em modelos_chamado.json")
         self.recusa(montar_zip({"data/planilhas_entrada/EquipamentosDetalhes_atual.xlsx": b"PK nada"}),
                     "conteúdo inválido em EquipamentosDetalhes_atual.xlsx")
 
@@ -477,6 +481,22 @@ class RestaurarTests(PacoteLocalBase):
         self.assertEqual(resposta.status_code, 200, resposta.text)
         self.assertEqual(resposta.json()["apagados"], 1)
         self.assertEqual(self.estado(), self.alterado)  # volta exato, inclusive apagar o que não existia
+
+    def test_modelos_de_chamado_e_datas_de_usuarios_manuais_vao_e_voltam(self):
+        modelos, datas = "config/modelos_chamado.json", "data/state/usuarios_manuais/usuarios_manuais_datas.json"
+        originais = {modelos: {"deslocamento": {"rotulo": "Padrão", "texto": "texto sintético"}},
+                     datas: {"SERIE1": {"usuario": "Usuario Sintetico", "informado_em": "2026-01-02T00:00:00-03:00"}}}
+        for rel, dados in originais.items():
+            self.gravar(rel, dados)
+        nome = self.client.post("/api/pacote-local/exportar").json()["arquivo"]
+        with zipfile.ZipFile(self.pasta / nome) as pacote:
+            self.assertTrue({modelos, datas} <= set(pacote.namelist()))
+        for rel in originais:
+            (self.base / rel).unlink()
+        resposta = self.restaurar(nome, self.previa(nome).json()["preview_token"])
+        self.assertEqual(resposta.status_code, 200, resposta.text)
+        for rel, dados in originais.items():
+            self.assertEqual(json.loads((self.base / rel).read_bytes()), dados)
 
     def test_desfazer_que_apaga_o_cadastro_publica_estado_vazio(self):
         detalhes = "data/planilhas_entrada/EquipamentosDetalhes_atual.xlsx"
