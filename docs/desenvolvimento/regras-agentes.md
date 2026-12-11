@@ -207,7 +207,7 @@ git checkout main
 - Conferência:
   - `git status` deve listar só os `*-win32.png` esperados como modified.
   - Abra uma imagem e veja a mudança visual pretendida antes do commit.
-  - Nunca use `git add .` ou `git add -A`: arquivos locais como `config/modelos_chamado.json` e `data/state/...` aparecem como untracked e não entram.
+  - Nunca use `git add .` ou `git add -A`: arquivos locais como `data/state/...` aparecem como untracked e não entram.
 - Não toca `data/`: o teste usa a fixture com dados sintéticos na porta 8765.
 - Exemplo real: PRs #407 (Prontidão, `react-bf3`, 4 capturas `prontidao-aberta-*`) e #409 (Dossiê, `react-g3`, 6 capturas `dossie-*`), em 27/11/2026.
 

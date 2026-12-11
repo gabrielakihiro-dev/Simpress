@@ -185,6 +185,8 @@ desfazer-*.zip
 /config/cliente.json
 # Local per-city edits of the regional representatives (names, e-mails, phones).
 /config/representantes_regionais.json
+# Local Chamado manual templates (free text that may hold personal data); carried by the Pacote local, never by Git.
+/config/modelos_chamado.json
 # Quarantine copies of unreadable local JSON files (quarantine_corrupt_file); same personal data as the original, any folder.
 *.corrompido-*.json
 

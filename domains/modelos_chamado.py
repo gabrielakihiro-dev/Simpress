@@ -1,7 +1,8 @@
 """Padrões editados dos modelos do Chamado manual (Home F1): nome da aba e texto, por modelo.
 
-Grava só ``config/modelos_chamado.json``, versionado de propósito: o que o usuário salva como padrão vai junto no
-próximo commit. Sem o arquivo (ou sem o modelo nele) vale o texto do HTML (``frontend/partials/card-equipamento.html``).
+Grava só ``config/modelos_chamado.json``, arquivo local fora do Git (pode ter dado pessoal): o que o usuário salva como
+padrão vai junto no Pacote local (``domains/pacote_local.py``). Sem o arquivo (ou sem o modelo nele) vale o texto do
+HTML (``frontend/partials/card-equipamento.html``).
 Os ids dos modelos são fixos; só o nome visível e o texto mudam. Nenhum log leva nome ou texto.
 """
 

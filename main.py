@@ -1650,7 +1650,7 @@ app.include_router(create_lembretes_router(STATE_DIR / "lembretes.json"))
 app.include_router(create_coleta_pecas_router(
     COLETA_PECAS_MODEL_FILE, COLETA_PECAS_PADROES_FILE, COLETA_PECAS_HISTORICO_FILE,
 ))
-# Versionado de propósito: o padrão salvo pelo usuário entra no próximo commit.
+# Arquivo local, fora do Git (.gitignore): o padrão salvo pelo usuário vai para outro computador pelo Pacote local.
 app.include_router(create_modelos_chamado_router(BASE_DIR / "config" / "modelos_chamado.json"))
 app.include_router(create_assinatura_tecnico_router(STATE_DIR / "assinatura_tecnico.svg"))
 
