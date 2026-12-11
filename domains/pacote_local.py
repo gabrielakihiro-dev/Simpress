@@ -42,9 +42,13 @@ from domains.history_annotations import _validated_annotation_record
 from domains.history_restore import sha256_file
 from domains.local_setup import cnpj_valido
 from domains.sebrae_finalizacao import validar_numero, validar_pdf
+from domains.user_changes import manual_user_dates_file
 from domains.user_holds import holds_file
 
 logger = logging.getLogger(__name__)
+
+
+MODELOS_CHAMADO_FILE = BASE_DIR / "config" / "modelos_chamado.json"  # sem constante em core/config.py
 
 
 def _rel(path: Path) -> str:
@@ -66,6 +70,7 @@ ALLOWLIST: tuple[str, ...] = tuple(_rel(path) for path in (
     config.MODIFIED_APELIDOS_FILE,
     config.MANUAL_USERS_FILE,
     holds_file(config.MANUAL_USERS_FILE),  # decisões pendentes de usuário, par de usuarios_manuais.json
+    manual_user_dates_file(config.MANUAL_USERS_FILE),  # datas dos usuários manuais, par de usuarios_manuais.json
     config.ENTRA_USERS_FILE,
     config.MANUAL_PERSON_NAMES_FILE,
     config.REMOVED_ENDPOINT_HOSTNAMES_FILE,
@@ -84,6 +89,7 @@ ALLOWLIST: tuple[str, ...] = tuple(_rel(path) for path in (
     config.COLETA_PECAS_PADROES_FILE,
     config.COLETA_PECAS_HISTORICO_FILE,
     # Sem constante em core/config.py: os mesmos nomes que main.py e os domínios usam.
+    MODELOS_CHAMADO_FILE,  # padrões do Chamado manual (Home F1): rótulo e texto livre
     STATE_DIR / "ux_solicitante.json",
     STATE_DIR / "os_observacoes.json",
     STATE_DIR / "os_chamados_vinculos.json",
@@ -740,6 +746,8 @@ def _json_valido(rel: str, valor: Any) -> bool:
             return False
         if not isinstance(valor.get("series_sebrae_fora", []), list):
             return False
+    elif rel == _rel(MODELOS_CHAMADO_FILE):
+        return isinstance(valor, dict)
     elif rel == _rel(config.TICKET_REPORT_FILE):
         # Mesma checagem de check_startup_ticket_report (domains/readiness.py).
         return isinstance(valor, dict) and isinstance(valor.get("chamados"), list)
