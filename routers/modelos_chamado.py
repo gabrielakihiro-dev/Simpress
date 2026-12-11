@@ -1,4 +1,4 @@
-"""API local dos padrões do Chamado manual (Home F1): ``config/modelos_chamado.json`` (versionado)."""
+"""API local dos padrões do Chamado manual (Home F1): ``config/modelos_chamado.json`` (local, fora do Git)."""
 import logging
 from pathlib import Path
 from typing import Any

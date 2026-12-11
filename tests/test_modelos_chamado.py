@@ -1,6 +1,7 @@
 """Padrões do Chamado manual (Home F1): ``config/modelos_chamado.json``. Só pasta temporária e textos sintéticos."""
 
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from core import config as app_config
 from routers.modelos_chamado import create_modelos_chamado_router
 
 
@@ -62,6 +64,12 @@ class ModelosChamadoTests(unittest.TestCase):
     def test_ignora_chaves_desconhecidas(self) -> None:
         self.arquivo.write_text(json.dumps({"x": {"rotulo": "X"}, "deslocamento": {"rotulo": "D", "texto": 3}}), encoding="utf-8")
         self.assertEqual(self.cliente.get("/api/modelos-chamado").json(), {"modelos": {"deslocamento": {"rotulo": "D", "texto": ""}}})
+
+    def test_arquivo_local_esta_fora_do_git(self) -> None:
+        ignorado = subprocess.run(
+            ["git", "check-ignore", "-q", "config/modelos_chamado.json"], cwd=app_config.BASE_DIR, check=False,
+        )
+        self.assertEqual(ignorado.returncode, 0)
 
 
 if __name__ == "__main__":

@@ -127,6 +127,7 @@ Antes de iniciar o servidor, a limpeza recupera transações e considera tempor�
 | Lotes de nomes do Microsoft Entra | `data/state/entrada_usuarios_entra` | Fila local do CSV de usuários do Entra (`pendentes`, `processadas`, `falhas`, com `_resultado.json`); fora do Git. |
 | `assistente_*.json` | `data/state` | Conversas (só texto mascarado), notas e lembretes, instruções permanentes e o interruptor da busca na web do assistente; fora do Git. |
 | `representantes_regionais.json` | `config` | Alterações por cidade dos representantes regionais do SEBRAE/PR; fora do Git. |
+| `modelos_chamado.json` | `config` | Nome e texto padrão dos modelos do Chamado manual (Home F1), salvos por **Salvar como padrão**; fora do Git; vai para outro computador pelo Pacote local. |
 | `representantes_regionais_padrao.json` | `data/state` | Nome, e-mail e telefone padrão dos 22 representantes (o código guarda só cidades e horários); fora do Git. Modelo fictício: `config/representantes_regionais_padrao.exemplo.json`. |
 | `outlook_modelo_cabo_padrao.json` | `data/state` | Opcional: destinatários, assunto e corpo reais do Modelo 1 de e-mail pelo Outlook (só leitura; sem ele vale o padrão genérico do código); fora do Git. Modelo fictício: `config/outlook_modelo_cabo_padrao.exemplo.json`. |
 | `.env` | raiz do projeto | Chaves e modelos do assistente (OpenRouter e, opcionalmente, DeepSeek); fora do Git. Modelo em `.env.example`. |

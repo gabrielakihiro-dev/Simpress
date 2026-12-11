@@ -1,7 +1,7 @@
 import { apiRota } from "../../api";
 
 // Chamado manual (Home F1): renomear a aba ativa e "Salvar como padrão". O padrão salvo vai para
-// config/modelos_chamado.json (versionado: entra no próximo commit). Sem padrão salvo, valem o nome e o texto do HTML.
+// config/modelos_chamado.json (local, fora do Git; vai pelo Pacote local). Sem padrão salvo, valem o nome e o texto do HTML.
 // O padrão de cada modelo fica no próprio DOM: nome em data-rotulo-padrao da aba, texto no defaultValue da área.
 type Avisar = (mensagem: string, tipo: string) => void;
 
