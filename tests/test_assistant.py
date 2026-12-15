@@ -1955,6 +1955,53 @@ class SinaisOsToolTests(unittest.TestCase):
         self.assertFalse(por_serie["SIN012"]["OS800"]["entregue"])
         self.assertTrue(all(type(v["entregue"]) is bool for sinais in por_serie.values() for v in sinais.values()))
 
+    def test_divergent_series_gives_the_delivered_badge_only_to_oracle_os_created_until_the_delivery(self) -> None:
+        etapa = {"chave": "entregue", "data": "10/12/2026"}
+        antes, depois = "09/12/2026 08:00", "11/12/2026 08:00"
+        extra = [
+            {"serie": "DIV001", "relacao": "divergente", "simpress": {"ordens_servico": ["OS700"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS699", "aberta_no_oracle": True, "data_criacao": antes}]},
+            {"serie": "DIV002", "relacao": "divergente", "simpress": {"ordens_servico": ["OS710"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS709", "aberta_no_oracle": False, "data_criacao": antes}]},
+            {"serie": "DIV003", "relacao": "divergente", "simpress": {"ordens_servico": ["OS720"], "etapa_atual": {"chave": "producao", "data": "10/12/2026"}},
+             "oracle": [{"ordem_servico": "OS719", "aberta_no_oracle": True, "data_criacao": antes}]},
+            {"serie": "DIV004", "relacao": "divergente", "simpress": {"ordens_servico": ["OS730"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS729", "aberta_no_oracle": True, "data_criacao": depois}]},
+            {"serie": "DIV005", "relacao": "divergente", "simpress": {"ordens_servico": ["OS740"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS739", "aberta_no_oracle": True}, {"ordem_servico": "OS738", "aberta_no_oracle": True, "data_criacao": "sem data"}]},
+            {"serie": "DIV006", "relacao": "divergente", "simpress": {"ordens_servico": ["OS750"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS749", "aberta_no_oracle": True, "data_criacao": "10/12/2026 23:59"}]},
+            {"serie": "DIV007", "relacao": "divergente", "simpress": {"ordens_servico": ["OS780"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS779", "aberta_no_oracle": True, "data_criacao": "2026-12-11T08:00:00"}]},
+            {"serie": "CONF01", "relacao": "conferida", "simpress": {"ordens_servico": ["OS760"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS759", "aberta_no_oracle": True, "data_criacao": antes}]},
+        ]
+        dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=extra)).listar_chamados_abertos()
+        por_serie = {c["serie"]: c["sinais_os"] for c in dados["chamados"]}
+        self.assertIs(por_serie["DIV001"]["OS699"]["entregue"], True)
+        self.assertIs(por_serie["DIV002"]["OS709"]["entregue"], True)
+        self.assertIs(por_serie["DIV003"]["OS719"]["entregue"], False)
+        self.assertIs(por_serie["DIV004"]["OS729"]["entregue"], False)  # created after the delivery day
+        self.assertIs(por_serie["DIV005"]["OS739"]["entregue"], False)  # no data_criacao
+        self.assertIs(por_serie["DIV005"]["OS738"]["entregue"], False)  # unreadable data_criacao
+        self.assertIs(por_serie["DIV006"]["OS749"]["entregue"], True)  # same day counts
+        self.assertIs(por_serie["DIV007"]["OS779"]["entregue"], False)  # ISO date after the delivery day
+        self.assertIs(por_serie["CONF01"]["OS759"]["entregue"], False)  # explicit "conferida" with another Oracle number
+        self.assertEqual(sorted(o for o in dados["os_pendentes_finalizar"] if o in {"OS699", "OS709", "OS719", "OS729", "OS739", "OS738", "OS749", "OS759", "OS779"}), ["OS699", "OS749"])
+
+    def test_pending_list_survives_the_cut_of_a_big_answer_sent_to_the_model(self) -> None:
+        etapa = {"chave": "entregue", "data": "10/12/2026"}
+        extra = [{"serie": f"GRD{n:03d}", "simpress": {}, "oracle": [{"ordem_servico": f"OS8{n:03d}{k:03d}", "aberta_no_oracle": False, "dias_aberta": 5} for k in range(40)]}
+                 for n in range(20)]
+        extra.append({"serie": "PEN900", "simpress": {"ordens_servico": ["OS7901"], "etapa_atual": etapa}, "oracle": [{"ordem_servico": "OS7901", "aberta_no_oracle": True}]})
+        model = FakeModel(calls(call("listar_chamados_abertos")), text("ok"))
+        conversation, _ = make_conversation(model, ChamadosOsSimpress(relatorio_extra=extra))
+        conversation.enviar_mensagem("quais estão pendentes para finalizar?")
+        conteudo = model.sent[1][-1]["content"]
+        self.assertIn("Resposta grande", conteudo)  # the cut did happen
+        self.assertIn("os_pendentes_finalizar", conteudo)
+        self.assertIn("OS7901", conteudo)
+
     def test_pending_to_finalize_covers_all_tickets_past_the_list_cut(self) -> None:
         etapa = {"chave": "entregue", "data": "10/12/2026"}
         extra = [{"serie": f"FIL{n:03d}", "simpress": {}, "oracle": [{"ordem_servico": f"OS9{n:03d}", "aberta_no_oracle": False}]} for n in range(25)]
@@ -2002,7 +2049,8 @@ class SinaisOsToolTests(unittest.TestCase):
         self.assertIn("aberta_no_oracle", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("`entregue`", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("`entregue` true e `aberta_no_oracle` true", SYSTEM_PROMPT)
-        self.assertIn("a mesma série aparece em duas sub-abas", SYSTEM_PROMPT)
+        self.assertIn("a OS do Oracle criada até o dia da entrega herda o selo `Entregue` do pedido da série", SYSTEM_PROMPT)
+        self.assertIn("a mesma série pode aparecer em duas sub-abas", SYSTEM_PROMPT)
         self.assertIn("Pendente para Finalizar", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("A tela tem três sub-abas, nesta ordem: `Abertas` (abre nela), `Pendente para Finalizar` e `Finalizadas`", SYSTEM_PROMPT)
         self.assertIn("aberta_no_oracle", SYSTEM_PROMPT)

@@ -14,6 +14,7 @@ interface SolicitacaoOracleRelatorio {
   envio_tecnico?: unknown;
   dias_aberta?: unknown;
   aberta_no_oracle?: unknown;
+  data_criacao?: unknown;
   solicitacao?: unknown;
   descricao?: unknown;
 }
@@ -60,6 +61,7 @@ interface LinhaOsOracle {
   envioTecnico: boolean;
   diasAberta: number | null;
   abertaOracle: boolean;
+  entregue?: string;
   descricao?: string;
   descricaoBusca?: string;
 }
@@ -246,7 +248,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
   const statusOs = (section: HTMLElement): HTMLElement => osExternas.get(section)?.status || section.querySelector<HTMLElement>(".ticket-summary-status")!;
   // OS finalizada = marca ativa para a série+OS (a mesma regra do selo "Chamado finalizado"); marcas null (leitura falhou) = tudo em Abertas.
   const marcaAtivaOs = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, os: unknown) => Boolean(marcas?.get(osObsKey(serie, os))?.some(marca => marca?.ativa));
-  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data) ou marca ativa vai para Finalizadas, com ou sem vínculo UTIC, exceto se
+  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data; em série divergente, também a OS do Oracle criada até o dia da entrega) ou marca ativa vai para Finalizadas, com ou sem vínculo UTIC, exceto se
   // ainda estiver entregue e aberta no Oracle (snapshot atual): aí é "Pendente para Finalizar", mesmo com marca. OS que some do Oracle ou fecha lá vai para Finalizadas.
   function situacaoDaOs(marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, order: OrdemAgrupada): SituacaoOs {
     return order.entregue ? (order.abertaOracle ? "pendentes" : "finalizadas") : marcaAtivaOs(marcas, serie, order.os) ? "finalizadas" : "abertas";
@@ -718,6 +720,9 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     return labels.join(" + ") || "Fonte não informada";
   }
 
+  // Dia como AAAAMMDD de "DD/MM/AAAA ..."; NaN quando ilegível.
+  const diaDe = (valor: unknown): number => { const m = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(String(valor)); return m ? +(m[3] + m[2] + m[1]) : NaN; };
+
   function collectTicketOsRows(report: RelatorioOs | null | undefined): LinhaOsBruta[] {
     const rows: LinhaOsBruta[] = [];
     (Array.isArray(report?.chamados) ? report.chamados : []).forEach(ticket => {
@@ -736,13 +741,16 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         rows.push({ fonte: "simpress", serie, os, descricao: "", entregue });
       });
 
+      const limite = ticket?.relacao === "divergente" ? diaDe(entregue) : NaN;
       const oracleByOrder = new Map<string, LinhaOsOracle>();
       (Array.isArray(ticket?.oracle) ? ticket.oracle : []).forEach(request => {
         const os = String(request?.ordem_servico || "").trim();
         const key = orderKey(os);
         if (!key) return;
-        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false });
+        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false, entregue: "" });
         const group = oracleByOrder.get(key)!;
+        // Série divergente: a OS do Oracle só herda o selo se foi criada até o dia da entrega (sem data legível, não herda).
+        if (diaDe(request?.data_criacao) <= limite) group.entregue = entregue;
         if (request?.envio_tecnico === true) group.envioTecnico = true;
         if (request?.aberta_no_oracle === true) group.abertaOracle = true;
         const dias = request?.dias_aberta;
@@ -788,7 +796,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         group.ordens.push(order);
       }
       if (!order.fontes.includes(record.fonte)) order.fontes.push(record.fonte);
-      if (record.fonte === "simpress" && record.entregue) order.entregue = record.entregue;
+      if (record.entregue) order.entregue = record.entregue;
       if (record.fonte === "oracle") {
         if (record.envioTecnico) order.envioTecnico = true;
         if (record.abertaOracle) order.abertaOracle = true;
@@ -1085,7 +1093,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         if (order.envioTecnico) {
           osCell.append(el("span", "ck-os__selo ck-os__selo--tecnico", "Técnico"));
         }
-        // Selo da Simpress: etapa atual "Pedido entregue" com data completa.
+        // Selo Entregue: etapa atual "Pedido entregue" com data completa, da linha Simpress ou da OS Oracle de série divergente criada até a entrega.
         if (order.entregue) {
           const sufixo = !temDias ? "" : dias === 1 ? " · 1 dia" : ` · ${dias!.toLocaleString("pt-BR")} dias`;
           osCell.append(el("span", "ck-os__selo ck-os__selo--entregue", `Entregue · ${order.entregue}${sufixo}`));
