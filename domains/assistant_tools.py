@@ -749,7 +749,7 @@ QUERY_TOOLS: List[Tool] = [
         "técnico) e `dias_aberta` (dias entre a abertura da OS e a última importação; nulo se concluída ou sem data); "
         "`aberta_no_oracle` (true = alguma solicitação do Oracle dessa OS segue aberta na importação atual; false = todas com data de "
         "conclusão ou status de encerramento; ausente = a linha não traz o dado) e `entregue` (true = a OS tem o selo Entregue: ela está na lista "
-        "de OS da Simpress da série e a etapa atual do pedido é `Pedido entregue` com data; false = sem o selo).",
+        "de OS da Simpress da série e a etapa atual do pedido é `Pedido entregue` com data, ou a relação da série é divergente e o pedido está entregue; false = sem o selo).",
         lambda c, a: c.listar_chamados_abertos(),
     ),
     _read(

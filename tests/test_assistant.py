@@ -1955,6 +1955,25 @@ class SinaisOsToolTests(unittest.TestCase):
         self.assertFalse(por_serie["SIN012"]["OS800"]["entregue"])
         self.assertTrue(all(type(v["entregue"]) is bool for sinais in por_serie.values() for v in sinais.values()))
 
+    def test_divergent_series_gives_every_oracle_os_the_delivered_badge(self) -> None:
+        etapa = {"chave": "entregue", "data": "10/12/2026"}
+        extra = [
+            {"serie": "DIV001", "relacao": "divergente", "simpress": {"ordens_servico": ["OS700"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS699", "aberta_no_oracle": True}]},
+            {"serie": "DIV002", "relacao": "divergente", "simpress": {"ordens_servico": ["OS710"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS709", "aberta_no_oracle": False}]},
+            {"serie": "DIV003", "relacao": "divergente", "simpress": {"ordens_servico": ["OS720"], "etapa_atual": {"chave": "producao", "data": "10/12/2026"}},
+             "oracle": [{"ordem_servico": "OS719", "aberta_no_oracle": True}]},
+        ]
+        dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=extra)).listar_chamados_abertos()
+        por_serie = {c["serie"]: c["sinais_os"] for c in dados["chamados"]}
+        self.assertIs(por_serie["DIV001"]["OS699"]["entregue"], True)
+        self.assertIs(por_serie["DIV002"]["OS709"]["entregue"], True)
+        self.assertIs(por_serie["DIV003"]["OS719"]["entregue"], False)
+        self.assertIn("OS699", dados["os_pendentes_finalizar"])
+        self.assertNotIn("OS709", dados["os_pendentes_finalizar"])
+        self.assertNotIn("OS719", dados["os_pendentes_finalizar"])
+
     def test_pending_to_finalize_covers_all_tickets_past_the_list_cut(self) -> None:
         etapa = {"chave": "entregue", "data": "10/12/2026"}
         extra = [{"serie": f"FIL{n:03d}", "simpress": {}, "oracle": [{"ordem_servico": f"OS9{n:03d}", "aberta_no_oracle": False}]} for n in range(25)]
@@ -2002,7 +2021,8 @@ class SinaisOsToolTests(unittest.TestCase):
         self.assertIn("aberta_no_oracle", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("`entregue`", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("`entregue` true e `aberta_no_oracle` true", SYSTEM_PROMPT)
-        self.assertIn("a mesma série aparece em duas sub-abas", SYSTEM_PROMPT)
+        self.assertIn("a OS do Oracle herda o selo `Entregue` do pedido da série", SYSTEM_PROMPT)
+        self.assertIn("a mesma série pode aparecer em duas sub-abas", SYSTEM_PROMPT)
         self.assertIn("Pendente para Finalizar", TOOLS["listar_chamados_abertos"].description)
         self.assertIn("A tela tem três sub-abas, nesta ordem: `Abertas` (abre nela), `Pendente para Finalizar` e `Finalizadas`", SYSTEM_PROMPT)
         self.assertIn("aberta_no_oracle", SYSTEM_PROMPT)

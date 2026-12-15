@@ -60,6 +60,7 @@ interface LinhaOsOracle {
   envioTecnico: boolean;
   diasAberta: number | null;
   abertaOracle: boolean;
+  entregue?: string;
   descricao?: string;
   descricaoBusca?: string;
 }
@@ -246,7 +247,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
   const statusOs = (section: HTMLElement): HTMLElement => osExternas.get(section)?.status || section.querySelector<HTMLElement>(".ticket-summary-status")!;
   // OS finalizada = marca ativa para a série+OS (a mesma regra do selo "Chamado finalizado"); marcas null (leitura falhou) = tudo em Abertas.
   const marcaAtivaOs = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, os: unknown) => Boolean(marcas?.get(osObsKey(serie, os))?.some(marca => marca?.ativa));
-  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data) ou marca ativa vai para Finalizadas, com ou sem vínculo UTIC, exceto se
+  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data; em série divergente, também toda OS do Oracle da série) ou marca ativa vai para Finalizadas, com ou sem vínculo UTIC, exceto se
   // ainda estiver entregue e aberta no Oracle (snapshot atual): aí é "Pendente para Finalizar", mesmo com marca. OS que some do Oracle ou fecha lá vai para Finalizadas.
   function situacaoDaOs(marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, order: OrdemAgrupada): SituacaoOs {
     return order.entregue ? (order.abertaOracle ? "pendentes" : "finalizadas") : marcaAtivaOs(marcas, serie, order.os) ? "finalizadas" : "abertas";
@@ -741,7 +742,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         const os = String(request?.ordem_servico || "").trim();
         const key = orderKey(os);
         if (!key) return;
-        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false });
+        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false, entregue: ticket?.relacao === "divergente" ? entregue : "" });
         const group = oracleByOrder.get(key)!;
         if (request?.envio_tecnico === true) group.envioTecnico = true;
         if (request?.aberta_no_oracle === true) group.abertaOracle = true;
@@ -788,7 +789,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         group.ordens.push(order);
       }
       if (!order.fontes.includes(record.fonte)) order.fontes.push(record.fonte);
-      if (record.fonte === "simpress" && record.entregue) order.entregue = record.entregue;
+      if (record.entregue) order.entregue = record.entregue;
       if (record.fonte === "oracle") {
         if (record.envioTecnico) order.envioTecnico = true;
         if (record.abertaOracle) order.abertaOracle = true;

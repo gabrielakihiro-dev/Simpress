@@ -20,7 +20,15 @@ const ENTREGUES = [
   { serie: "PEN-G", relacao: "somente_simpress", simpress: { ordens_servico: ["6003"], etapa_atual: { chave: "entregue", data: "05/11/2026" } }, oracle: [] },
 ];
 
-function relatorio({ entregues = false } = {}) {
+// Série divergente entregue (sintética): a OS 7001 do Oracle (aberta) herda o selo Entregue = Pendente para Finalizar; a 7002 da Simpress = Finalizadas.
+const DIVERGENTE = [
+  {
+    serie: "DIV-H", relacao: "divergente", simpress: { ordens_servico: ["7002"], etapa_atual: { chave: "entregue", data: "06/11/2026" } },
+    oracle: [{ solicitacao: "R-8", ordem_servico: "7001", descricao: "Troca de teclado.", aberta_no_oracle: true }],
+  },
+];
+
+function relatorio({ entregues = false, divergente = false } = {}) {
   return {
     snapshot_id: "snap-sub",
     historico: [{ id: "snap-sub", atualizado_em: "2026-11-08T12:00:00Z" }],
@@ -39,6 +47,7 @@ function relatorio({ entregues = false } = {}) {
         oracle: [{ solicitacao: "R-5", ordem_servico: "5005", descricao: "Troca de fonte." }],
       },
       ...(entregues ? ENTREGUES : []),
+      ...(divergente ? DIVERGENTE : []),
     ],
   };
 }
@@ -225,6 +234,27 @@ async function simularComEntregues(page) {
 }
 
 const SELO_PENDENTE = "span.ck-os__selo.ck-os__selo--pendente";
+
+test("Sub-abas: série divergente entregue: a OS do Oracle aberta vai para Pendente para Finalizar com o selo Entregue e a OS da Simpress para Finalizadas", async ({ page }) => {
+  await simular(page);
+  await page.route("**/api/operacoes/chamados", route => route.request().method() === "GET"
+    ? route.fulfill({ json: relatorio({ divergente: true }) }) : route.fallback());
+  await abrirF6(page);
+  const abas = page.getByRole("tablist", { name: "OS por situação" }).getByRole("tab");
+  await expect(abas.nth(1)).toHaveAttribute("aria-label", "Pendente para Finalizar: 1 OS");
+  await expect(abas.nth(0)).toHaveAttribute("aria-label", "Abertas: 3 OS");
+  await expect(abas.nth(2)).toHaveAttribute("aria-label", "Finalizadas: 3 OS");
+
+  await abas.nth(1).click();
+  const linha7001 = page.locator('#ck-os-tabela tbody tr[data-os="7001"]');
+  await expect(linha7001).toHaveAttribute("data-situacao", "pendentes");
+  await expect(linha7001.locator(".ck-os__selo--entregue")).toContainText("Entregue · 06/11/2026");
+  await expect(linha7001.locator(SELO_PENDENTE)).toHaveText("Pendente para Finalizar");
+
+  await abas.nth(2).click();
+  await expect(page.locator('#ck-os-tabela tbody tr[data-os="7002"]')).toHaveAttribute("data-situacao", "finalizadas");
+  await expect(page.locator('#ck-os-tabela tbody tr[data-os="7001"]')).toHaveAttribute("data-situacao", "pendentes");
+});
 
 test("Sub-abas: OS entregue e aberta no Oracle aparece só em Pendente para Finalizar, com o selo exato; fechada ou ausente do Oracle vai para Finalizadas", async ({ page }) => {
   await simularComEntregues(page);

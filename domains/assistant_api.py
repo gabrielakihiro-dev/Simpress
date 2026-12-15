@@ -83,16 +83,18 @@ MOTIVOS_MARCA_OS = {
 
 
 def _sinais_os(chamado: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`, any `aberta_no_oracle`, and `entregue` (same rule as the "Entregue" badge of the tab). Never the description."""
+    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`, any `aberta_no_oracle`, and `entregue` (same rule as the "Entregue" badge of the tab: Simpress OS of a delivered order; in a `divergente` series every Oracle OS of the serial inherits it). Never the description."""
     sinais: Dict[str, Dict[str, Any]] = {}
     simpress = chamado.get("simpress")
     ordens = simpress.get("ordens_servico") if isinstance(simpress, dict) else None
-    ordens_entregues = {_os_chave(o) for o in ordens} if isinstance(ordens, list) and simpress_entregue(simpress) else set()
+    entregue_serie = simpress_entregue(simpress)
+    herda = entregue_serie and chamado.get("relacao") == "divergente"
+    ordens_entregues = {_os_chave(o) for o in ordens} if isinstance(ordens, list) and entregue_serie else set()
     for oracle in chamado.get("oracle") or []:
         os_ = str(oracle.get("ordem_servico") or "").strip() if isinstance(oracle, dict) else ""
         if not os_:
             continue
-        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None, "entregue": _os_chave(os_) in ordens_entregues})
+        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None, "entregue": herda or _os_chave(os_) in ordens_entregues})
         atual["envio_tecnico"] = atual["envio_tecnico"] or oracle.get("envio_tecnico") is True
         dias = oracle.get("dias_aberta")
         if type(dias) is int and (atual["dias_aberta"] is None or dias > atual["dias_aberta"]):

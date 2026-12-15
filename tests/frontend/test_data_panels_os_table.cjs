@@ -992,6 +992,31 @@ test("Sub-abas: Pendente para Finalizar = entregue e aberta no Oracle (mesmo com
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 
+test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle: aberta vai para Pendente, fechada para Finalizadas; a OS da Simpress segue em Finalizadas", async () => {
+  const original = report.chamados;
+  const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
+  const divergente = (serie, osSimpress, osOracle, aberta, etapa = entregue) => ({
+    serie, relacao: "divergente", simpress: { ordens_servico: [osSimpress], etapa_atual: etapa },
+    oracle: [{ solicitacao: `R-${serie}`, ordem_servico: osOracle, descricao: "", aberta_no_oracle: aberta }],
+  });
+  report.chamados = [
+    divergente("SN-DIV-ABERTA", "8201", "8202", true),
+    divergente("SN-DIV-FECHADA", "8211", "8212", false),
+    divergente("SN-DIV-SEM", "8221", "8222", true, null),
+  ];
+  marcas = [];
+  try {
+    const { section } = await montar({ semBusca: true });
+    const linha = os => section.querySelector(`tbody tr[data-os="${os}"]`);
+    assert.equal(linha("8201").dataset.situacao, "finalizadas");
+    assert.equal(linha("8202").dataset.situacao, "pendentes");
+    assert.match(linha("8202").querySelector(".ck-os__selo--entregue").textContent, /Entregue · 27\/10\/2026/);
+    assert.equal(linha("8211").dataset.situacao, "finalizadas");
+    assert.equal(linha("8212").dataset.situacao, "finalizadas");
+    assert.equal(linha("8222").dataset.situacao, "abertas", "sem pedido entregue, nada muda");
+  } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
+});
+
 test("Sub-abas: duas solicitações Oracle na mesma OS entregue: uma aberta basta para Pendente; ambas fechadas vão para Finalizadas", async () => {
   const original = report.chamados;
   const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };

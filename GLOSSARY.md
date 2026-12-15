@@ -104,7 +104,7 @@ _Evitar_: `Chamados` (rótulo antigo da aba F6)
 _Regra_: [docs/cockpit-prompts/07-chamados-operacional.md, "Aba OS (acompanhamento de OS)"](./docs/cockpit-prompts/07-chamados-operacional.md)
 
 **Pendente para Finalizar**:
-Sub-aba da OS (F6) com as OS entregues (selo `Entregue`) que ainda aparecem abertas no Oracle e precisam ser finalizadas lá à mão. Não é o mesmo que `Finalizada`.
+Sub-aba da OS (F6) com as OS entregues (selo `Entregue`) que ainda aparecem abertas no Oracle e precisam ser finalizadas lá à mão. Inclui a OS antiga do Oracle de série divergente (desde 15/12/2026). Não é o mesmo que `Finalizada`.
 _Evitar_: `Entregue` (é só o selo da data), `Finalizada` (o Oracle ainda não fechou a OS)
 _Regra_: [docs/cockpit-prompts/07-chamados-operacional.md, "Pendente para Finalizar (F6, 14/12/2026)"](./docs/cockpit-prompts/07-chamados-operacional.md)
 
