@@ -1971,6 +1971,8 @@ class SinaisOsToolTests(unittest.TestCase):
              "oracle": [{"ordem_servico": "OS739", "aberta_no_oracle": True}, {"ordem_servico": "OS738", "aberta_no_oracle": True, "data_criacao": "sem data"}]},
             {"serie": "DIV006", "relacao": "divergente", "simpress": {"ordens_servico": ["OS750"], "etapa_atual": etapa},
              "oracle": [{"ordem_servico": "OS749", "aberta_no_oracle": True, "data_criacao": "10/12/2026 23:59"}]},
+            {"serie": "DIV007", "relacao": "divergente", "simpress": {"ordens_servico": ["OS780"], "etapa_atual": etapa},
+             "oracle": [{"ordem_servico": "OS779", "aberta_no_oracle": True, "data_criacao": "2026-12-11T08:00:00"}]},
             {"serie": "CONF01", "relacao": "conferida", "simpress": {"ordens_servico": ["OS760"], "etapa_atual": etapa},
              "oracle": [{"ordem_servico": "OS759", "aberta_no_oracle": True, "data_criacao": antes}]},
         ]
@@ -1983,8 +1985,9 @@ class SinaisOsToolTests(unittest.TestCase):
         self.assertIs(por_serie["DIV005"]["OS739"]["entregue"], False)  # no data_criacao
         self.assertIs(por_serie["DIV005"]["OS738"]["entregue"], False)  # unreadable data_criacao
         self.assertIs(por_serie["DIV006"]["OS749"]["entregue"], True)  # same day counts
+        self.assertIs(por_serie["DIV007"]["OS779"]["entregue"], False)  # ISO date after the delivery day
         self.assertIs(por_serie["CONF01"]["OS759"]["entregue"], False)  # explicit "conferida" with another Oracle number
-        self.assertEqual(sorted(o for o in dados["os_pendentes_finalizar"] if o in {"OS699", "OS709", "OS719", "OS729", "OS739", "OS738", "OS749", "OS759"}), ["OS699", "OS749"])
+        self.assertEqual(sorted(o for o in dados["os_pendentes_finalizar"] if o in {"OS699", "OS709", "OS719", "OS729", "OS739", "OS738", "OS749", "OS759", "OS779"}), ["OS699", "OS749"])
 
     def test_pending_list_survives_the_cut_of_a_big_answer_sent_to_the_model(self) -> None:
         etapa = {"chave": "entregue", "data": "10/12/2026"}

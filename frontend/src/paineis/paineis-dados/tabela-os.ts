@@ -721,7 +721,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
   }
 
   // Dia como AAAAMMDD de "DD/MM/AAAA ..."; NaN quando ilegível.
-  const diaDe = (valor: unknown): number => parseInt(String(valor).replace(/^(\d\d)\/(\d\d)\/(\d{4})/, "$3$2$1"));
+  const diaDe = (valor: unknown): number => { const m = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(String(valor)); return m ? +(m[3] + m[2] + m[1]) : NaN; };
 
   function collectTicketOsRows(report: RelatorioOs | null | undefined): LinhaOsBruta[] {
     const rows: LinhaOsBruta[] = [];
@@ -741,7 +741,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         rows.push({ fonte: "simpress", serie, os, descricao: "", entregue });
       });
 
-      const limite = ticket?.relacao === "divergente" ? diaDe(entregue) : 0;
+      const limite = ticket?.relacao === "divergente" ? diaDe(entregue) : NaN;
       const oracleByOrder = new Map<string, LinhaOsOracle>();
       (Array.isArray(ticket?.oracle) ? ticket.oracle : []).forEach(request => {
         const os = String(request?.ordem_servico || "").trim();

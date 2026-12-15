@@ -1009,6 +1009,8 @@ test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle c
     divergente("SN-CONFERIDA", "8261", "8262", true, entregue, "20/10/2026 09:00", "conferida"),
     divergente("SN-ETAPA-VAZIA", "8271", "8272", true, { chave: "entregue", rotulo: "Pedido entregue", data: "" }),
     divergente("SN-DIV-MARCA", "8281", "8282", true),
+    divergente("SN-DIV-ISO", "8291", "8292", true, entregue, "2026-10-10T09:00:00"),
+    divergente("SN-DIV-DIA1", "8301", "8302", true, entregue, "1/10/2026 09:00"),
   ];
   marcas = [novaMarca({ serie: "SN-DIV-MARCA", os: "8282" })];
   try {
@@ -1026,6 +1028,8 @@ test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle c
     assert.equal(linha("8262").dataset.situacao, "abertas", "relação conferida com OS Oracle de outro número não herda");
     assert.equal(linha("8272").dataset.situacao, "abertas", "etapa entregue sem data não herda");
     assert.equal(linha("8282").dataset.situacao, "pendentes", "aberta no Oracle com marca ativa continua Pendente");
+    assert.equal(linha("8292").dataset.situacao, "abertas", "data ISO não herda");
+    assert.equal(linha("8302").dataset.situacao, "abertas", "dia sem zero à esquerda não herda");
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 
