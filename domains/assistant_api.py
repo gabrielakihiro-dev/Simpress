@@ -17,6 +17,8 @@ from collections import Counter
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 from domains.os_observacoes import chave_os
+from domains.sebrae_os_nova import simpress_entregue
+from domains.sebrae_vinculos import _os_chave
 from core.errors import DomainValidationError
 from domains.assistant_lgpd import e_solicitante_sistema, limpar_texto_sensivel
 from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
@@ -81,18 +83,27 @@ MOTIVOS_MARCA_OS = {
 
 
 def _sinais_os(chamado: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`. Never the description."""
+    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`, any `aberta_no_oracle`, and `entregue` (same rule as the "Entregue" badge of the tab). Never the description."""
     sinais: Dict[str, Dict[str, Any]] = {}
+    simpress = chamado.get("simpress")
+    ordens = simpress.get("ordens_servico") if isinstance(simpress, dict) else None
+    ordens_entregues = {_os_chave(o) for o in ordens} if isinstance(ordens, list) and simpress_entregue(simpress) else set()
     for oracle in chamado.get("oracle") or []:
         os_ = str(oracle.get("ordem_servico") or "").strip() if isinstance(oracle, dict) else ""
         if not os_:
             continue
-        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None})
+        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None, "entregue": _os_chave(os_) in ordens_entregues})
         atual["envio_tecnico"] = atual["envio_tecnico"] or oracle.get("envio_tecnico") is True
         dias = oracle.get("dias_aberta")
         if type(dias) is int and (atual["dias_aberta"] is None or dias > atual["dias_aberta"]):
             atual["dias_aberta"] = dias
+        # Open on Oracle in the current snapshot (boolean from the report, absent when the row lacks it): any open row wins.
+        if type(aberta := oracle.get("aberta_no_oracle")) is bool:
+            atual["aberta_no_oracle"] = atual.get("aberta_no_oracle", False) or aberta
     return sinais
+
+
+MAX_OS_PENDENTES = 200
 
 
 class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
@@ -370,8 +381,13 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
         chamados = dados.get("chamados", [])
         notas, aviso_notas = self._observacoes_os()
         marcas, aviso_marcas = self._marcas_finalizacao()
+        # Computed over ALL tickets (the list below is cut): sub-aba "Pendente para Finalizar" = Oracle OS with `entregue` and `aberta_no_oracle`.
+        sinais_todos = [_sinais_os(ch) if isinstance(ch, dict) else {} for ch in chamados]
+        # The tab drops a row without serial, so a ticket without serial never counts as pending (its `sinais_os` stays for the other badges).
+        pendentes = sorted({o for ch, sin in zip(chamados, sinais_todos) if isinstance(ch, dict) and str(ch.get("serie") or "").strip()
+                            for o, v in sin.items() if v.get("entregue") is True and v.get("aberta_no_oracle") is True})
         itens = []
-        for ch in chamados[:MAX_ITENS_LISTA]:
+        for ch, sinais in zip(chamados[:MAX_ITENS_LISTA], sinais_todos):
             item = sanitizar_chamado(ch)
             if isinstance(ch, dict):
                 ordens = [o.get("ordem_servico") for o in ch.get("oracle") or [] if isinstance(o, dict)] + list(item["ordens_servico"] or [])
@@ -381,7 +397,7 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
                 # Marks "OS finalizada" of the same tab, per OS of this serial (several tickets can mark one OS).
                 item["marcas_finalizacao"] = {str(o): m for o in ordens if (m := _marcas_de(marcas, ch.get("serie"), o))}
                 # Badges "Técnico" / "Aberta há N dias" of the same tab, per Oracle OS (booleans and integers only).
-                if sinais := _sinais_os(ch):
+                if sinais:
                     item["sinais_os"] = sinais
             itens.append(item)
         resultado = {
@@ -389,6 +405,8 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             "total_chamados": len(chamados),
             "resumo": dados.get("resumo", {}),
             "chamados": itens,
+            "os_pendentes_finalizar_total": len(pendentes),
+            "os_pendentes_finalizar": pendentes[:MAX_OS_PENDENTES],
         }
         if aviso_notas:
             resultado["aviso_observacoes"] = aviso_notas

@@ -992,6 +992,109 @@ test("Sub-abas: Pendente para Finalizar = entregue e aberta no Oracle (mesmo com
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 
+test("Sub-abas: duas solicitações Oracle na mesma OS entregue: uma aberta basta para Pendente; ambas fechadas vão para Finalizadas", async () => {
+  const original = report.chamados;
+  const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
+  const duas = (serie, os, abertas) => ({
+    serie, relacao: "conferida", simpress: { ordens_servico: [os], etapa_atual: entregue },
+    oracle: abertas.map((aberta, i) => ({ solicitacao: `R-${serie}-${i}`, ordem_servico: os, descricao: "", aberta_no_oracle: aberta })),
+  });
+  report.chamados = [
+    duas("SN-DUAS-MISTA", "8101", [true, false]),
+    duas("SN-DUAS-MISTA-INV", "8102", [false, true]),
+    duas("SN-DUAS-FECHADAS", "8103", [false, false]),
+  ];
+  marcas = [];
+  const abas = [];
+  try {
+    const { section } = await montar({ semBusca: true, aoContarAbas: n => abas.push(n) });
+    const situacao = serie => linhaOs(section, serie).dataset.situacao;
+    assert.equal(situacao("SN-DUAS-MISTA"), "pendentes", "uma aberta e uma fechada: pendente");
+    assert.equal(situacao("SN-DUAS-MISTA-INV"), "pendentes", "a ordem das solicitações não importa");
+    assert.equal(situacao("SN-DUAS-FECHADAS"), "finalizadas", "ambas fechadas: finalizada");
+    assert.deepEqual(abas.at(-1), { abertas: 0, pendentes: 2, finalizadas: 1 });
+    panels.filtrarTabelaOs({ situacao: "pendentes" });
+    assert.deepEqual(visiveis(section), ["SN-DUAS-MISTA", "SN-DUAS-MISTA-INV"]);
+    panels.filtrarTabelaOs({ situacao: "finalizadas" });
+    assert.deepEqual(visiveis(section), ["SN-DUAS-FECHADAS"]);
+  } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
+});
+
+test("Sub-abas: Desfazer e Refazer a marca de uma OS pendente mantêm a linha em Pendente para Finalizar e as contagens das abas", async () => {
+  const original = report.chamados;
+  const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
+  report.chamados = [
+    { serie: "SN-CONF", relacao: "conferida", simpress: { ordens_servico: ["9001"], etapa_atual: entregue },
+      oracle: [{ solicitacao: "R1", ordem_servico: "9001", descricao: "", aberta_no_oracle: true }] },
+    { serie: "SN-SOR", relacao: "somente_oracle", simpress: { ordens_servico: [] }, oracle: [{ solicitacao: "R2", ordem_servico: "9002", descricao: "" }] },
+  ];
+  const historicoDesfeita = [{ acao: "marcada", origem: "auto", em: "2026-11-08T10:30:00-03:00" }, { acao: "desfeita", origem: "manual", em: "2026-11-08T12:00:00-03:00" }];
+  marcas = [novaMarca()];
+  const abas = [];
+  const contagens = [];
+  try {
+    const { section } = await montar({ semBusca: true, aoContarAbas: n => abas.push(n), aoContarSituacao: d => contagens.push(d) });
+    const esperado = { abertas: 1, pendentes: 1, finalizadas: 0 };
+    panels.filtrarTabelaOs({ situacao: "pendentes" });
+    assert.equal(linhaOs(section, "SN-CONF").dataset.situacao, "pendentes", "marca ativa não tira a OS de Pendente");
+    assert.deepEqual(visiveis(section), ["SN-CONF"]);
+    assert.deepEqual(abas.at(-1), esperado);
+    assert.deepEqual(botoesMarca(blocosMarca(section, "SN-CONF")[0]), ["Desfazer"]);
+
+    // Desfazer: o servidor devolve a marca desfeita; a OS segue em Pendente (a entrega e o Oracle aberto mandam, não a marca).
+    marcas = [novaMarca({ ativa: false, historico: historicoDesfeita })];
+    blocosMarca(section, "SN-CONF")[0].querySelector("button").dispatchEvent({ type: "click" });
+    await waitFor(() => eventos.includes("simpress:atualizar-notificacoes"));
+    assert.deepEqual(putsMarcas.map(corpo => corpo.acao), ["desfazer"]);
+    assert.equal(linhaOs(section, "SN-CONF").dataset.situacao, "pendentes", "depois de Desfazer");
+    assert.deepEqual(visiveis(section), ["SN-CONF"]);
+    assert.deepEqual(botoesMarca(blocosMarca(section, "SN-CONF")[0]), ["Refazer"]);
+    assert.deepEqual(abas.at(-1), esperado, "Desfazer não move a OS de aba");
+    assert.equal(contagens.at(-1).os, 1, "KPIs inalterados");
+
+    // Refazer: confirma, grava e a OS continua em Pendente.
+    eventos.length = 0;
+    marcas = [novaMarca({ historico: [...historicoDesfeita, { acao: "refeita", origem: "manual", em: "2026-11-08T13:00:00-03:00" }] })];
+    blocosMarca(section, "SN-CONF")[0].querySelector("button").dispatchEvent({ type: "click" });
+    await waitFor(() => eventos.includes("simpress:atualizar-notificacoes"));
+    assert.deepEqual(putsMarcas.map(corpo => corpo.acao), ["desfazer", "refazer"]);
+    assert.equal(confirmacoes.at(-1).titulo, "Refazer a marca de finalização?");
+    assert.equal(linhaOs(section, "SN-CONF").dataset.situacao, "pendentes", "depois de Refazer");
+    assert.deepEqual(visiveis(section), ["SN-CONF"]);
+    assert.deepEqual(botoesMarca(blocosMarca(section, "SN-CONF")[0]), ["Desfazer"]);
+    assert.deepEqual(abas.at(-1), esperado, "Refazer não move a OS de aba");
+    assert.equal(contagens.at(-1).os, 1);
+  } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
+});
+
+test("revelarLinhaOs numa OS pendente leva à sub-aba Pendente para Finalizar e avisa o host com 'pendentes'", async () => {
+  const original = report.chamados;
+  const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
+  report.chamados = [
+    { serie: "SN-PEND", relacao: "conferida", simpress: { ordens_servico: ["8201"], etapa_atual: entregue },
+      oracle: [{ solicitacao: "R-P", ordem_servico: "8201", descricao: "", aberta_no_oracle: true }] },
+    { serie: "SN-FIN", relacao: "conferida", simpress: { ordens_servico: ["8202"], etapa_atual: entregue },
+      oracle: [{ solicitacao: "R-F", ordem_servico: "8202", descricao: "", aberta_no_oracle: false }] },
+    { serie: "SN-ABE", relacao: "somente_oracle", simpress: { ordens_servico: [] }, oracle: [{ solicitacao: "R-A", ordem_servico: "8203", descricao: "" }] },
+  ];
+  marcas = [];
+  const trocas = [];
+  try {
+    const { section } = await montar({ semBusca: true, aoMudarSituacao: situacao => trocas.push(situacao) });
+    const pendente = linhaOs(section, "SN-PEND");
+    assert.equal(pendente.dataset.situacao, "pendentes");
+    assert.equal(pendente.hidden, true, "a sub-aba ativa é Abertas");
+    assert.equal(panels.revelarLinhaOs(pendente), true);
+    assert.equal(pendente.hidden, false);
+    assert.deepEqual(trocas, ["pendentes"], "o host é avisado para marcar a aba Pendente para Finalizar");
+    assert.deepEqual(visiveis(section), ["SN-PEND"], "a lista agora é só de Pendentes");
+
+    assert.equal(panels.revelarLinhaOs(linhaOs(section, "SN-FIN")), true);
+    assert.equal(panels.revelarLinhaOs(pendente), true, "de volta a Pendente a partir de Finalizadas");
+    assert.deepEqual(trocas, ["pendentes", "finalizadas", "pendentes"]);
+  } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
+});
+
 test("Sub-abas: os números das abas seguem os filtros e ignoram a página; Carregar mais vale só na sub-aba ativa e volta ao trocar", async () => {
   const original = report.chamados;
   report.chamados = chamadosOracle(Array.from({ length: 60 }, (_, i) => `SN-P${String(i).padStart(2, "0")}`));

@@ -596,6 +596,7 @@ test("sub-abas da OS: setas, Home e End movem seleção e foco (tabindex rolante
     assert.equal(filtros.at(-1).situacao, "pendentes");
     assert.equal(tecla("os-aba-pendentes", "ArrowRight"), true);
     assert.equal(el("os-aba-finalizadas").getAttribute("aria-selected"), "true");
+    assert.equal(global.document.activeElement, el("os-aba-finalizadas"), "a segunda seta leva o foco para Finalizadas (Abertas, Pendente para Finalizar, Finalizadas)");
     assert.equal(filtros.at(-1).situacao, "finalizadas");
     assert.equal(tecla("os-aba-finalizadas", "ArrowRight"), true, "circula do fim para o começo");
     assert.equal(el("os-aba-abertas").getAttribute("aria-selected"), "true");

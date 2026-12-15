@@ -2297,7 +2297,7 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
   display: block; padding: 24px 12px 28px; text-align: center; font-size: var(--fs-md); color: var(--cor-texto-mudo);
 }
 
-/* ---------- 6b. Sub-abas Abertas e Finalizadas ---------- */
+/* ---------- 6b. Sub-abas Abertas, Pendente para Finalizar e Finalizadas ---------- */
 /* Mesmo desenho de abas do F5, em abas de sublinhado: 44px de altura, aba ativa com 2px de destaque embaixo. O contador "N OS · N séries" fica à direita da barra. */
 .os-abas-barra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 12px; margin-top: 2px; border-bottom: 1px solid var(--cor-borda); }
 .os-abas { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; }

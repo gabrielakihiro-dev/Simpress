@@ -1455,5 +1455,47 @@ class TicketImportRouteTests(unittest.TestCase):
             self.assertNotIn("envio_tecnico", stored["chamados"][0]["oracle"][0])
             self.assertNotIn("dias_aberta", stored["historico"][0]["chamados"][0]["oracle"][0])
 
+    def test_ticket_routes_carry_aberta_no_oracle_without_storing_it(self):
+        with tempfile.TemporaryDirectory(dir=tempfile.gettempdir()) as directory:
+            path = Path(directory) / "tickets.json"
+            router = create_operations_router(
+                load_comparison_history=lambda: [],
+                comparison_history_for_display=lambda event: event,
+                ticket_report_path=lambda: path,
+                transaction_root=lambda: Path(directory),
+            )
+            ticket = {
+                "serie": "BRJ5512DK7", "relacao": "somente_oracle", "ordens_servico_conferidas": [],
+                "simpress": {"serie": "BRJ5512DK7", "pedidos": [], "ordens_servico": [], "chamados_cliente": [], "status": []},
+                "oracle": [
+                    {"ordem_servico": "7124895", "solicitacao": "REQ-1", "data_criacao": "03/11/2026 10:00",
+                     "status": "Em andamento", "descricao": "Troca de toner"},
+                    {"ordem_servico": "7124896", "solicitacao": "REQ-2", "data_criacao": "03/11/2026 10:00",
+                     "data_conclusao": "05/11/2026 09:00", "status": "Em andamento", "descricao": "Troca de toner"},
+                    {"ordem_servico": "7124897", "solicitacao": "REQ-3", "data_criacao": "03/11/2026 10:00",
+                     "status": "Concluído", "descricao": "Troca de toner"},
+                ],
+            }
+            snapshot = {
+                "id": "current", "atualizado_em": "2026-11-09T12:38:17-03:00", "fontes": {},
+                "resumo": {"series_total": 1, "somente_oracle": 1}, "chamados": [ticket],
+            }
+            report = {**snapshot, "snapshot_id": "current", "historico": [snapshot]}
+            path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+            conteudo_antes = path.read_bytes()
+
+            displayed = route_handler(router, "/api/operacoes/chamados", "GET")()
+            from_snapshot = route_handler(router, "/api/operacoes/chamados/snapshot/{snapshot_id}", "GET")("current")
+            for payload in (displayed, from_snapshot):
+                aberta, com_conclusao, status_concluido = payload["chamados"][0]["oracle"]
+                self.assertIs(aberta["aberta_no_oracle"], True, "sem data_conclusao e com status aberto")
+                self.assertIs(com_conclusao["aberta_no_oracle"], False, "data_conclusao preenchida")
+                self.assertIs(status_concluido["aberta_no_oracle"], False, "status de encerramento")
+            self.assertEqual(path.read_bytes(), conteudo_antes, "ler as rotas não reescreve o arquivo")
+            self.assertNotIn("aberta_no_oracle", path.read_text(encoding="utf-8"))
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            for item in stored["chamados"][0]["oracle"] + stored["historico"][0]["chamados"][0]["oracle"]:
+                self.assertNotIn("aberta_no_oracle", item)
+
 if __name__ == "__main__":
     unittest.main()

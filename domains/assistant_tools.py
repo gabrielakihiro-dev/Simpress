@@ -738,11 +738,18 @@ QUERY_TOOLS: List[Tool] = [
         "`chamado`, `origem` (`site` = o Simpress finalizou o chamado no SoftExpert; `outro_tecnico` = o chamado saiu do Dashboard ou "
         "não foi achado no SoftExpert sem finalização pelo site, então confira no SoftExpert), `motivo`, `ativa` (false = desfeita na tela) "
         "e `conferido`. Só leitura: desfazer, refazer e conferir a marca só se faz na tela. "
-        "Na tela da aba OS (F6), a OS com marca `ativa` ou com o selo `Entregue` da Simpress (etapa atual `Pedido entregue` com data "
-        "completa, com ou sem vínculo UTIC) fica na sub-aba `Finalizadas` e as demais em `Abertas`; os KPIs e a triagem da tela "
-        "contam só `Abertas`, mas `total_chamados` e `resumo` daqui contam todas as OS. "
+        "Na tela da aba OS (F6) há três sub-abas: `Pendente para Finalizar` (pedido Simpress entregue, etapa atual `Pedido entregue` com "
+        "data, e solicitação do Oracle ainda aberta: `entregue` true e `aberta_no_oracle` true em `sinais_os`; vale mesmo com marca ativa), `Finalizadas` "
+        "(OS com marca `ativa` ou entregue que não está pendente) e `Abertas` (o resto); os KPIs e a triagem da tela contam só "
+        "`Abertas`, mas `total_chamados` e `resumo` daqui contam todas as OS. "
+        "Para \"quais estão pendentes para finalizar?\" use `os_pendentes_finalizar` (números de OS, sem série) e `os_pendentes_finalizar_total`: "
+        "calculados sobre TODOS os chamados da importação atual (não a \"Versão em uso\"), sem considerar marcas locais; `chamados` vem cortado em 20 "
+        "(compare `total_chamados`), então para OS fora da lista a confirmação é na tela; OS só da Simpress (sem Oracle) não tem `sinais_os`. "
         "`sinais_os` traz, por OS Oracle daquela série, os selos da aba OS (F6): `envio_tecnico` (true = a descrição da OS pede envio de "
-        "técnico) e `dias_aberta` (dias entre a abertura da OS e a última importação; nulo se concluída ou sem data).",
+        "técnico) e `dias_aberta` (dias entre a abertura da OS e a última importação; nulo se concluída ou sem data); "
+        "`aberta_no_oracle` (true = alguma solicitação do Oracle dessa OS segue aberta na importação atual; false = todas com data de "
+        "conclusão ou status de encerramento; ausente = a linha não traz o dado) e `entregue` (true = a OS tem o selo Entregue: ela está na lista "
+        "de OS da Simpress da série e a etapa atual do pedido é `Pedido entregue` com data; false = sem o selo).",
         lambda c, a: c.listar_chamados_abertos(),
     ),
     _read(
