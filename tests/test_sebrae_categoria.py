@@ -52,12 +52,23 @@ def indice_j():
 
 
 class RegrasDeCategoriaTest(unittest.TestCase):
+    def test_liberacao_de_acesso_nao_e_novo_usuario(self):
+        self.assertEqual(C.sugerir("Liberação de acesso à pasta", "", "", "Fulana Souza", TODAS, None), "OUTRO")
+
+    def test_participio_liberado_o_usuario_nao_e_novo_usuario(self):
+        args = ("Mouse quebrado", "", "Trocado o mouse e liberado o usuario", "Fulana Souza")
+        self.assertEqual(C.sugerir_responsavel(*args, ("CLIENTE", "SIMPRESS")), "SIMPRESS")
+        self.assertEqual(C.sugerir_tipo(*args, None, None), C.INCIDENTE)
+        self.assertNotEqual(C.sugerir(*args[:3], args[3], TODAS, None), "NOVO USUÁRIO")
+
     def test_regras_do_usuario(self):
         casos = (
             ("Desligamento do colaborador Marcos", "DESLIGAMENTO"),
             ("Remover o acesso de quem saiu", "DESLIGAMENTO"),
             ("Criar login para o novo colaborador", "NOVO USUÁRIO"),
             ("Criação de usuário para a nova estagiária", "NOVO USUÁRIO"),
+            ("Liberação de usuário", "NOVO USUÁRIO"),
+            ("Liberar usuário no sistema", "NOVO USUÁRIO"),
             ("Instalar o programa de edição", "INSTALAÇÃO"),
             ("Reinstalação do Windows", "INSTALAÇÃO"),
             ("O teclado parou de funcionar", "PERIFÉRICO"),
@@ -286,6 +297,9 @@ class TipoTest(unittest.TestCase):
         for titulo in ("Instalar o Office", "Reinstalação do antivírus", "Criar login para novo colaborador", "Nova conta de e-mail", "Desligamento de usuário"):
             with self.subTest(titulo):
                 self.assertEqual(self.sugerir(titulo), C.SOLICITACAO)
+
+    def test_liberacao_de_usuario_vale_solicitacao(self):
+        self.assertEqual(self.sugerir("Liberação de usuário"), C.SOLICITACAO)
 
     def test_falha_explicita_vale_incidente(self):
         for titulo in ("Notebook não liga", "Erro ao abrir a planilha", "Sem internet", "O sistema está lento", "Mouse quebrado"):
