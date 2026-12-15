@@ -351,7 +351,7 @@ def vinculos_da_finalizacao(
     The year and number come from the mark's own UTIC (never a fixed year). One entry per source (simpress/oracle) that
     holds the mark's OS under its serial; serial and OS keep the report's spelling. A mark whose OS the report does not
     have yields nothing. The first (newest) active mark of a (source, serial, OS) wins. The serial must match as written
-    (no MacBook ``S`` fallback): the F6 tab puts an OS in ``Finalizadas`` by the same exact serial, so both stay in step.
+    (no MacBook ``S`` fallback): the F6 tab puts an OS in ``Finalizadas`` (or ``Pendente para Finalizar``) by the same exact serial, so both stay in step.
     """
     chamados = (relatorio or {}).get("chamados")
     if not isinstance(chamados, list):

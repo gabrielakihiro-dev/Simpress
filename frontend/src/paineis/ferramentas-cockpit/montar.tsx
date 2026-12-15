@@ -22,7 +22,7 @@ const IDS_PLANILHAS: Record<keyof AlvosPlanilhas, string> = {
   titulo: "cockpit-sheets-detail-title", sub: "cockpit-sheets-detail-sub", selo: "cockpit-sheets-detail-badge",
 };
 
-const OS_ABAS = ["abertas", "finalizadas"];
+const OS_ABAS = ["abertas", "pendentes", "finalizadas"];
 
 export function montar(container: HTMLElement) {
   const loja = criarLojaPlanilhas();

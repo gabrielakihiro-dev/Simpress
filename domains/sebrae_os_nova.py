@@ -86,10 +86,15 @@ def _situacao_os(chamados: Sequence[Any], os_: Any) -> Optional[bool]:
         if not isinstance(simpress, dict) or not isinstance(ordens, list) or not any(_os_chave(o) == alvo for o in ordens):
             continue  # ``ordens_servico`` que não é lista vale como vazia
         presente = True
-        etapa = simpress.get("etapa_atual")
-        if isinstance(etapa, dict) and etapa.get("chave") == "entregue" and _DATA_COMPLETA.match(str(etapa.get("data") or "").strip()):
+        if simpress_entregue(simpress):
             return True
     return False if presente else None
+
+
+def simpress_entregue(simpress: Any) -> bool:
+    """O selo "Pedido entregue" da aba OS (F6) para a linha Simpress do chamado: etapa atual ``entregue`` com data ``DD/MM/AAAA``."""
+    etapa = simpress.get("etapa_atual") if isinstance(simpress, dict) else None
+    return isinstance(etapa, dict) and etapa.get("chave") == "entregue" and bool(_DATA_COMPLETA.match(str(etapa.get("data") or "").strip()))
 
 
 def _juntas_abertas(chamados: Sequence[Any], juntas: Sequence[str], fora: Collection[str] = ()) -> List[str]:

@@ -3,7 +3,8 @@ import * as modelo from "./chamados-os.ts";
 import type { Janela } from "./tipos";
 import { formatNumber, orderKey, pluralize, serialKey } from "./utilitarios.ts";
 
-export type SituacaoOs = "abertas" | "finalizadas";
+export type SituacaoOs = "abertas" | "pendentes" | "finalizadas";
+type AbasOs = Record<SituacaoOs, number>;
 type FonteOs = "oracle" | "simpress";
 type AcaoMarcaOs = "conferir" | "desfazer" | "refazer";
 type MarcaFinalizacao = NonNullable<Parameters<typeof modelo.descreverMarca>[0]>;
@@ -12,6 +13,7 @@ interface SolicitacaoOracleRelatorio {
   ordem_servico?: unknown;
   envio_tecnico?: unknown;
   dias_aberta?: unknown;
+  aberta_no_oracle?: unknown;
   solicitacao?: unknown;
   descricao?: unknown;
 }
@@ -47,6 +49,7 @@ interface LinhaOsBruta {
   solicitacoes?: SolicitacaoOracleAgrupada[];
   envioTecnico?: boolean;
   diasAberta?: number | null;
+  abertaOracle?: boolean;
 }
 
 interface LinhaOsOracle {
@@ -56,6 +59,7 @@ interface LinhaOsOracle {
   solicitacoes: SolicitacaoOracleAgrupada[];
   envioTecnico: boolean;
   diasAberta: number | null;
+  abertaOracle: boolean;
   descricao?: string;
   descricaoBusca?: string;
 }
@@ -68,6 +72,7 @@ interface OrdemAgrupada {
   descricaoBusca: string;
   envioTecnico: boolean;
   diasAberta: number | null;
+  abertaOracle: boolean;
   entregue: string;
 }
 
@@ -137,7 +142,7 @@ export interface OpcoesTabelaOs {
   grupoSerie?: (chamado: ChamadoRelatorioOs) => string | null | undefined;
   aoCarregar?: (relatorio: RelatorioOs) => void;
   aoContarSituacao?: (contagem: { os: number; chamados: ChamadoRelatorioOs[] }) => void;
-  aoContarAbas?: (porAba: { abertas: number; finalizadas: number }) => void;
+  aoContarAbas?: (porAba: AbasOs) => void;
   aoMudarSituacao?: (situacao: SituacaoOs) => void;
   aoFocarAba?: () => void;
 }
@@ -172,10 +177,10 @@ interface EstadoTabelaOs {
   lateral: Map<HTMLElement, ItemLateralOs> | null;
   selecionada: string;
   aoContarSituacao?: (contagem: { os: number; chamados: ChamadoRelatorioOs[] }) => void;
-  aoContarAbas?: (porAba: { abertas: number; finalizadas: number }) => void;
+  aoContarAbas?: (porAba: AbasOs) => void;
   aoMudarSituacao?: (situacao: SituacaoOs) => void;
   aoFocarAba?: () => void;
-  abas: { abertas: number; finalizadas: number } | null;
+  abas: AbasOs | null;
 }
 
 // Criado uma vez: localeCompare com opções remonta as regras de idioma a cada comparação da ordenação.
@@ -236,13 +241,16 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     && (!st.relacao || st.relacao === "todos" || item.dataset.relacao === st.relacao)
     && correspondeTriagemOs(st, item.dataset.triagem || "");
   // st.situacao vazio = sem sub-aba (janela Chamado × OS): todas as linhas.
-  const naSituacaoOs = (st: EstadoTabelaOs, item: HTMLElement) => !st.situacao || (item.dataset.finalizada === "true") === (st.situacao === "finalizadas");
+  const naSituacaoOs = (st: EstadoTabelaOs, item: HTMLElement) => !st.situacao || item.dataset.situacao === st.situacao;
   const casaOs = (st: EstadoTabelaOs, termo: string, item: HTMLElement) => casaFiltrosOs(st, termo, item) && naSituacaoOs(st, item);
   const statusOs = (section: HTMLElement): HTMLElement => osExternas.get(section)?.status || section.querySelector<HTMLElement>(".ticket-summary-status")!;
   // OS finalizada = marca ativa para a série+OS (a mesma regra do selo "Chamado finalizado"); marcas null (leitura falhou) = tudo em Abertas.
   const marcaAtivaOs = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, os: unknown) => Boolean(marcas?.get(osObsKey(serie, os))?.some(marca => marca?.ativa));
-  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data) também vai para Finalizadas, com ou sem vínculo UTIC.
-  const osFinalizada = (marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, order: OrdemAgrupada) => Boolean(order.entregue) || marcaAtivaOs(marcas, serie, order.os);
+  // OS com selo Entregue (Simpress, etapa "Pedido entregue" com data) ou marca ativa vai para Finalizadas, com ou sem vínculo UTIC, exceto se
+  // ainda estiver entregue e aberta no Oracle (snapshot atual): aí é "Pendente para Finalizar", mesmo com marca. OS que some do Oracle ou fecha lá vai para Finalizadas.
+  function situacaoDaOs(marcas: Map<string, MarcaFinalizacao[]> | null | undefined, serie: unknown, order: OrdemAgrupada): SituacaoOs {
+    return order.entregue ? (order.abertaOracle ? "pendentes" : "finalizadas") : marcaAtivaOs(marcas, serie, order.os) ? "finalizadas" : "abertas";
+  }
 
   // Leituras opcionais que falharam: a tabela segue montada e um toast curto diz o que faltou (uma vez por conjunto de falhas, não a cada carga).
   function avisarFalhasOs(st: EstadoTabelaOs | undefined, userFailure: boolean, marcas: Map<string, MarcaFinalizacao[]> | null) {
@@ -254,8 +262,8 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
   }
 
   // Números das abas (opcoes.aoContarAbas): só avisa o host quando mudam.
-  function avisarAbasOs(st: EstadoTabelaOs, porAba: { abertas: number; finalizadas: number }) {
-    if (!st.aoContarAbas || st.soOs || (st.abas?.abertas === porAba.abertas && st.abas?.finalizadas === porAba.finalizadas)) return;
+  function avisarAbasOs(st: EstadoTabelaOs, porAba: AbasOs) {
+    if (!st.aoContarAbas || st.soOs || (st.abas?.abertas === porAba.abertas && st.abas?.pendentes === porAba.pendentes && st.abas?.finalizadas === porAba.finalizadas)) return;
     st.abas = { ...porAba };
     st.aoContarAbas({ ...porAba });
   }
@@ -266,7 +274,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     const comAberta = new Set<string>();
     let os = 0;
     records.forEach(record => record.ordens.forEach(order => {
-      if (osFinalizada(marcas, record.serie, order)) return;
+      if (situacaoDaOs(marcas, record.serie, order) !== "abertas") return;
       os += 1;
       comAberta.add(serialKey(record.serie));
     }));
@@ -282,14 +290,14 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     const series = new Set<string>();
     const mostradas = new Set<string>();
     // Linhas que passam nos filtros em cada sub-aba, sem o limite da página: são os números das abas.
-    const porAba = { abertas: 0, finalizadas: 0 };
+    const porAba: AbasOs = { abertas: 0, pendentes: 0, finalizadas: 0 };
     let visiveis = 0;
     let total = 0;
     itens.forEach(item => {
       const daSituacao = naSituacaoOs(st, item);
       if (daSituacao) total += 1;
       const passa = casaFiltrosOs(st, termo, item);
-      if (passa) porAba[item.dataset.finalizada === "true" ? "finalizadas" : "abertas"] += 1;
+      if (passa) porAba[item.dataset.situacao as SituacaoOs] += 1;
       const ok = passa && daSituacao;
       item.hidden = !ok || (!termo && visiveis >= st.limite);
       if (!ok) return;
@@ -332,7 +340,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     // A OS está na outra sub-aba: vai para ela (se passar nos filtros), volta à primeira página e avisa o host para atualizar as abas.
     if (!naSituacaoOs(st, row!)) {
       if (!casaFiltrosOs(st, termo, row!)) return false;
-      st.situacao = row!.dataset.finalizada === "true" ? "finalizadas" : "abertas";
+      st.situacao = row!.dataset.situacao as SituacaoOs;
       st.limite = OS_POR_PAGINA;
       st.aoMudarSituacao?.(st.situacao);
       filtrarSecaoOs(section!);
@@ -420,7 +428,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
       if ("relacao" in filtro) st.relacao = String(filtro.relacao || "");
       if ("triagem" in filtro) st.triagem = String(filtro.triagem || "");
       if ("atencao" in filtro) st.atencao = Boolean(filtro.atencao);
-      if ("situacao" in filtro) st.situacao = filtro.situacao === "finalizadas" ? "finalizadas" : "abertas";
+      if ("situacao" in filtro) st.situacao = filtro.situacao === "finalizadas" || filtro.situacao === "pendentes" ? filtro.situacao : "abertas";
       // Só filtro novo (ou outra sub-aba) volta à primeira página; recriar a tabela (vínculo salvo) mantém o que já estava aberto.
       if (antes !== [st.busca, st.relacao, st.triagem, st.atencao, st.situacao].join("|")) st.limite = OS_POR_PAGINA;
       filtrarSecaoOs(section);
@@ -445,7 +453,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     // soOs { serie, os, chamado? }: só essa OS (janela Chamado × OS), fora dos filtros da F6; somenteLeitura: sem edição nem autosave
     // e, das marcas de finalização, só o selo das ativas (do chamado pedido, quando houver).
     // Sub-abas da F6 (só no host sem soOs/somenteLeitura): a tabela abre em "abertas"; filtrarTabelaOs({ situacao }) troca. O host recebe
-    // aoContarSituacao({ os, chamados }) com as OS da sub-aba Abertas (KPIs e triagem), aoContarAbas({ abertas, finalizadas }) com os números das abas
+    // aoContarSituacao({ os, chamados }) com as OS da sub-aba Abertas (KPIs e triagem), aoContarAbas({ abertas, pendentes, finalizadas }) com os números das abas
     // (filtros aplicados, sem o limite da página), aoMudarSituacao(situacao) quando revelarLinhaOs troca de sub-aba e aoFocarAba() quando o foco
     // se perde porque a linha mudou de sub-aba. statusEm: elemento do host onde o status ("N OS · N séries") fica, em vez do cabeçalho.
     const st: EstadoTabelaOs = {
@@ -733,9 +741,10 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         const os = String(request?.ordem_servico || "").trim();
         const key = orderKey(os);
         if (!key) return;
-        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null });
+        if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false });
         const group = oracleByOrder.get(key)!;
         if (request?.envio_tecnico === true) group.envioTecnico = true;
+        if (request?.aberta_no_oracle === true) group.abertaOracle = true;
         const dias = request?.dias_aberta;
         if (Number.isFinite(dias as number) && (group.diasAberta === null || (dias as number) > group.diasAberta)) group.diasAberta = dias as number;
         const solicitacao = String(request?.solicitacao || "").trim();
@@ -775,13 +784,14 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
       const group = groups.get(key)!;
       let order = group.ordens.find(item => orderKey(item.os) === orderKey(record.os));
       if (!order) {
-        order = { serie: record.serie, os: record.os, fontes: [], descricao: "", descricaoBusca: "", envioTecnico: false, diasAberta: null, entregue: "" };
+        order = { serie: record.serie, os: record.os, fontes: [], descricao: "", descricaoBusca: "", envioTecnico: false, diasAberta: null, abertaOracle: false, entregue: "" };
         group.ordens.push(order);
       }
       if (!order.fontes.includes(record.fonte)) order.fontes.push(record.fonte);
       if (record.fonte === "simpress" && record.entregue) order.entregue = record.entregue;
       if (record.fonte === "oracle") {
         if (record.envioTecnico) order.envioTecnico = true;
+        if (record.abertaOracle) order.abertaOracle = true;
         if (Number.isFinite(record.diasAberta) && (order.diasAberta === null || record.diasAberta! > order.diasAberta)) order.diasAberta = record.diasAberta!;
       }
       if (record.fonte === "oracle" && record.descricao) {
@@ -993,7 +1003,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
       // Janela Chamado × OS: sem série pedida (link de lembrete) o que faltou foi a OS, não a série.
       status.textContent = !externa?.soOs ? "Nenhuma OS vinculada por série na importação atual."
         : externa.soOs.serie || !externa.soOs.lembrete ? "Série não encontrada na importação atual." : "OS não encontrada na importação atual.";
-      if (externa) avisarAbasOs(externa, { abertas: 0, finalizadas: 0 });
+      if (externa) avisarAbasOs(externa, { abertas: 0, pendentes: 0, finalizadas: 0 });
       section.setAttribute("aria-busy", "false");
       section.dataset.estado = "vazio";
       section.querySelector(".ticket-summary-content")?.remove();
@@ -1059,6 +1069,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         // Um botão por série (na primeira OS) abre a linha extra com o andamento.
         if (externa?.aoExpandirSerie && orderIndex === 0) serieCell.append(renderAndamentoToggle(externa, record.serie));
         // O número da OS é só texto: quem abre o Andamento é o botão da célula Série.
+        const situacao = situacaoDaOs(marcas, record.serie, order);
         const osCell = cell("OS", "ck-mono");
         const osNumero = el("span", "ck-mono ticket-summary-order-link", order.os);
         osNumero.tabIndex = -1;
@@ -1079,6 +1090,8 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
           const sufixo = !temDias ? "" : dias === 1 ? " · 1 dia" : ` · ${dias!.toLocaleString("pt-BR")} dias`;
           osCell.append(el("span", "ck-os__selo ck-os__selo--entregue", `Entregue · ${order.entregue}${sufixo}`));
         }
+        // Entregue e ainda aberta no Oracle: falta só finalizar lá (nada é escrito no Oracle; só sinalização).
+        if (situacao === "pendentes") osCell.append(el("span", "ck-os__selo ck-os__selo--pendente", "Pendente para Finalizar"));
         cell("Usuário").textContent = userText;
         cell("Hostname", "ck-mono").textContent = hostText;
         const linkCell = cell("Chamado", "ck-td--largo ck-os-fontes");
@@ -1086,7 +1099,8 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         // O vínculo "Vinculado automaticamente" segue só com a marca ativa (finalizada).
         const marcasDaOs = marcas?.get(osObsKey(record.serie, order.os)) || [];
         const finalizada = marcasDaOs.some(marca => marca?.ativa);
-        row.dataset.finalizada = String(osFinalizada(marcas, record.serie, order));
+        row.dataset.situacao = situacao;
+        row.dataset.finalizada = String(situacao === "finalizadas");
         // Um único editor UTIC por linha: a fonte que já tem vínculo salvo, senão a primeira (nas sub-abas, a de maior prioridade).
         const salvoDe = (source: FonteOs) => links.get(ticketOsLinkKey({ fonte: source, serie: record.serie, os: order.os }));
         const comVinculo = order.fontes.filter(salvoDe);

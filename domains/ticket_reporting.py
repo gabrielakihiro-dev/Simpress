@@ -312,7 +312,7 @@ def _pede_envio_tecnico(descricao: Any) -> bool:
 
 
 def annotate_ticket_os_signals(snapshot: Dict[str, Any]) -> Dict[str, Any]:
-    """Copy of the snapshot with `envio_tecnico` and `dias_aberta` on each Oracle item.
+    """Copy of the snapshot with `envio_tecnico`, `dias_aberta` and `aberta_no_oracle` on each Oracle item.
 
     Only for outputs (never inside normalize_ticket_snapshot: annotation hashes use normalized
     snapshots). The description is read here and never stored apart or logged.
@@ -328,6 +328,7 @@ def annotate_ticket_os_signals(snapshot: Dict[str, Any]) -> Dict[str, Any]:
             item["envio_tecnico"] = _pede_envio_tecnico(item.get("descricao"))
             opened = _parse_date(item.get("data_criacao"))
             closed = bool(str(item.get("data_conclusao") or "").strip()) or _is_closed(item)
+            item["aberta_no_oracle"] = not closed
             days = (reference - opened).days if reference and opened and not closed else None
             item["dias_aberta"] = days if days is not None and days >= 0 else None
     return annotated

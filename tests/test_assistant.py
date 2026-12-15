@@ -1918,18 +1918,73 @@ class SinaisOsToolTests(unittest.TestCase):
     EXTRA = [{"serie": "SIN001", "relacao": "so_oracle", "simpress": {}, "oracle": [
         {"ordem_servico": "OS500", "descricao": "Enviar técnico ao local.", "envio_tecnico": True, "dias_aberta": 6},
         {"ordem_servico": "OS500", "descricao": "Outra linha.", "envio_tecnico": False, "dias_aberta": 9},
-        {"ordem_servico": "OS501", "envio_tecnico": False, "dias_aberta": None}]},
+        {"ordem_servico": "OS501", "envio_tecnico": False, "dias_aberta": None},
+        {"ordem_servico": "OS502", "aberta_no_oracle": False, "dias_aberta": 3},
+        {"ordem_servico": "OS502", "aberta_no_oracle": True, "dias_aberta": 2},
+        {"ordem_servico": "OS503", "aberta_no_oracle": False}]},
         {"serie": "SIN002", "relacao": "so_simpress", "oracle": [], "simpress": {"ordens_servico": ["88"]}}]
 
     def test_list_carries_the_f6_badges_per_oracle_os_and_never_the_description(self) -> None:
         dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=self.EXTRA)).listar_chamados_abertos()
         por_serie = {c["serie"]: c for c in dados["chamados"]}
         # Same aggregation as the OS tab: any "Técnico", the largest number of days.
-        self.assertEqual(por_serie["SIN001"]["sinais_os"], {"OS500": {"envio_tecnico": True, "dias_aberta": 9},
-                                                              "OS501": {"envio_tecnico": False, "dias_aberta": None}})
+        # `aberta_no_oracle` (boolean) only appears when the row carries it; any open row of the OS wins.
+        # `entregue` is always a boolean: without a Simpress "Pedido entregue" stage it is false.
+        self.assertEqual(por_serie["SIN001"]["sinais_os"], {"OS500": {"envio_tecnico": True, "dias_aberta": 9, "entregue": False},
+                                                              "OS501": {"envio_tecnico": False, "dias_aberta": None, "entregue": False},
+                                                              "OS502": {"envio_tecnico": False, "dias_aberta": 3, "entregue": False, "aberta_no_oracle": True},
+                                                              "OS503": {"envio_tecnico": False, "dias_aberta": None, "entregue": False, "aberta_no_oracle": False}})
         self.assertNotIn("sinais_os", por_serie["SIN002"])
         self.assertNotIn("Enviar técnico", json.dumps(dados, ensure_ascii=False))
         self.assertFalse(TOOLS["listar_chamados_abertos"].changes_data)
+
+    def test_entregue_follows_the_delivered_badge_rule_of_the_os_tab(self) -> None:
+        extra = [
+            {"serie": "SIN010", "simpress": {"ordens_servico": ["OS 600"], "etapa_atual": {"chave": "entregue", "data": "10/12/2026"}},
+             "oracle": [{"ordem_servico": "OS600", "aberta_no_oracle": True}, {"ordem_servico": "OS599", "aberta_no_oracle": True}]},
+            {"serie": "SIN011", "simpress": {"ordens_servico": ["OS700"], "etapa_atual": {"chave": "entregue", "data": ""}},
+             "oracle": [{"ordem_servico": "OS700", "aberta_no_oracle": True}]},
+            {"serie": "SIN012", "simpress": {"ordens_servico": ["OS800"], "etapa_atual": {"chave": "producao", "data": "10/12/2026"}},
+             "oracle": [{"ordem_servico": "OS800", "aberta_no_oracle": True}]},
+        ]
+        dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=extra)).listar_chamados_abertos()
+        por_serie = {c["serie"]: c["sinais_os"] for c in dados["chamados"]}
+        self.assertEqual({k: v["entregue"] for k, v in por_serie["SIN010"].items()}, {"OS600": True, "OS599": False})
+        self.assertIs(por_serie["SIN010"]["OS600"]["aberta_no_oracle"], True)
+        self.assertFalse(por_serie["SIN011"]["OS700"]["entregue"])  # delivered stage without a full date: no badge
+        self.assertFalse(por_serie["SIN012"]["OS800"]["entregue"])
+        self.assertTrue(all(type(v["entregue"]) is bool for sinais in por_serie.values() for v in sinais.values()))
+
+    def test_pending_to_finalize_covers_all_tickets_past_the_list_cut(self) -> None:
+        etapa = {"chave": "entregue", "data": "10/12/2026"}
+        extra = [{"serie": f"FIL{n:03d}", "simpress": {}, "oracle": [{"ordem_servico": f"OS9{n:03d}", "aberta_no_oracle": False}]} for n in range(25)]
+        extra += [
+            {"serie": "PEN001", "simpress": {"ordens_servico": ["OS7002"], "etapa_atual": etapa}, "oracle": [{"ordem_servico": "OS7002", "aberta_no_oracle": True}]},
+            {"serie": "PEN002", "simpress": {"ordens_servico": ["OS7001"], "etapa_atual": etapa}, "oracle": [{"ordem_servico": "OS7001", "aberta_no_oracle": True}, {"ordem_servico": "OS7001", "aberta_no_oracle": True}]},
+            {"serie": "FEC001", "simpress": {"ordens_servico": ["OS7100"], "etapa_atual": etapa}, "oracle": [{"ordem_servico": "OS7100", "aberta_no_oracle": False}]},
+            {"serie": "NEN001", "simpress": {"ordens_servico": ["OS7200"], "etapa_atual": {"chave": "producao", "data": "10/12/2026"}}, "oracle": [{"ordem_servico": "OS7200", "aberta_no_oracle": True}]},
+            {"serie": "", "simpress": {"ordens_servico": ["OS7300"], "etapa_atual": etapa}, "oracle": [{"ordem_servico": "OS7300", "aberta_no_oracle": True}]},
+        ]
+        dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=extra)).listar_chamados_abertos()
+        self.assertGreater(dados["total_chamados"], 25)
+        self.assertNotIn("PEN001", {c["serie"] for c in dados["chamados"]})  # beyond the cut of 20
+        self.assertEqual(dados["os_pendentes_finalizar"], ["OS7001", "OS7002"])
+        self.assertEqual(dados["os_pendentes_finalizar_total"], 2)
+        texto = json.dumps({k: dados[k] for k in ("os_pendentes_finalizar", "os_pendentes_finalizar_total")})
+        self.assertNotIn("PEN00", texto)
+
+    def test_ticket_without_serial_keeps_the_badges_but_is_never_pending(self) -> None:
+        etapa = {"chave": "entregue", "data": "10/12/2026"}
+        extra = [{"serie": "", "simpress": {"ordens_servico": ["OS7300"], "etapa_atual": etapa},
+                  "oracle": [{"ordem_servico": "OS7300", "aberta_no_oracle": True, "envio_tecnico": True, "dias_aberta": 6}]}]
+        dados = SimpressApi(ChamadosOsSimpress(relatorio_extra=extra)).listar_chamados_abertos()
+        sem_serie = [c for c in dados["chamados"] if not c.get("serie")]
+        self.assertEqual(len(sem_serie), 1)
+        sinal = sem_serie[0]["sinais_os"]["OS7300"]  # rule 34 still reads the technician and age badges
+        self.assertIs(sinal["envio_tecnico"], True)
+        self.assertEqual(sinal["dias_aberta"], 6)
+        self.assertNotIn("OS7300", dados["os_pendentes_finalizar"])  # the tab drops a row without serial
+        self.assertEqual(dados["os_pendentes_finalizar_total"], 0)
 
     def test_conversation_reads_the_badges_without_writing_anything(self) -> None:
         simpress = ChamadosOsSimpress(relatorio_extra=self.EXTRA)
@@ -1942,6 +1997,17 @@ class SinaisOsToolTests(unittest.TestCase):
             self.assertIn(termo, TOOLS["listar_chamados_abertos"].description)
         for termo in ("sinais_os", "Aberta há N dias", "a descrição nunca vem junto"):
             self.assertIn(termo, SYSTEM_PROMPT)
+
+    def test_three_os_subtabs_are_described_without_promising_to_finalize_on_oracle(self) -> None:
+        self.assertIn("aberta_no_oracle", TOOLS["listar_chamados_abertos"].description)
+        self.assertIn("`entregue`", TOOLS["listar_chamados_abertos"].description)
+        self.assertIn("`entregue` true e `aberta_no_oracle` true", SYSTEM_PROMPT)
+        self.assertIn("a mesma série aparece em duas sub-abas", SYSTEM_PROMPT)
+        self.assertIn("Pendente para Finalizar", TOOLS["listar_chamados_abertos"].description)
+        self.assertIn("A tela tem três sub-abas, nesta ordem: `Abertas` (abre nela), `Pendente para Finalizar` e `Finalizadas`", SYSTEM_PROMPT)
+        self.assertIn("aberta_no_oracle", SYSTEM_PROMPT)
+        self.assertIn("você não escreve nada lá", SYSTEM_PROMPT)
+        self.assertNotIn("duas sub-abas, `Abertas`", SYSTEM_PROMPT)
 
 
 MOTIVO_SAIU = "Saiu da lista de abertos do Dashboard sem finalização pelo site."
