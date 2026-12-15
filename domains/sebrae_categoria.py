@@ -46,13 +46,17 @@ _STOP = frozenset(
 # Fone e headset em qualquer grafia comum (head set, headfone, headphone); pedido do usuário (27/11/2026).
 _FONE = r"fones?|head ?sets?|head ?(fone|phone)s?|auricular\w*"
 
+# Liberação de usuário (título, descrição ou atendimento); o particípio "liberado o usuário" não entra (pedido do usuário, 15/12/2026).
+_LIBERA_USUARIO = r"(liberac\w*|liberar) (de |do |da |o |a )?(novos? )?usuarios?"
+
 # Regras de categoria, na ordem de prioridade; cada rótulo só vale se estiver nas opções da lista de B.
+# Liberação de usuário é NOVO USUÁRIO (pedido do usuário, 15/12/2026); "liberação de acesso" genérico não é.
 # Fone/headset é PERIFÉRICO antes de INSTALAÇÃO (27/11/2026); entrada e saída de usuário continuam vencendo.
 REGRAS_B: Tuple[Tuple[str, Pattern[str]], ...] = tuple(
     (rotulo, re.compile(padrao))
     for rotulo, padrao in (
         ("DESLIGAMENTO", r"\b(desligament\w*|deslig\w* (de |do |da )?(usuario|colaborador|funcionario|estagiario)|remoc\w* (de |do |da )?(usuario|acesso|conta|colaborador)|remover (o |a )?(usuario|acesso|conta)|exclu\w* (de |do |da )?(usuario|conta|acesso)|demiss\w*|demitid\w*|rescis\w*|desativ\w* (de |da |a )?(conta|usuario|login)|bloque\w* (de |da |do )?(conta|usuario|login|acesso)|retirada (de |do |dos )?(equipamento|kit|notebook)|devoluc\w* (de |do |dos )?(equipamento|kit|notebook)|saida (de |do |da )?(colaborador|funcionario|estagiario)|fim (de |do )?contrato)\b"),
-        ("NOVO USUÁRIO", r"\b(novos? usuarios?|usuarios? novos?|novos? colaborador\w*|colaborador\w* novos?|novos? funcionari\w*|novos? estagiari\w*|criac\w* (de |do |da )?(login|usuario|conta|acesso|e ?mail)|cria\w* (o |a |um |uma )?(login|usuario|conta)|login novo|novo login|nova conta|conta nova|admiss\w*|admitid\w*|contratad\w*|onboarding|inicio (das )?atividades|liberac\w* (de |do )?acesso (para|ao|a) (o |a )?novo)\b"),
+        ("NOVO USUÁRIO", rf"\b(novos? usuarios?|usuarios? novos?|novos? colaborador\w*|colaborador\w* novos?|novos? funcionari\w*|novos? estagiari\w*|criac\w* (de |do |da )?(login|usuario|conta|acesso|e ?mail)|cria\w* (o |a |um |uma )?(login|usuario|conta)|login novo|novo login|nova conta|conta nova|admiss\w*|admitid\w*|contratad\w*|onboarding|inicio (das )?atividades|liberac\w* (de |do )?acesso (para|ao|a) (o |a )?novo|{_LIBERA_USUARIO})\b"),
         ("PERIFÉRICO", rf"\b({_FONE})\b"),
         ("INSTALAÇÃO", r"\b(instal\w*|reinstal\w*)\b"),
         ("PERIFÉRICO", r"\b(teclad\w*|mouses?|monitor(es)?|webcam\w*|perifer\w*|caixa de som)\b"),
@@ -69,7 +73,7 @@ _SOL_EXPLICITO = re.compile(
     r"\b(instal\w*|reinstal\w*|novos? (usuario|colaborador|funcionario|estagiario|login)\w*|"
     r"(usuario|colaborador|funcionario|estagiario)s? novos?|login novo|nova conta|conta nova|"
     r"criac\w* (de |do |da )?(login|usuario|conta|acesso|e ?mail)|cria\w* (o |a |um |uma )?(login|usuario|conta)|"
-    r"desligament\w*|admiss\w*|onboarding)\b"
+    rf"desligament\w*|admiss\w*|onboarding|{_LIBERA_USUARIO})\b"
 )
 _INC = re.compile(
     r"\b(erro\w*|falha\w*|problema\w*|nao (liga|funciona|abre|conecta|carrega|acessa|consigo|esta)|parou|travad\w*|"
