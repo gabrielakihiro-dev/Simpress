@@ -90,7 +90,7 @@ def _sinais_os(chamado: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     ordens = simpress.get("ordens_servico") if isinstance(simpress, dict) else None
     entregue_serie = simpress_entregue(simpress)
     herda = entregue_serie and chamado.get("relacao") == "divergente"
-    entrega = _parse_date(simpress["etapa_atual"].get("data")) if herda else None
+    entrega = _parse_date(simpress["etapa_atual"].get("data")) if herda and isinstance(simpress, dict) else None
     ordens_entregues = {_os_chave(o) for o in ordens} if isinstance(ordens, list) and entregue_serie else set()
     for oracle in chamado.get("oracle") or []:
         os_ = str(oracle.get("ordem_servico") or "").strip() if isinstance(oracle, dict) else ""

@@ -720,13 +720,8 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
     return labels.join(" + ") || "Fonte não informada";
   }
 
-  // Dia como AAAAMMDD (aceita "DD/MM/AAAA ..." e "AAAA-MM-DD..."); 0 se ilegível.
-  function diaDe(valor: unknown): number {
-    const texto = String(valor || "").trim();
-    const br = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(texto);
-    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
-    return br ? Number(br[3] + br[2] + br[1]) : iso ? Number(iso[1] + iso[2] + iso[3]) : 0;
-  }
+  // Dia como AAAAMMDD de "DD/MM/AAAA ..."; NaN quando ilegível.
+  const diaDe = (valor: unknown): number => parseInt(String(valor).replace(/^(\d\d)\/(\d\d)\/(\d{4})/, "$3$2$1"));
 
   function collectTicketOsRows(report: RelatorioOs | null | undefined): LinhaOsBruta[] {
     const rows: LinhaOsBruta[] = [];
@@ -746,6 +741,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         rows.push({ fonte: "simpress", serie, os, descricao: "", entregue });
       });
 
+      const limite = ticket?.relacao === "divergente" ? diaDe(entregue) : 0;
       const oracleByOrder = new Map<string, LinhaOsOracle>();
       (Array.isArray(ticket?.oracle) ? ticket.oracle : []).forEach(request => {
         const os = String(request?.ordem_servico || "").trim();
@@ -754,8 +750,7 @@ export function criarTabelaOs(win: Janela, doc: Document, el: (tag: string, clas
         if (!oracleByOrder.has(key)) oracleByOrder.set(key, { fonte: "oracle", serie, os, solicitacoes: [], envioTecnico: false, diasAberta: null, abertaOracle: false, entregue: "" });
         const group = oracleByOrder.get(key)!;
         // Série divergente: a OS do Oracle só herda o selo se foi criada até o dia da entrega (sem data legível, não herda).
-        const criada = diaDe(request?.data_criacao);
-        if (entregue && ticket?.relacao === "divergente" && criada && criada <= diaDe(entregue)) group.entregue = entregue;
+        if (diaDe(request?.data_criacao) <= limite) group.entregue = entregue;
         if (request?.envio_tecnico === true) group.envioTecnico = true;
         if (request?.aberta_no_oracle === true) group.abertaOracle = true;
         const dias = request?.dias_aberta;
