@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from domains.os_observacoes import chave_os
 from domains.sebrae_os_nova import simpress_entregue
 from domains.sebrae_vinculos import _os_chave
+from domains.ticket_reporting import _parse_date
 from core.errors import DomainValidationError
 from domains.assistant_lgpd import e_solicitante_sistema, limpar_texto_sensivel
 from domains.local_setup import REGIONAL_REPRESENTATIVE_CITIES
@@ -83,18 +84,21 @@ MOTIVOS_MARCA_OS = {
 
 
 def _sinais_os(chamado: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`, any `aberta_no_oracle`, and `entregue` (same rule as the "Entregue" badge of the tab: Simpress OS of a delivered order; in a `divergente` series every Oracle OS of the serial inherits it). Never the description."""
+    """Badges of the OS tab (F6) per Oracle OS of this serial: any `envio_tecnico`, the largest `dias_aberta`, any `aberta_no_oracle`, and `entregue` (same rule as the "Entregue" badge of the tab: Simpress OS of a delivered order; in a `divergente` series an Oracle OS inherits it only if created on or before the delivery day; no readable `data_criacao` = no inheritance). Never the description."""
     sinais: Dict[str, Dict[str, Any]] = {}
     simpress = chamado.get("simpress")
     ordens = simpress.get("ordens_servico") if isinstance(simpress, dict) else None
     entregue_serie = simpress_entregue(simpress)
     herda = entregue_serie and chamado.get("relacao") == "divergente"
+    entrega = _parse_date(simpress["etapa_atual"].get("data")) if herda else None
     ordens_entregues = {_os_chave(o) for o in ordens} if isinstance(ordens, list) and entregue_serie else set()
     for oracle in chamado.get("oracle") or []:
         os_ = str(oracle.get("ordem_servico") or "").strip() if isinstance(oracle, dict) else ""
         if not os_:
             continue
-        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None, "entregue": herda or _os_chave(os_) in ordens_entregues})
+        atual = sinais.setdefault(os_, {"envio_tecnico": False, "dias_aberta": None, "entregue": _os_chave(os_) in ordens_entregues})
+        if herda and entrega and (criada := _parse_date(oracle.get("data_criacao"))) and criada <= entrega:
+            atual["entregue"] = True
         atual["envio_tecnico"] = atual["envio_tecnico"] or oracle.get("envio_tecnico") is True
         dias = oracle.get("dias_aberta")
         if type(dias) is int and (atual["dias_aberta"] is None or dias > atual["dias_aberta"]):
@@ -406,9 +410,10 @@ class SimpressApi(SebraeMixin, HistoricoMixin, RegionaisMixin, AutomacaoMixin):
             "atualizado_em": dados.get("atualizado_em", ""),
             "total_chamados": len(chamados),
             "resumo": dados.get("resumo", {}),
-            "chamados": itens,
+            # Before "chamados": `_msg_tool` keeps only the start of a long JSON, and the official pending list must survive the cut.
             "os_pendentes_finalizar_total": len(pendentes),
             "os_pendentes_finalizar": pendentes[:MAX_OS_PENDENTES],
+            "chamados": itens,
         }
         if aviso_notas:
             resultado["aviso_observacoes"] = aviso_notas

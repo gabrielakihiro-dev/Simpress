@@ -992,19 +992,25 @@ test("Sub-abas: Pendente para Finalizar = entregue e aberta no Oracle (mesmo com
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 
-test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle: aberta vai para Pendente, fechada para Finalizadas; a OS da Simpress segue em Finalizadas", async () => {
+test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle criada até a entrega: aberta vai para Pendente, fechada para Finalizadas; a OS da Simpress segue em Finalizadas", async () => {
   const original = report.chamados;
   const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
-  const divergente = (serie, osSimpress, osOracle, aberta, etapa = entregue) => ({
-    serie, relacao: "divergente", simpress: { ordens_servico: [osSimpress], etapa_atual: etapa },
-    oracle: [{ solicitacao: `R-${serie}`, ordem_servico: osOracle, descricao: "", aberta_no_oracle: aberta }],
+  const divergente = (serie, osSimpress, osOracle, aberta, etapa = entregue, criacao = "20/10/2026 09:00", relacao = "divergente") => ({
+    serie, relacao, simpress: { ordens_servico: [osSimpress], etapa_atual: etapa },
+    oracle: [{ solicitacao: `R-${serie}`, ordem_servico: osOracle, descricao: "", aberta_no_oracle: aberta, ...(criacao === null ? {} : { data_criacao: criacao }) }],
   });
   report.chamados = [
     divergente("SN-DIV-ABERTA", "8201", "8202", true),
     divergente("SN-DIV-FECHADA", "8211", "8212", false),
     divergente("SN-DIV-SEM", "8221", "8222", true, null),
+    divergente("SN-DIV-MESMO-DIA", "8231", "8232", true, entregue, "27/10/2026 18:00"),
+    divergente("SN-DIV-DEPOIS", "8241", "8242", true, entregue, "10/11/2026 09:00"),
+    divergente("SN-DIV-SEM-DATA", "8251", "8252", true, entregue, null),
+    divergente("SN-CONFERIDA", "8261", "8262", true, entregue, "20/10/2026 09:00", "conferida"),
+    divergente("SN-ETAPA-VAZIA", "8271", "8272", true, { chave: "entregue", rotulo: "Pedido entregue", data: "" }),
+    divergente("SN-DIV-MARCA", "8281", "8282", true),
   ];
-  marcas = [];
+  marcas = [novaMarca({ serie: "SN-DIV-MARCA", os: "8282" })];
   try {
     const { section } = await montar({ semBusca: true });
     const linha = os => section.querySelector(`tbody tr[data-os="${os}"]`);
@@ -1014,6 +1020,12 @@ test("Sub-abas: série divergente entregue dá o selo Entregue à OS do Oracle: 
     assert.equal(linha("8211").dataset.situacao, "finalizadas");
     assert.equal(linha("8212").dataset.situacao, "finalizadas");
     assert.equal(linha("8222").dataset.situacao, "abertas", "sem pedido entregue, nada muda");
+    assert.equal(linha("8232").dataset.situacao, "pendentes", "criada no dia da entrega ainda herda");
+    assert.equal(linha("8242").dataset.situacao, "abertas", "criada depois da entrega não herda");
+    assert.equal(linha("8252").dataset.situacao, "abertas", "sem data_criacao não herda");
+    assert.equal(linha("8262").dataset.situacao, "abertas", "relação conferida com OS Oracle de outro número não herda");
+    assert.equal(linha("8272").dataset.situacao, "abertas", "etapa entregue sem data não herda");
+    assert.equal(linha("8282").dataset.situacao, "pendentes", "aberta no Oracle com marca ativa continua Pendente");
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 

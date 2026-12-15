@@ -24,7 +24,7 @@ const ENTREGUES = [
 const DIVERGENTE = [
   {
     serie: "DIV-H", relacao: "divergente", simpress: { ordens_servico: ["7002"], etapa_atual: { chave: "entregue", data: "06/11/2026" } },
-    oracle: [{ solicitacao: "R-8", ordem_servico: "7001", descricao: "Troca de teclado.", aberta_no_oracle: true }],
+    oracle: [{ solicitacao: "R-8", ordem_servico: "7001", descricao: "Troca de teclado.", aberta_no_oracle: true, data_criacao: "03/11/2026 09:00" }],
   },
 ];
 
