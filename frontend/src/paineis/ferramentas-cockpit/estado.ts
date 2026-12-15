@@ -317,10 +317,10 @@ export function criarFerramentasCockpit(context: ContextoFerramentasCockpit) {
   let ticketData: RelatorioOsDados | null = null;
   let ticketTriage = "";
   // Sub-abas da F6 (OS por situação): a tabela é uma só; a sub-aba é só mais um filtro (tabela-os.ts, filtrarTabelaOs({ situacao })).
-  const OS_ABAS = ["abertas", "finalizadas"];
-  const OS_ABA_ROTULOS: Record<string, string> = { abertas: "Abertas", finalizadas: "Finalizadas" };
+  const OS_ABAS = ["abertas", "pendentes", "finalizadas"];
+  const OS_ABA_ROTULOS: Record<string, string> = { abertas: "Abertas", pendentes: "Pendente para Finalizar", finalizadas: "Finalizadas" };
   let ticketSituacao = "abertas";
-  let ticketAbasN: Record<string, number> = { abertas: 0, finalizadas: 0 };
+  let ticketAbasN: Record<string, number> = { abertas: 0, pendentes: 0, finalizadas: 0 };
   // KPIs e triagem contam só a sub-aba Abertas e não mudam ao trocar de sub-aba: tabela-os.ts avisa (aoContarSituacao) as OS abertas
   // e, dos chamados do relatório, só as séries com pelo menos uma OS aberta.
   let ticketAbertas: ContagemAbertasOs = { os: 0, chamados: [] };

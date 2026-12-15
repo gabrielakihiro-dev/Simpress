@@ -1,12 +1,26 @@
 const { test, expect } = require("@playwright/test");
 
-// Aba OS (F6): sub-abas Abertas e Finalizadas sobre uma só tabela.
+// Aba OS (F6): sub-abas Abertas, Pendente para Finalizar e Finalizadas sobre uma só tabela.
 // Relatório, vínculos e marcas são simulados no navegador: o fixture nunca grava nada e nada vai ao SoftExpert.
 // Dados sintéticos: Abertas = 5002 (SUB-A), 5003 (SUB-B), 5004 (SUB-C); Finalizadas = 5001 (SUB-A) e 5005 (SUB-D, só ela na série).
 
 const EM = "2026-11-08T10:30:00-03:00";
 
-function relatorio() {
+// Entregues (Simpress etapa_atual "entregue" com data): PEN-E (OS 6001, aberta no Oracle) = Pendente para Finalizar;
+// PEN-F (6002, Oracle fechada) e PEN-G (6003, fora do snapshot do Oracle) = Finalizadas.
+const ENTREGUES = [
+  {
+    serie: "PEN-E", relacao: "conferida", simpress: { ordens_servico: ["6001"], etapa_atual: { chave: "entregue", data: "05/11/2026" } },
+    oracle: [{ solicitacao: "R-6", ordem_servico: "6001", descricao: "Troca de tela.", aberta_no_oracle: true }],
+  },
+  {
+    serie: "PEN-F", relacao: "conferida", simpress: { ordens_servico: ["6002"], etapa_atual: { chave: "entregue", data: "05/11/2026" } },
+    oracle: [{ solicitacao: "R-7", ordem_servico: "6002", descricao: "Troca de fonte.", aberta_no_oracle: false }],
+  },
+  { serie: "PEN-G", relacao: "somente_simpress", simpress: { ordens_servico: ["6003"], etapa_atual: { chave: "entregue", data: "05/11/2026" } }, oracle: [] },
+];
+
+function relatorio({ entregues = false } = {}) {
   return {
     snapshot_id: "snap-sub",
     historico: [{ id: "snap-sub", atualizado_em: "2026-11-08T12:00:00Z" }],
@@ -24,6 +38,7 @@ function relatorio() {
         serie: "SUB-D", relacao: "conferida", simpress: { ordens_servico: ["5005"] },
         oracle: [{ solicitacao: "R-5", ordem_servico: "5005", descricao: "Troca de fonte." }],
       },
+      ...(entregues ? ENTREGUES : []),
     ],
   };
 }
@@ -85,6 +100,7 @@ async function abrirF6(page, { esperarLinhas = true } = {}) {
 }
 
 const ABA_ABERTAS = "#os-aba-abertas";
+const ABA_PENDENTES = "#os-aba-pendentes";
 const ABA_FINALIZADAS = "#os-aba-finalizadas";
 const VISIVEIS = "#ck-os-tabela tbody tr[data-serial]:visible";
 // Linhas que passam nos filtros e na paginação (o atributo hidden). No desktop (>= 1024 px) só a OS selecionada aparece, então ":visible" não serve para contar.
@@ -117,17 +133,21 @@ test("Sub-abas: Abertas é a padrão, mostra só as OS abertas e as abas expõem
   const lista = page.getByRole("tablist", { name: "OS por situação" });
   await expect(lista).toBeVisible();
   const abas = lista.getByRole("tab");
-  await expect(abas).toHaveCount(2);
+  await expect(abas).toHaveCount(3);
   await expect(abas.nth(0)).toContainText("Abertas");
-  await expect(abas.nth(1)).toContainText("Finalizadas");
+  await expect(abas.nth(1)).toContainText("Pendente para Finalizar");
+  await expect(abas.nth(2)).toContainText("Finalizadas");
+  await expect(abas.nth(1)).toHaveAttribute("aria-label", "Pendente para Finalizar: 0 OS");
+  await expect(abas.nth(1)).toHaveAttribute("data-zero", "");
+  await expect(page.locator("#os-pendentes-contagem")).toHaveText("0");
   await expect(abas.nth(0)).toHaveAttribute("aria-selected", "true");
-  await expect(abas.nth(1)).toHaveAttribute("aria-selected", "false");
+  await expect(abas.nth(2)).toHaveAttribute("aria-selected", "false");
   await expect(abas.nth(0)).toHaveAttribute("aria-label", "Abertas: 3 OS");
   await expect(abas.nth(0)).not.toHaveAttribute("data-zero");
-  await expect(abas.nth(1)).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
-  await expect(abas.nth(1)).not.toHaveAttribute("data-zero");
+  await expect(abas.nth(2)).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
+  await expect(abas.nth(2)).not.toHaveAttribute("data-zero");
   await expect(abas.nth(0)).toHaveAttribute("tabindex", "0");
-  await expect(abas.nth(1)).toHaveAttribute("tabindex", "-1");
+  await expect(abas.nth(2)).toHaveAttribute("tabindex", "-1");
   await expect(page.locator("#os-abertas-contagem")).toHaveText("3");
   await expect(page.locator("#os-finalizadas-contagem")).toHaveText("2");
 
@@ -136,7 +156,7 @@ test("Sub-abas: Abertas é a padrão, mostra só as OS abertas e as abas expõem
   await expect(painel).toHaveAttribute("role", "tabpanel");
   await expect(painel).toHaveAttribute("aria-labelledby", "os-aba-abertas");
   await expect(abas.nth(0)).toHaveAttribute("aria-controls", "cockpit-tickets-os");
-  await expect(abas.nth(1)).toHaveAttribute("aria-controls", "cockpit-tickets-os");
+  await expect(abas.nth(2)).toHaveAttribute("aria-controls", "cockpit-tickets-os");
   await expect(page.locator('[data-cockpit-tool-panel="chamados"] [role=tabpanel]')).toHaveCount(1);
 
   expect(await seriesVisiveis(page)).toEqual(["SUB-A/false", "SUB-B/false", "SUB-C/false"]);
@@ -144,36 +164,50 @@ test("Sub-abas: Abertas é a padrão, mostra só as OS abertas e as abas expõem
   // O contador fica na barra das abas, não dentro da tabela.
   await expect(page.locator("#cockpit-tickets-os .ticket-summary-status")).toHaveCount(0);
 
-  await abas.nth(1).click();
-  await expect(abas.nth(1)).toHaveAttribute("aria-selected", "true");
+  await abas.nth(2).click();
+  await expect(abas.nth(2)).toHaveAttribute("aria-selected", "true");
   await expect(abas.nth(0)).toHaveAttribute("aria-selected", "false");
   await expect(painel).toHaveAttribute("aria-labelledby", "os-aba-finalizadas");
   expect(await seriesVisiveis(page)).toEqual(["SUB-A/true", "SUB-D/true"]);
   await expect(page.locator(CONTAGEM)).toHaveText("2 OS · 2 séries");
   // O contador acompanha a sub-aba, mas os números das abas continuam os mesmos.
   await expect(abas.nth(0)).toHaveAttribute("aria-label", "Abertas: 3 OS");
-  await expect(abas.nth(1)).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
+  await expect(abas.nth(2)).toHaveAttribute("aria-label", "Finalizadas: 2 OS");
 });
 
-test("Sub-abas: setas, Home e End movem a seleção e o foco com tabindex rolante", async ({ page }) => {
+test("Sub-abas: setas, Home e End percorrem as 3 abas (Abertas, Pendente para Finalizar, Finalizadas) com aria-selected e tabindex rolante", async ({ page }) => {
   await simular(page);
   await abrirF6(page);
   const abertas = page.locator(ABA_ABERTAS);
+  const pendentes = page.locator(ABA_PENDENTES);
   const finalizadas = page.locator(ABA_FINALIZADAS);
+  const selecionadas = async () => [await abertas.getAttribute("aria-selected"), await pendentes.getAttribute("aria-selected"), await finalizadas.getAttribute("aria-selected")];
 
   await abertas.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(finalizadas).toBeFocused();
-  await expect(finalizadas).toHaveAttribute("aria-selected", "true");
-  await expect(finalizadas).toHaveAttribute("tabindex", "0");
+  await expect(pendentes).toBeFocused();
+  await expect(pendentes).toHaveAttribute("aria-selected", "true");
+  await expect(pendentes).toHaveAttribute("tabindex", "0");
   await expect(abertas).toHaveAttribute("tabindex", "-1");
-  expect(await seriesVisiveis(page)).toEqual(["SUB-A/true", "SUB-D/true"]);
+  await expect(finalizadas).toHaveAttribute("tabindex", "-1");
+  expect(await selecionadas()).toEqual(["false", "true", "false"]);
+  await expect(page.locator("#cockpit-tickets-os")).toHaveAttribute("aria-labelledby", "os-aba-pendentes");
+  expect(await seriesVisiveis(page)).toEqual([]);
 
   await page.keyboard.press("ArrowRight");
+  await expect(finalizadas).toBeFocused();
+  expect(await selecionadas()).toEqual(["false", "false", "true"]);
+  expect(await seriesVisiveis(page)).toEqual(["SUB-A/true", "SUB-D/true"]);
+
+  // Circular: depois da última volta para a primeira, e para a esquerda vai para a última.
+  await page.keyboard.press("ArrowRight");
   await expect(abertas).toBeFocused();
-  await expect(abertas).toHaveAttribute("aria-selected", "true");
+  expect(await selecionadas()).toEqual(["true", "false", "false"]);
   await page.keyboard.press("ArrowLeft");
   await expect(finalizadas).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(pendentes).toBeFocused();
+  expect(await selecionadas()).toEqual(["false", "true", "false"]);
   await page.keyboard.press("Home");
   await expect(abertas).toBeFocused();
   await expect(page.locator("#cockpit-tickets-os")).toHaveAttribute("aria-labelledby", "os-aba-abertas");
@@ -181,6 +215,69 @@ test("Sub-abas: setas, Home e End movem a seleção e o foco com tabindex rolant
   await expect(finalizadas).toBeFocused();
   await expect(page.locator("#cockpit-tickets-os")).toHaveAttribute("aria-labelledby", "os-aba-finalizadas");
   expect(await seriesVisiveis(page)).toEqual(["SUB-A/true", "SUB-D/true"]);
+});
+
+async function simularComEntregues(page) {
+  const estado = await simular(page);
+  await page.route("**/api/operacoes/chamados", route => route.request().method() === "GET"
+    ? route.fulfill({ json: relatorio({ entregues: true }) }) : route.fallback());
+  return estado;
+}
+
+const SELO_PENDENTE = "span.ck-os__selo.ck-os__selo--pendente";
+
+test("Sub-abas: OS entregue e aberta no Oracle aparece só em Pendente para Finalizar, com o selo exato; fechada ou ausente do Oracle vai para Finalizadas", async ({ page }) => {
+  await simularComEntregues(page);
+  await abrirF6(page);
+  const abas = page.getByRole("tablist", { name: "OS por situação" }).getByRole("tab");
+  await expect(abas).toHaveCount(3);
+  await expect(abas.nth(0)).toHaveAttribute("aria-label", "Abertas: 3 OS");
+  await expect(abas.nth(1)).toHaveAttribute("aria-label", "Pendente para Finalizar: 1 OS");
+  await expect(abas.nth(1)).not.toHaveAttribute("data-zero");
+  await expect(page.locator("#os-pendentes-contagem")).toHaveText("1");
+  await expect(abas.nth(2)).toHaveAttribute("aria-label", "Finalizadas: 4 OS");
+  await expect(page.locator("#os-finalizadas-contagem")).toHaveText("4");
+
+  // Abertas não traz nenhuma das entregues.
+  expect(await seriesVisiveis(page)).toEqual(["SUB-A/false", "SUB-B/false", "SUB-C/false"]);
+
+  await abas.nth(1).click();
+  await expect(abas.nth(1)).toHaveAttribute("aria-selected", "true");
+  expect(await seriesVisiveis(page)).toEqual(["PEN-E/false"]);
+  await mostrarSerieOs(page, "PEN-E");
+  const pendente = page.locator('#ck-os-tabela tbody tr[data-serial="PEN-E"]');
+  await expect(pendente).toHaveAttribute("data-situacao", "pendentes");
+  await expect(pendente).toHaveAttribute("data-finalizada", "false");
+  const selo = pendente.locator(SELO_PENDENTE);
+  await expect(selo).toHaveCount(1);
+  await expect(selo).toHaveText("Pendente para Finalizar");
+  // O selo vem depois do Entregue.
+  await expect(pendente.locator(".ck-os__selo--entregue")).toContainText("Entregue · 05/11/2026");
+  const ordem = await pendente.locator(".ck-os__selo").evaluateAll(nos => nos.map(no => no.className.includes("--pendente") ? "pendente" : no.className.includes("--entregue") ? "entregue" : "outro"));
+  expect(ordem.indexOf("entregue")).toBeGreaterThanOrEqual(0);
+  expect(ordem.indexOf("pendente")).toBeGreaterThan(ordem.indexOf("entregue"));
+  await expect(page.locator(CONTAGEM)).toHaveText("1 OS · 1 série");
+
+  await abas.nth(2).click();
+  expect(await seriesVisiveis(page)).toEqual(["PEN-F/true", "PEN-G/true", "SUB-A/true", "SUB-D/true"]);
+  const situacoes = await page.locator(FILTRADAS).evaluateAll(linhas => Object.fromEntries(linhas.map(linha => [linha.dataset.serial, linha.dataset.situacao])));
+  expect(situacoes).toMatchObject({ "PEN-F": "finalizadas", "PEN-G": "finalizadas" });
+  await expect(page.locator(`#ck-os-tabela tbody tr[data-serial="PEN-F"] ${SELO_PENDENTE}`)).toHaveCount(0);
+  await expect(page.locator(`#ck-os-tabela tbody tr[data-serial="PEN-G"] ${SELO_PENDENTE}`)).toHaveCount(0);
+  // A linha pendente existe só com o selo; as linhas de Finalizadas nunca o recebem.
+  await expect(page.locator(`#ck-os-tabela tbody tr[data-situacao="finalizadas"] ${SELO_PENDENTE}`)).toHaveCount(0);
+  await expect(page.locator(`#ck-os-tabela tbody tr[data-situacao="abertas"] ${SELO_PENDENTE}`)).toHaveCount(0);
+});
+
+test("Sub-abas: pendente vale mesmo com marca local de finalizada ativa; KPIs continuam contando só as Abertas", async ({ page }) => {
+  const estado = await simularComEntregues(page);
+  estado.marcas.push(marca({ serie: "PEN-E", os: "6001", chamado: "UTIC-2026-2601" }));
+  await abrirF6(page);
+  await expect(page.locator(ABA_PENDENTES)).toHaveAttribute("aria-label", "Pendente para Finalizar: 1 OS");
+  await expect(page.locator(ABA_FINALIZADAS)).toHaveAttribute("aria-label", "Finalizadas: 4 OS");
+  await page.locator(ABA_PENDENTES).click();
+  expect(await seriesVisiveis(page)).toEqual(["PEN-E/false"]);
+  expect((await kpis(page))["OS abertas"]).toBe("3");
 });
 
 test("Sub-abas: KPIs e triagem contam só as OS abertas e não mudam ao trocar de sub-aba", async ({ page }) => {
@@ -440,11 +537,11 @@ test("Sub-abas: sem rolagem horizontal de 320 a 2560 px nas duas sub-abas", asyn
   }
 });
 
-test("Sub-abas: abas com 44 px de altura, borda de 2 px na ativa e duas colunas abaixo de 768 px", async ({ page }, testInfo) => {
+test("Sub-abas: abas com 44 px de altura, borda de 2 px na ativa e três colunas na mesma linha abaixo de 768 px", async ({ page }, testInfo) => {
   await simular(page);
   await abrirF6(page);
   const ativa = page.locator(ABA_ABERTAS);
-  const inativa = page.locator(ABA_FINALIZADAS);
+  const inativa = page.locator(ABA_PENDENTES);
   // offsetHeight ignora transformações em andamento; boundingBox pode dar 43,99997 no meio de uma animação.
   expect(await ativa.evaluate(no => no.offsetHeight)).toBeGreaterThanOrEqual(44);
   expect(await inativa.evaluate(no => no.offsetHeight)).toBeGreaterThanOrEqual(44);
@@ -452,12 +549,17 @@ test("Sub-abas: abas com 44 px de altura, borda de 2 px na ativa e duas colunas 
   expect(estilo.borda).toBe("2px");
   expect(Number(estilo.peso)).toBeGreaterThanOrEqual(600);
   expect(await inativa.evaluate(no => getComputedStyle(no).borderBottomColor)).not.toBe(await ativa.evaluate(no => getComputedStyle(no).borderBottomColor));
-  const a = await ativa.boundingBox();
-  const b = await inativa.boundingBox();
   if (testInfo.project.name === "mobile") {
-    // Grade de duas colunas: lado a lado, mesma altura da linha.
-    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-    expect(Math.abs(a.width - b.width)).toBeLessThan(2);
+    // Grade de três colunas: as três abas na mesma linha (mesmo topo), cada uma com pelo menos 44 px.
+    const caixas = [];
+    for (const seletor of [ABA_ABERTAS, ABA_PENDENTES, ABA_FINALIZADAS]) caixas.push(await page.locator(seletor).boundingBox());
+    for (const caixa of caixas) {
+      expect(Math.abs(caixa.y - caixas[0].y)).toBeLessThan(2);
+      expect(caixa.height).toBeGreaterThanOrEqual(43.5);
+    }
+    expect(Math.abs(caixas[0].width - caixas[1].width)).toBeLessThan(2);
+    expect(Math.abs(caixas[1].width - caixas[2].width)).toBeLessThan(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
 });
 

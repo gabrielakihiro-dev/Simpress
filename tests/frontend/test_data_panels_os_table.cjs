@@ -945,11 +945,50 @@ test("Sub-abas: OS com selo Entregue vai para Finalizadas sem marca nem vínculo
     assert.equal(linhaOs(section, "BRJ5512G5R").dataset.finalizada, "true", "entregue sem marca finaliza");
     assert.equal(linhaOs(section, "SN-SEMDATA").dataset.finalizada, "false", "sem data, sem selo, segue aberta");
     assert.deepEqual(visiveis(section), ["SN-CAMINHO", "SN-SEMDATA"]);
-    assert.deepEqual(abas.at(-1), { abertas: 2, finalizadas: 1 });
+    assert.deepEqual(abas.at(-1), { abertas: 2, pendentes: 0, finalizadas: 1 });
     assert.equal(contagens.at(-1).os, 2, "KPIs contam só as abertas");
     panels.filtrarTabelaOs({ situacao: "finalizadas" });
     assert.deepEqual(visiveis(section), ["BRJ5512G5R"]);
     assert.equal(linhaOs(section, "BRJ5512G5R").querySelector(".os-selo--auto"), null, "sem marca, nada de Vinculado automaticamente");
+  } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
+});
+
+test("Sub-abas: Pendente para Finalizar = entregue e aberta no Oracle (mesmo com marca); fechada ou ausente do Oracle vai para Finalizadas", async () => {
+  const original = report.chamados;
+  const entregue = { chave: "entregue", rotulo: "Pedido entregue", data: "27/10/2026" };
+  const chamado = (serie, os, { etapa = null, oracle } = {}) => ({
+    serie, relacao: oracle ? "conferida" : "somente_simpress", simpress: { ordens_servico: [os], etapa_atual: etapa },
+    oracle: oracle === undefined ? [] : [{ solicitacao: `R-${serie}`, ordem_servico: os, descricao: "", aberta_no_oracle: oracle }],
+  });
+  report.chamados = [
+    chamado("SN-ENT-ABERTA", "8001", { etapa: entregue, oracle: true }),
+    chamado("SN-ENT-FECHADA", "8002", { etapa: entregue, oracle: false }),
+    chamado("SN-ENT-AUSENTE", "8003", { etapa: entregue }),
+    chamado("SN-MARCA-ENT", "8004", { etapa: entregue, oracle: true }),
+    chamado("SN-MARCA-SO", "8005", { oracle: true }),
+    chamado("SN-NADA", "8006", { oracle: true }),
+  ];
+  marcas = [novaMarca({ serie: "SN-MARCA-ENT", os: "8004" }), novaMarca({ serie: "SN-MARCA-SO", os: "8005" })];
+  const abas = [];
+  const contagens = [];
+  try {
+    const { section } = await montar({ semBusca: true, aoContarAbas: n => abas.push(n), aoContarSituacao: d => contagens.push(d) });
+    const situacao = serie => linhaOs(section, serie).dataset.situacao;
+    assert.equal(situacao("SN-ENT-ABERTA"), "pendentes");
+    assert.equal(situacao("SN-ENT-FECHADA"), "finalizadas");
+    assert.equal(situacao("SN-ENT-AUSENTE"), "finalizadas");
+    assert.equal(situacao("SN-MARCA-ENT"), "pendentes", "marca ativa não tira a OS de Pendente enquanto aberta no Oracle");
+    assert.equal(situacao("SN-MARCA-SO"), "finalizadas", "marca ativa sem entregue");
+    assert.equal(situacao("SN-NADA"), "abertas");
+    assert.deepEqual(abas.at(-1), { abertas: 1, pendentes: 2, finalizadas: 3 });
+    assert.equal(contagens.at(-1).os, 1, "KPIs contam só as abertas");
+    panels.filtrarTabelaOs({ situacao: "pendentes" });
+    assert.deepEqual(visiveis(section), ["SN-ENT-ABERTA", "SN-MARCA-ENT"]);
+    assert.equal(linhaOs(section, "SN-ENT-ABERTA").querySelector(".ck-os__selo--pendente").textContent, "Pendente para Finalizar");
+    assert.ok(linhaOs(section, "SN-ENT-ABERTA").querySelector(".ck-os__selo--entregue"), "o selo Entregue continua");
+    assert.equal(linhaOs(section, "SN-NADA").querySelector(".ck-os__selo--pendente"), null);
+    panels.filtrarTabelaOs({ situacao: "finalizadas" });
+    assert.deepEqual(visiveis(section), ["SN-ENT-AUSENTE", "SN-ENT-FECHADA", "SN-MARCA-SO"]);
   } finally { restaurarMarcas(); reiniciarFiltros(); report.chamados = original; }
 });
 
@@ -961,7 +1000,7 @@ test("Sub-abas: os números das abas seguem os filtros e ignoram a página; Carr
   const abas = [];
   try {
     const { section, status } = await montar({ semBusca: true, aoContarAbas: numeros => abas.push(numeros) });
-    assert.deepEqual(abas, [{ abertas: 30, finalizadas: 30 }], "os números são do total, não da página");
+    assert.deepEqual(abas, [{ abertas: 30, pendentes: 0, finalizadas: 30 }], "os números são do total, não da página");
     const mais = section.querySelector("[data-os-mais]");
     assert.equal(visiveis(section).length, 25);
     assert.equal(mais.querySelector(".sebrae-mais__n").textContent, "Mostrando 25 de 30");
@@ -980,12 +1019,12 @@ test("Sub-abas: os números das abas seguem os filtros e ignoram a página; Carr
     assert.equal(abas.length, 1, "trocar de sub-aba não muda os números");
 
     panels.filtrarTabelaOs({ busca: "SN-P0" });
-    assert.deepEqual(abas.at(-1), { abertas: 5, finalizadas: 5 }, "as abas contam as linhas que passam nos filtros, nas duas sub-abas");
+    assert.deepEqual(abas.at(-1), { abertas: 5, pendentes: 0, finalizadas: 5 }, "as abas contam as linhas que passam nos filtros, nas duas sub-abas");
     assert.equal(visiveis(section).length, 5);
     panels.filtrarTabelaOs({ relacao: "conferida" });
-    assert.deepEqual(abas.at(-1), { abertas: 0, finalizadas: 0 });
+    assert.deepEqual(abas.at(-1), { abertas: 0, pendentes: 0, finalizadas: 0 });
     panels.filtrarTabelaOs({ busca: "", relacao: "" });
-    assert.deepEqual(abas.at(-1), { abertas: 30, finalizadas: 30 });
+    assert.deepEqual(abas.at(-1), { abertas: 30, pendentes: 0, finalizadas: 30 });
   } finally { report.chamados = original; restaurarMarcas(); reiniciarFiltros(); }
 });
 
@@ -1126,7 +1165,7 @@ test("Desfazer em Finalizadas devolve a OS a Abertas com o campo manual vazio, r
     const { section } = await montar({ semBusca: true, aoContarAbas: n => abas.push(n), aoContarSituacao: d => contagens.push(d), aoFocarAba: () => { focos += 1; } });
     panels.filtrarTabelaOs({ situacao: "finalizadas" });
     assert.deepEqual(visiveis(section), ["SN-CONF"]);
-    assert.deepEqual(abas.at(-1), { abertas: 1, finalizadas: 1 });
+    assert.deepEqual(abas.at(-1), { abertas: 1, pendentes: 0, finalizadas: 1 });
     assert.equal(contagens.at(-1).os, 1);
 
     // O servidor devolve a marca desfeita e já sem o vínculo da finalização (ele só deriva de marca ativa).
@@ -1138,7 +1177,7 @@ test("Desfazer em Finalizadas devolve a OS a Abertas com o campo manual vazio, r
     assert.deepEqual(putsMarcas, [{ serie: "SN-CONF", os: "9001", chamado: "UTIC-2026-1", acao: "desfazer" }]);
     assert.deepEqual(visiveis(section), [], "a OS saiu de Finalizadas");
     assert.equal(focos, 1, "a linha mudou de sub-aba: o foco vai para a aba ativa");
-    assert.deepEqual(abas.at(-1), { abertas: 2, finalizadas: 0 });
+    assert.deepEqual(abas.at(-1), { abertas: 2, pendentes: 0, finalizadas: 0 });
     assert.equal(contagens.at(-1).os, 2, "KPIs e triagem contam a OS de volta");
 
     panels.filtrarTabelaOs({ situacao: "abertas" });

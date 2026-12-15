@@ -2391,6 +2391,7 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
 }
 :is(#cockpit-tickets-os, #modal-chamado-os) .ck-os tbody td[data-label="OS"] .ck-os__selo--tecnico { background: var(--cor-alerta-fundo); color: var(--cor-alerta-texto); }
 :is(#cockpit-tickets-os, #modal-chamado-os) .ck-os tbody td[data-label="OS"] .ck-os__selo--entregue { background: var(--cor-ok-fundo); color: var(--cor-ok-texto); }
+:is(#cockpit-tickets-os, #modal-chamado-os) .ck-os tbody td[data-label="OS"] .ck-os__selo--pendente { background: var(--cor-alerta-fundo); color: var(--cor-alerta-texto); }
 
 /* ---------- 8. Manual × automático ---------- */
 /* Tudo na tabela vem das importações (Oracle, Simpress, Endpoint). A coluna Chamado é preenchimento manual. */
@@ -2468,10 +2469,11 @@ html[data-theme], html[data-theme] body.cockpit-shell-body { background: var(--c
 @media (max-width: 767.98px) {
   #cockpit-tickets-os .ck-os > .ck-cartao__cab { align-items: flex-start; }
   #cockpit-tickets-os .ck-os .ticket-summary-status { flex: 1 1 100%; margin-left: 0; text-align: left; }
-  /* Abas em duas colunas de 50%, com a linha de base nas abas; o contador desce para baixo delas, à esquerda. */
+  /* Abas em três colunas de 33%, com a linha de base nas abas; o contador desce para baixo delas, à esquerda. */
   .os-abas-barra { display: block; border-bottom: 0; }
-  .os-abas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; width: 100%; border-bottom: 1px solid var(--cor-borda); }
-  .os-aba { margin-bottom: -1px; padding: 0 8px; }
+  .os-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; width: 100%; border-bottom: 1px solid var(--cor-borda); }
+  .os-aba { height: auto; margin-bottom: -1px; padding: 4px 6px; gap: 4px; white-space: normal; text-align: center; }
+  .os-aba__rotulo { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.2; }
   .os-contagem { margin-left: 0; padding: 8px 0 0; text-align: left; }
   .os-contagem .ticket-summary-status { text-align: left; }
 }

@@ -618,6 +618,17 @@ class TicketReportingTests(unittest.TestCase):
         self.assertIsNone(days("03/11/2026 10:00", atualizado=""))
         self.assertIsNone(days("03/11/2026 10:00", status="Cancelada"))
 
+    def test_os_signal_aberta_no_oracle_follows_the_same_closed_rule(self):
+        def aberta(**campos):
+            snapshot = {"atualizado_em": "2026-11-09T12:38:17-03:00", "chamados": [{"serie": "S1", "oracle": [campos]}]}
+            return annotate_ticket_os_signals(snapshot)["chamados"][0]["oracle"][0]["aberta_no_oracle"]
+
+        self.assertIs(aberta(data_criacao="03/11/2026", status="Em andamento"), True)
+        self.assertIs(aberta(data_criacao="03/11/2026"), True)
+        self.assertIs(aberta(status="Cancelada"), False)
+        self.assertIs(aberta(status="Em andamento", sub_status="Finalizado"), False)
+        self.assertIs(aberta(status="Aberto", data_conclusao="05/11/2026 09:00"), False)
+
     def test_os_signals_return_a_copy_and_leave_the_input_untouched(self):
         snapshot = {"atualizado_em": "2026-11-09", "chamados": [{"serie": "S1", "oracle": [
             {"descricao": "Envio de técnico", "data_criacao": "08/11/2026"}]}]}

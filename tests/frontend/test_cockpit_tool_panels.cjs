@@ -388,7 +388,7 @@ test("OS (painel chamados) troca lista e detalhe pelo host da tabela de OS e man
   assert.match(html, /<div id="cockpit-tickets-os" class="ck-ferr-os" role="tabpanel" aria-labelledby="os-aba-abertas"><\/div>/);
   assert.doesNotMatch(html, /id="cockpit-tickets-(list|detail)"/);
   const idsChamados = [
-    "cockpit-tickets-kpis", "cockpit-tickets-triage", "cockpit-tickets-contagem", "os-aba-abertas", "os-aba-finalizadas", "os-abertas-contagem", "os-finalizadas-contagem",
+    "cockpit-tickets-kpis", "cockpit-tickets-triage", "cockpit-tickets-contagem", "os-aba-abertas", "os-aba-pendentes", "os-aba-finalizadas", "os-abertas-contagem", "os-pendentes-contagem", "os-finalizadas-contagem",
     "cockpit-tickets-search", "cockpit-tickets-relation", "cockpit-tickets-attention",
     "cockpit-tickets-export", "cockpit-tickets-clear", "cockpit-tickets-manage", "cockpit-tickets-manage-panel",
   ];
@@ -559,10 +559,10 @@ test("sub-abas da OS: números, aria-label, selecionada e painel único rotulado
   const { el, dispara } = ambiente;
   try {
     const { opcoes, filtros } = await abrirOsComTabelaFalsa(ambiente);
-    opcoes.aoContarAbas({ abertas: 3, finalizadas: 0 });
+    opcoes.aoContarAbas({ abertas: 3, pendentes: 1, finalizadas: 0 });
     // Número, aria-label e (pelo n === 0) data-zero vão para a loja; o React os aplica (e2e os-subabas.spec.cjs).
-    assert.deepEqual(ambiente.lojaOs.ler().abas, { abertas: { n: 3, rotulo: "Abertas: 3 OS" }, finalizadas: { n: 0, rotulo: "Finalizadas: 0 OS" } });
-    opcoes.aoContarAbas({ abertas: 3, finalizadas: 2 });
+    assert.deepEqual(ambiente.lojaOs.ler().abas, { abertas: { n: 3, rotulo: "Abertas: 3 OS" }, pendentes: { n: 1, rotulo: "Pendente para Finalizar: 1 OS" }, finalizadas: { n: 0, rotulo: "Finalizadas: 0 OS" } });
+    opcoes.aoContarAbas({ abertas: 3, pendentes: 1, finalizadas: 2 });
     assert.deepEqual(ambiente.lojaOs.ler().abas.finalizadas, { n: 2, rotulo: "Finalizadas: 2 OS" });
 
     dispara("os-aba-finalizadas", "click");
@@ -591,8 +591,11 @@ test("sub-abas da OS: setas, Home e End movem seleção e foco (tabindex rolante
     const { filtros } = await abrirOsComTabelaFalsa(ambiente);
     const tecla = (id, key) => { let prevenido = false; dispara(id, "keydown", { key, preventDefault() { prevenido = true; } }); return prevenido; };
     assert.equal(tecla("os-aba-abertas", "ArrowRight"), true);
+    assert.equal(el("os-aba-pendentes").getAttribute("aria-selected"), "true");
+    assert.equal(global.document.activeElement, el("os-aba-pendentes"));
+    assert.equal(filtros.at(-1).situacao, "pendentes");
+    assert.equal(tecla("os-aba-pendentes", "ArrowRight"), true);
     assert.equal(el("os-aba-finalizadas").getAttribute("aria-selected"), "true");
-    assert.equal(global.document.activeElement, el("os-aba-finalizadas"));
     assert.equal(filtros.at(-1).situacao, "finalizadas");
     assert.equal(tecla("os-aba-finalizadas", "ArrowRight"), true, "circula do fim para o começo");
     assert.equal(el("os-aba-abertas").getAttribute("aria-selected"), "true");
@@ -641,7 +644,8 @@ test("sub-abas da OS no HTML: tablist rotulado, abas ligadas ao painel único e 
   }
   assert.match(barra, /id="os-aba-abertas"[^>]*aria-selected="true"[^>]*tabindex="0"/);
   assert.match(barra, /id="os-aba-finalizadas"[^>]*aria-selected="false"[^>]*tabindex="-1"/);
-  assert.ok(barra.indexOf('id="os-aba-abertas"') < barra.indexOf('id="os-aba-finalizadas"'), "Abertas vem primeiro");
+  assert.match(barra, /id="os-aba-pendentes"[^>]*aria-selected="false"[^>]*tabindex="-1"[\s\S]*Pendente para Finalizar/);
+  assert.ok(barra.indexOf('id="os-aba-abertas"') < barra.indexOf('id="os-aba-pendentes"') && barra.indexOf('id="os-aba-pendentes"') < barra.indexOf('id="os-aba-finalizadas"'), "Abertas, Pendente para Finalizar, Finalizadas");
   assert.match(barra, /<div id="cockpit-tickets-contagem" class="os-contagem"><\/div>/);
   // Um só tabpanel na tela de OS: a tabela, rotulada pela aba ativa; sem segundo painel nem segunda tabela.
   const painelOs = html.match(/data-cockpit-tool-panel="chamados"[\s\S]*?\n        <\/section>/)?.[0] || "";
