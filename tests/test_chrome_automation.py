@@ -621,7 +621,7 @@ class AutomationRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/automacao/historico", params=params).status_code, 422)
         ultimas = self.client.get("/api/automacao/historico/ultimas?rotina=os&rotina=ambas")
         self.assertEqual((ultimas.json(), ultimas.headers["cache-control"]), ({"ultimas": {"os": None, "ambas": None}}, "no-store"))
-        for query in ("", "?rotina=other", "?" + "&".join(["rotina=os"] * 12)):
+        for query in ("", "?rotina=other", "?" + "&".join(["rotina=os"] * 14)):
             self.assertEqual(self.client.get("/api/automacao/historico/ultimas" + query).status_code, 422, query)
         self.assertEqual(self.client.get("/api/automacao/execucoes/demo/log?linhas=2").json()["linhas"], ["demo"])
         self.assertEqual(self.client.get("/api/automacao/execucoes/demo/log?linhas=501").status_code, 422)

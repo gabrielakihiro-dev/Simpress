@@ -34,7 +34,7 @@ from core.xlsx_safety import validate_xlsx_archive, WORKBOOK_READ_ERRORS
 
 logger = logging.getLogger(__name__)
 
-ROUTINES = ("os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos", "ux_apelidos")
+ROUTINES = ("os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos", "ux_apelidos", "precheck", "manha")
 ROUTINE_LABELS = {
     "os": "Rotina de OS",
     "inventarios": "Inventários",
@@ -47,6 +47,8 @@ ROUTINE_LABELS = {
     "fechar": "Finalizar chamados no SoftExpert",
     "antigos": "Ler chamados antigos no SoftExpert",
     "ux_apelidos": "Atualizar apelidos e id no UX Simpress",
+    "precheck": "Pré-checagem de sessões",
+    "manha": "Sequência da Manhã",
 }
 MAX_LOG_CHUNK_BYTES = 64 * 1024
 LOGIN_SCAN_BYTES = 256 * 1024
@@ -747,6 +749,8 @@ class ChromeAutomationRunner:
                 # The script's own summary knows the batches and captures better than the stdout scan.
                 twin["lotes"] = record.get("lotes") or twin.get("lotes")
                 twin["capturas"] = [*(record.get("capturas") or []), *(twin.get("capturas") or [])]
+                if record.get("detalhes"):
+                    twin["detalhes"] = record["detalhes"]
                 site_message = str(twin.get("mensagem") or "")
                 script_message = str(record.get("mensagem") or "")
                 if script_message and (

@@ -13,6 +13,8 @@ export const ROTINAS: Readonly<Record<string, string>> = Object.freeze({
   dashboard: "Dashboard + chamados novos Sebrae",
   enviar: "Enviar Dashboard atualizado ao SharePoint",
   ux_apelidos: "Atualizar apelidos e id no UX Simpress",
+  precheck: "Pré-checagem de sessões",
+  manha: "Sequência da Manhã",
 });
 
 export const STATUS: Readonly<Record<string, string>> = Object.freeze({
@@ -30,7 +32,7 @@ export const MAX_LINHAS = 500;
 export const MAX_EVENTOS = 200;
 
 // Rotinas com selo "última execução" nos cartões da aba (dashboard e sebrae alimentam a trilha SoftExpert).
-export const ROTINAS_DOS_CARTOES: readonly string[] = ["os", "inventarios", "ambas", "usuarios", "dashboard", "sebrae"];
+export const ROTINAS_DOS_CARTOES: readonly string[] = ["os", "inventarios", "ambas", "usuarios", "dashboard", "sebrae", "precheck", "manha"];
 
 // Abas do seletor de rotinas e a aba de cada rotina (login não tem aba).
 export const ABAS_ROTINA: readonly { id: string; nome: string }[] = [
@@ -48,6 +50,8 @@ const ABA_DA_ROTINA: Readonly<Record<string, string>> = Object.freeze({
   usuarios: "inventarios",
   os: "os",
   ambas: "completa",
+  precheck: "completa",
+  manha: "completa",
 });
 export const abaDaRotina = (rotina: string | undefined): string => (rotina ? ABA_DA_ROTINA[rotina] || "" : "");
 // A mais recente de duas execuções (a trilha do SoftExpert mostra a última entre "sebrae" e "dashboard").
@@ -345,14 +349,14 @@ export function verBackupsDepois(
   e: { emAndamento: boolean; estavaAtivo: boolean; rotinaAnterior: string; statusUltima: string | undefined },
 ): boolean | null {
   if (e.emAndamento) return false;
-  if (e.estavaAtivo && ["inventarios", "ambas"].includes(e.rotinaAnterior) && e.statusUltima === "concluido") return true;
+  if (e.estavaAtivo && ["inventarios", "ambas", "manha"].includes(e.rotinaAnterior) && e.statusUltima === "concluido") return true;
   return null;
 }
 
 // Rotinas que importam o relatório de OS (os ou ambas) acabaram: a tela recarrega OS, Relatório e F5 (simpress:chamados-atualizados).
 // Vale também para falha ou cancelamento: um lote já em pendentes pode ter sido importado, e recarregar não grava nada.
 export function osImportadaAoTerminar(e: { emAndamento: boolean; estavaAtivo: boolean; rotinaAnterior: string }): boolean {
-  return e.estavaAtivo && !e.emAndamento && ["os", "ambas"].includes(e.rotinaAnterior);
+  return e.estavaAtivo && !e.emAndamento && ["os", "ambas", "manha"].includes(e.rotinaAnterior);
 }
 
 // Etapa da trilha: concluída em qualquer dia conta como ok; o resto vem de situacaoDoSelo.

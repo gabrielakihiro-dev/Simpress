@@ -23,9 +23,11 @@ const CARTOES = [
   { id: "inventarios", icone: "i-laptop", nome: "Rotina Endpoint", idTitulo: "ck-rotina-inventarios-titulo", idDica: "tip-rotina-inventarios", fim: true, dica: "UX Simpress (Meus equipamentos) + Endpoint Central." },
   { id: "usuarios", icone: "i-users", nome: "Verificar usuários", idTitulo: "ck-verificacao-titulo", idDica: "tip-verificar-usuarios", fim: false, dica: "Verificação manual · confere no Endpoint Central as pendências de usuário logado." },
   { id: "ambas", icone: "i-layers", nome: "Rotina Completa", idTitulo: "ck-rotina-ambas-titulo", idDica: "tip-rotina-ambas", fim: true, dica: "Rotina OS, Rotina Endpoint e Verificar usuários em sequência." },
+  { id: "precheck", icone: "i-user-check", nome: "Pré-checagem de sessões", idTitulo: "ck-rotina-precheck-titulo", idDica: "tip-rotina-precheck", fim: false, dica: "Verifica UX, Endpoint, Oracle e SoftExpert no Chrome CDP antes de rodar rotinas longas." },
+  { id: "manha", icone: "i-play", nome: "Sequência da Manhã", idTitulo: "ck-rotina-manha-titulo", idDica: "tip-rotina-manha", fim: false, dica: "Executa inventários, OS e Sebrae em fila única." },
 ] as const;
 
-const ROTINAS_DO_FILTRO = ["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "antigos", "dashboard"] as const;
+const ROTINAS_DO_FILTRO = ["os", "inventarios", "usuarios", "ambas", "precheck", "manha", "login", "sebrae", "antigos", "dashboard"] as const;
 const STATUS_DO_FILTRO = ["concluido", "falha", "cancelado", "em_andamento", "ocupada", "interrompido"] as const;
 
 export function Aviso({ host }: { host: HTMLElement }) {
@@ -201,7 +203,7 @@ export function Rotinas() {
     { aba: "softexpert", nome: "SoftExpert", selo: situacaoDaEtapa(ativa("sebrae", "dashboard"), execucaoMaisRecente(ultimas.sebrae, ultimas.dashboard)) },
     { aba: "inventarios", nome: "Rotina Endpoint", selo: situacaoDaEtapa(ativa("inventarios", "usuarios"), execucaoMaisRecente(ultimas.inventarios, ultimas.usuarios)) },
     { aba: "os", nome: "Rotina OS", selo: situacaoDaEtapa(ativa("os"), ultimas.os) },
-    { aba: "completa", nome: "Rotina Completa", selo: situacaoDaEtapa(ativa("ambas"), ultimas.ambas) },
+    { aba: "completa", nome: "Rotina Completa", selo: situacaoDaEtapa(ativa("ambas", "precheck", "manha"), execucaoMaisRecente(ultimas.ambas, execucaoMaisRecente(ultimas.precheck, ultimas.manha))) },
   ];
   const inventarios = cartaoDe("inventarios");
   const ativoInventarios = ativa("inventarios");
@@ -291,6 +293,10 @@ export function Rotinas() {
           <li className="nl-f4-item"><span className="nl-f4-item__nome"><Icone nome="i-users" classe="ck-ico ck-ico--sm" /><span className="nl-f4-item__titulo">Verificar usuários</span></span></li>
         </ul>
         <div className="nl-f4-acoes"><BotaoRotina cartao={completa} primario /></div>
+        <ul className="nl-f4-itens" aria-label="Outras sequências">
+          <ItemRotina cartao={cartaoDe("precheck")} />
+          <ItemRotina cartao={cartaoDe("manha")} />
+        </ul>
       </PainelRotina>
     </>
   );

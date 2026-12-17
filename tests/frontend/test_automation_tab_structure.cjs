@@ -45,7 +45,7 @@ test("regras: as rotinas têm os nomes aprovados; os quatro cartões vêm na ord
   assert.equal(nomeDoStatus("falha"), "Falha");
   assert.equal(nomeDoStatus(""), "");
   assert.deepEqual(Object.keys(STATUS), ["em_andamento", "concluido", "falha", "cancelado", "ocupada", "interrompido"]);
-  assert.deepEqual([...ROTINAS_DOS_CARTOES], ["os", "inventarios", "ambas", "usuarios", "dashboard", "sebrae"]);
+  assert.deepEqual([...ROTINAS_DOS_CARTOES], ["os", "inventarios", "ambas", "usuarios", "dashboard", "sebrae", "precheck", "manha"]);
   assert.equal(Object.isFrozen(ROTINAS) && Object.isFrozen(STATUS), true);
 });
 

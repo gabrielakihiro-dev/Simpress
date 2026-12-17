@@ -14,12 +14,12 @@ from pydantic import BaseModel, ConfigDict, StrictBool, model_validator
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from core.errors import DomainError
-from domains.chrome_automation import ChromeAutomationRunner, MAX_UX_ALIAS_BYTES
+from domains.chrome_automation import ChromeAutomationRunner, MAX_UX_ALIAS_BYTES, ROUTINES
 from domains.sebrae_agendamento import AgendadorSebrae
 from domains.dashboard_agendamento import AgendadorDashboard
 from security.limite_taxa import LimiteTaxa
 
-RotinaNome = Literal["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos"]
+RotinaNome = Literal["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos", "precheck", "manha"]
 
 
 class AgendamentoPayload(BaseModel):
@@ -226,7 +226,7 @@ def create_automation_router(services: AutomationRouteServices) -> APIRouter:
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @router.get("/api/automacao/historico/ultimas", response_model=UltimasAutomacao)
-    def ultimas_por_rotina(rotina: list[RotinaNome | Literal["ux_apelidos"]] = Query(..., max_length=11)):
+    def ultimas_por_rotina(rotina: list[RotinaNome | Literal["ux_apelidos"]] = Query(..., max_length=len(ROUTINES))):
         """Última execução de cada rotina pedida (null quando não houver), numa só leitura do histórico."""
         return JSONResponse({"ultimas": services.runner().latest_by_routine(rotina)}, headers={"Cache-Control": "no-store"})
 
