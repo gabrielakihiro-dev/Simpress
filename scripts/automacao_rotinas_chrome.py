@@ -393,7 +393,7 @@ class ExecucaoLog:
             self.arquivo.flush()
 
     def salvar_resumo(self, status: str, codigo: int | None, fim: str | None, mensagem: str = "") -> None:
-        resumo = {
+        resumo: dict[str, Any] = {
             "rotina": self.rotina,
             "inicio": self.inicio,
             "fim": fim,
