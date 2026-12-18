@@ -81,7 +81,7 @@ test("Automação starts a routine, shows the login warning and the live log, th
   await expect(warning).toBeVisible();
   await expect(warning).toContainText("Faça o login no Chrome de automação (Oracle).");
   await expect(panel.locator("#cockpit-automation-events")).toContainText("AÇÃO NECESSÁRIA: faça o login");
-  for (const id of ["#btn-automacao-inventarios", "#btn-automacao-ambas", "#btn-automacao-usuarios", "#btn-automacao-login"]) {
+  for (const id of ["#btn-automacao-inventarios", "#btn-automacao-precheck", "#btn-automacao-manha", "#btn-automacao-usuarios", "#btn-automacao-login"]) {
     await expect(panel.locator(id)).toBeDisabled();
   }
   await expect(panel.locator("#btn-automacao-os")).toBeEnabled();
@@ -194,6 +194,9 @@ test("Automação shows the four-step track and switches routine tabs with the k
   await expect(panel.locator("#painel-rotina-os")).toBeVisible();
   await page.keyboard.press("End");
   await expect(panel.locator("#painel-rotina-completa")).toBeVisible();
+  await expect(panel.locator("#btn-automacao-ambas")).toHaveCount(0);
+  await expect(panel.locator("#painel-rotina-completa .nl-f4-item")).toHaveCount(2);
+  await expect(panel.locator("#painel-rotina-completa .nl-f4-item__titulo")).toHaveText(["Pré-checagem de sessões", "Sequência da Manhã"]);
   await page.keyboard.press("Home");
   await expect(panel.locator("#sebrae-novos-painel")).toBeVisible();
 });
@@ -215,9 +218,9 @@ test("Automação shows the 409 message when another run is in progress", async 
   }));
   const panel = await openAutomation(page, request);
   await selectRoutineTab(panel, "Rotina Completa");
-  await panel.locator("#btn-automacao-ambas").click();
+  await panel.locator("#btn-automacao-manha").click();
   await expect(page.locator("#toast-container")).toContainText("Já há uma rotina em andamento: Inventários desde 07:30.");
-  await expect(panel.locator("#btn-automacao-ambas")).toBeEnabled();
+  await expect(panel.locator("#btn-automacao-manha")).toBeEnabled();
 });
 
 test("Automação ignores a late historical response after returning to live mode", async ({ page, request }) => {
