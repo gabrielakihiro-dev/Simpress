@@ -71,9 +71,8 @@ a simulação, `Fechar` continua cancelando a sessão como antes.
 ## Gerar ticket de Atualização Cadastral no UX (Transporte F2, 07/11/2026)
 
 Autorizado pelo usuário em 07/11/2026 (regras na seção "Ticket de Atualização Cadastral no UX (Transporte F2, 07/11/2026)" deste documento).
-Depois de cada `Transporte` (antigo `Gerar Planilha`) bem-sucedido, o Transporte abre o modal `#modal-ticket-ux` e chama
-`POST /api/ux/gerar-ticket/preparar` com o mesmo corpo de `/api/gerar-planilha` + `entrega_cep`; a planilha é
-regerada no servidor e vira o anexo. Mesmo Chrome de automação (CDP 9333), trava, `garantir_chrome` e login
+Depois de cada `Alterar Endereço` (antigo `Gerar Planilha`) bem-sucedido, o Transporte abre o modal `#modal-ticket-ux` e chama
+`POST /api/ux/gerar-ticket/preparar` com o mesmo corpo de `/api/gerar-planilha` + `entrega_cep` (sem anexar a planilha; apenas o botão `Transporte` / `alterar_endereco` anexa a planilha Excel ao ticket UX). Mesmo Chrome de automação (CDP 9333), trava, `garantir_chrome` e login
 da abertura de chamados acima (fora do login, `ux_entrar` clica uma vez em `Acesso Time(s) Simpress` e escolhe
 a conta Simpress configurada (`SIMPRESS_DASHBOARD_EMAIL`), sem senha nem MFA; pedido do usuário de 08/11/2026); aba própria (achada por `window.name`), sessão opaca de 30 min. Código em
 `domains/ux_ticket.py` (serviço, histórico) e `domains/ux_ticket_browser.py` (`PortalTicketUXChrome`). O modal vive em React (`frontend/src/paineis/ux-ticket/`, Dia 3 da migração, G7); `frontend/src/aplicacao/ux-ticket.ts` é só a ponte que mantém as ações publicadas e o evento `simpress:transfer-generated`.
@@ -98,12 +97,11 @@ Passos nomeados (cada um com guarda de rota antes e depois):
 6. Registro: o único `textarea[placeholder="Nos conte, em detalhes, o que houve."]` recebe o texto escrito
    no modal, que já vem com o Texto para Transporte da F2 (`montarTextoSolicitacaoTransporte`, a mesma função do
    botão `Texto para Transporte`) e é editável (vazio, linha terminada em `:` ou campo entre colchetes bloqueia, 422).
-7. `Anexo`: `set_input_files` em memória no único `input[type="file"]` (nome da planilha, MIME xlsx, até 5 MB), sem
-   diálogo de arquivo e sem clicar em `Anexar documento`; pronto quando o nome aparece uma vez.
+7. `Anexo`: não se aplica à Atualização Cadastral (`preparar` não anexa planilha). No fluxo `Transporte` (`preparar-alterar-endereco`), usa `set_input_files` em memória no único `input[type="file"]` (nome da planilha, MIME xlsx, até 5 MB), sem diálogo de arquivo e sem clicar em `Anexar documento`; pronto quando o nome aparece uma vez.
 8. Solicitante (`input#nome`, `input#email`, `input#telefone`) com os valores do modal (padrão: `data/state/ux_solicitante.json`,
    nada gravado) e `Nº do chamado interno` (`input#InputNumeroChamado`, opcional; vazio segue).
-9. `Conferência final`: relê série, modelo, escolhas, CEP, CNPJs, registro, solicitante, Nº interno e o anexo
-   (uma vez) antes de devolver `preenchido`, e de novo antes de `Finalizar`.
+9. `Conferência final`: relê série, modelo, escolhas, CEP, CNPJs, registro, solicitante e Nº interno antes de devolver
+   `preenchido`, e de novo antes de `Finalizar` (sem anexo na Atualização Cadastral).
 
 `Simular preenchimento` (`enviar: false`) para no passo 9. `Revisar e finalizar` (`app.confirmarAcao`) manda
 `enviar: true` e `confirmado: true`; o serviço grava `incerto` no histórico antes do clique, clica uma vez em
