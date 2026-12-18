@@ -191,7 +191,7 @@ function renderizarResumo(pedido: Pedido) {
     resumo: {
       serie: valorOuTraco(dados.serial || pedido.corpo.serial), modelo: valorOuTraco(dados.modelo), endereco: valorOuTraco(dados.endereco),
       cnpjInstalacao: valorOuTraco(dados.cnpj_instalacao || pedido.corpo.entrega_cnpj),
-      cnpjFaturamento: valorOuTraco(dados.cnpj_faturamento), anexo: valorOuTraco(dados.arquivo),
+      cnpjFaturamento: valorOuTraco(dados.cnpj_faturamento), anexo: pedido.tipo === ENDERECO ? valorOuTraco(dados.arquivo) : "—",
     },
     avisoUltimoEnvio: textoUltimoEnvio(dados.ultimo_envio),
   });
@@ -219,7 +219,7 @@ function aplicarPreparo(pedido: Pedido, dados: Dados) {
   if (pedido.tipo === ENDERECO) {
     mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está em Transporte / Transferência Fisica de Equipamentos; Simular preenchimento completa o Registro, o anexo e o solicitante. Nada foi enviado ao UX.");
   } else if (completo.endereco) {
-    mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está preenchido até Meus Endereços; Simular preenchimento completa os CNPJs, o Registro, o anexo e o solicitante. Nada foi enviado ao UX.");
+    mostrarEstado("Pronto para simular ou finalizar", "No UX o formulário está preenchido até Meus Endereços; Simular preenchimento completa os CNPJs, o Registro e o solicitante. Nada foi enviado ao UX.");
   } else if (completo.opcoes_endereco?.length) {
     mostrarEstado("Escolha o endereço", "O UX listou mais de um endereço para o CEP da unidade de entrega. Escolha o correto e confirme.");
   } else {

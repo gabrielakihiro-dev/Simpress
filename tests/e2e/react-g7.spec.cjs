@@ -563,6 +563,9 @@ test.describe("ticket UX em React: casos do módulo antigo (1366 px)", () => {
     const chamadas = await telaTicket(page, (etapa, corpo) => padraoTicket(etapa, corpo));
     const modal = await baixarPlanilha(page);
     await expect(modal.getByRole("status")).toContainText("Pronto para simular ou finalizar");
+    await expect(modal.getByRole("status")).not.toContainText("anexo");
+    await expect(page.locator("#ux-ticket-anexo")).toBeHidden();
+    await expect(modal.locator("dt").filter({ hasText: "Anexo" })).toBeHidden();
     await expect(page.locator("#ux-ticket-serie")).toHaveText("LENTO");
     await expect(page.locator("#ux-ticket-modelo")).toHaveText(PREPARADO.modelo);
     await expect(page.locator("#ux-ticket-endereco")).toHaveText(PREPARADO.endereco);
@@ -822,6 +825,7 @@ test.describe("ticket UX em React: casos do módulo antigo (1366 px)", () => {
     await expect(modal.getByLabel("Registro")).toHaveValue(ALTERAR_INICIO);
     await expect(page.locator("#ux-ticket-cnpj-instalacao")).toBeVisible();
     await expect(page.locator("#ux-ticket-chamado-interno")).toBeVisible();
+    await expect(page.locator("#ux-ticket-anexo")).toBeHidden();
   });
 
   test("O evento simpress:transfer-generated sem payload não abre o modal nem chama o UX", async ({ page }) => {

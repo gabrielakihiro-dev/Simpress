@@ -313,6 +313,16 @@ test("o TSX do modal mantém o alerta visível, a barra de botões, os rótulos 
   assert.match(dialogo, /placeholder="Opcional"/);
 });
 
+test("o anexo fica oculto e não é mencionado no fluxo Alterar Endereço, mas aparece no Transporte", () => {
+  const dialogo = lerPasta("dialogo.tsx");
+  assert.match(dialogo, /<dt hidden=\{!endereco\}>Anexo<\/dt><dd id="ux-ticket-anexo" hidden=\{!endereco\}>/);
+  const estado = lerPasta("estado.ts");
+  assert.match(estado, /anexo:\s*pedido\.tipo === ENDERECO \? valorOuTraco\(dados\.arquivo\) : "—"/);
+  assert.match(estado, /Simular preenchimento completa o Registro, o anexo e o solicitante\./);
+  assert.match(estado, /Simular preenchimento completa os CNPJs, o Registro e o solicitante\./);
+  assert.doesNotMatch(estado, /completa os CNPJs, o Registro, o anexo/);
+});
+
 test("Deslocamento é o padrão da Home e o Texto para Transporte fica no F2", () => {
   // Restored on 08/11/2026 at the user's request (the 07/11 migration to the ticket Registro was undone).
   assert.match(html, /aria-selected="true"[^>]*id="pill-chamado-deslocamento"/);
