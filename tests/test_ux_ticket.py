@@ -146,7 +146,7 @@ class TicketsUXTests(unittest.TestCase):
         return self.servico.preparar(**{
             "serial": "abc123", "entrega_endereco": "Av. Tupi, 333 - Bortot - Pato Branco/PR - CEP 85504-000",
             "entrega_cidade": "Pato Branco", "entrega_cep": "85504-000", "entrega_cnpj": "11.222.333/0002-62",
-            "arquivo_nome": "Transferencia_ABC123_Curitiba-Pato_Branco.xlsx", "arquivo": b"xlsx", **alteracoes,
+            **alteracoes,
         })
 
     def preparar_transporte(self, **alteracoes):
@@ -170,6 +170,7 @@ class TicketsUXTests(unittest.TestCase):
         self.assertEqual(sessao["endereco"], PATO_BRANCO)
         self.assertEqual(sessao["cnpj_faturamento"], client_billing_cnpj())
         self.assertEqual(sessao["cnpj_instalacao"], "11.222.333/0002-62")
+        self.assertEqual(sessao["arquivo"], "")
         # No local profile file here and the code default is blank: the modal gets empty fields (public repository).
         self.assertEqual(sessao["solicitante"], {"nome": "", "email": "", "telefone": ""})
         self.assertEqual(self.portal.ceps, ["85504-000"])
@@ -212,7 +213,6 @@ class TicketsUXTests(unittest.TestCase):
             {"entrega_cep": "8550400"},
             {"entrega_cep": "85501-000"},  # differs from the CEP inside the unit address
             {"entrega_cnpj": "123"},
-            {"arquivo": b"x" * (5 * 1024 * 1024 + 1)},
         ):
             with self.subTest(alteracoes=list(alteracoes)), self.assertRaises(ux_chamados.ErroUX) as erro:
                 self.preparar(**alteracoes)
@@ -227,7 +227,7 @@ class TicketsUXTests(unittest.TestCase):
         self.assertEqual(formulario.cnpj_faturamento, client_billing_cnpj())
         self.assertEqual(formulario.cnpj_instalacao, "11.222.333/0002-62")
         self.assertEqual((formulario.nome, formulario.chamado_interno), ("Pessoa Fictícia", "AB-123"))
-        self.assertEqual(formulario.arquivo_nome, "Transferencia_ABC123_Curitiba-Pato_Branco.xlsx")
+        self.assertEqual((formulario.arquivo_nome, formulario.arquivo), ("", b""))
         self.assertEqual(self.portal.envios, 0)
         self.assertFalse((self.state / ux_ticket.HISTORY_NAME).exists())
         self.assertEqual(self.executar(sessao)["status"], "preenchido")  # Simular twice on the same session
@@ -437,9 +437,11 @@ class RouterTests(unittest.TestCase):
         resposta = self.client.post("/api/ux/gerar-ticket/preparar", json=self.corpo)
         self.assertEqual(resposta.status_code, 200, resposta.text)
         sessao = resposta.json()
-        self.assertEqual((sessao["status"], sessao["arquivo"]), ("preparado", "Transferencia_ABC123_A-B.xlsx"))
-        self.assertEqual(self.gerar.call_args.args[1], Path("modelo.xlsx"))
+        self.assertEqual((sessao["status"], sessao["arquivo"]), ("preparado", ""))
+        self.gerar.assert_not_called()
         self.assertEqual(self.enviar(sessao).json()["status"], "preenchido")
+        self.assertEqual(self.portal.formularios[-1].arquivo_nome, "")
+        self.assertEqual(self.portal.formularios[-1].arquivo, b"")
         self.assertEqual(self.enviar(sessao, enviar="true", confirmado=True).status_code, 422)  # strict booleans
         self.assertEqual(self.enviar(sessao, chamado_interno="12345678901").status_code, 422)
         self.assertEqual(self.enviar(sessao, solicitante={"nome": "", "email": "p@example.test", "telefone": "1"}).status_code, 422)

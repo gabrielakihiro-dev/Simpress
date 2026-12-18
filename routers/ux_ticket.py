@@ -20,7 +20,7 @@ def _sem_controle(valor: str) -> str:
 
 
 class PrepararTicketPayload(TransferenciaPayload):
-    """The same body as /api/gerar-planilha (the attachment is rebuilt from it) plus the delivery CEP."""
+    """The same body as /api/gerar-planilha (no attachment is generated for Alterar Endereço) plus the delivery CEP."""
     entrega_cep: str = Field(min_length=8, max_length=12)
     conferido: StrictBool = False
 
@@ -77,11 +77,10 @@ def create_ux_ticket_router(servico: TicketsUX, template_provider: Callable[[], 
     @router.post("/preparar", response_model=None)
     def preparar(payload: PrepararTicketPayload) -> dict[str, Any] | JSONResponse:
         def acao() -> dict[str, Any]:
-            nome, conteudo = gerar_planilha_transferencia_bytes(payload, template_provider())
             return servico.preparar(
                 serial=payload.serial, entrega_endereco=payload.entrega_endereco, entrega_cidade=payload.entrega_cidade,
                 entrega_cep=payload.entrega_cep, entrega_cnpj=payload.entrega_cnpj,
-                arquivo_nome=nome, arquivo=conteudo, conferido=payload.conferido,
+                conferido=payload.conferido,
             )
         resultado: dict[str, Any] | JSONResponse = executar(acao)
         return resultado

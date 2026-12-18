@@ -270,6 +270,18 @@ class PreencherTests(unittest.TestCase):
         browser._preencher(telefone, "(41) 90000-0000", nome="telefone", digitado="41900000000")
         self.assertEqual(telefone.valor, "41900000000")
 
+    def test_atualizacao_cadastral_fills_fields_without_attachment(self):
+        pagina = Pagina()
+        for campo, valor in (("selectIncidente", INCIDENTE), ("selectMotivo", MOTIVO), ("novo-endereco", ENDERECO)):
+            pagina.controles[f"ng-select:has(input#{campo}) .ng-value-label"] = Controle(texto=valor)
+        form = formulario(chamado_interno="AB-1", arquivo_nome="", arquivo=b"")
+        browser.PortalTicketUXChrome(Contexto())._preencher_campos(pagina, form)
+        self.assertEqual(pagina.controles["input#atualizarCnpjInstalacao"].valor, form.cnpj_instalacao)
+        self.assertEqual(pagina.controles["input#atualizarCnpjFaturamento"].valor, form.cnpj_faturamento)
+        self.assertEqual(pagina.controles[browser.DESCRICAO].valor, form.descricao)
+        self.assertEqual(pagina.controles["input#InputNumeroChamado"].valor, "AB-1")
+        self.assertNotIn('input[type="file"]', pagina.controles)
+
     def test_alterar_endereco_fills_registro_attachment_and_requester(self):
         pagina = Pagina()
         for campo, valor in (("selectIncidente", "Transporte"), ("selectMotivo", "Transferência Fisica de Equipamentos")):
@@ -402,10 +414,14 @@ def pagina_preenchida(form):
 
 
 class ConferenciaFinalTests(unittest.TestCase):
-    def test_rereads_route_header_choices_every_field_and_the_attachment(self):
-        form = formulario(chamado_interno="AB-1")
+    def test_rereads_route_header_choices_and_every_field_without_attachment(self):
+        form = formulario(chamado_interno="AB-1", arquivo_nome="", arquivo=b"")
         portal = browser.PortalTicketUXChrome(Contexto())
-        portal._conferir_tudo(pagina_preenchida(form), "ABC123", "HP 250R G9", CEP, form)
+        pagina_ok = pagina_preenchida(form)
+        portal._conferir_tudo(pagina_ok, "ABC123", "HP 250R G9", CEP, form)
+        # Even if a stale filename were present or absent on screen, Alterar Endereço never checks attachment.
+        pagina_ok.textos["planilha.xlsx"] = Controle(2)
+        portal._conferir_tudo(pagina_ok, "ABC123", "HP 250R G9", CEP, form)
         divergencias = {
             "rota": lambda p: setattr(p, "url", ORIGEM + "/ng/home"),
             "cabeçalho": lambda p: setattr(p.controles["body"], "texto", CABECALHO.replace("HP 250R G9", "HP 240")),
@@ -418,7 +434,6 @@ class ConferenciaFinalTests(unittest.TestCase):
             "email": lambda p: setattr(p.controles["input#email"], "valor", ""),
             "telefone": lambda p: setattr(p.controles["input#telefone"], "valor", "4199999000"),
             "interno": lambda p: setattr(p.controles["input#InputNumeroChamado"], "valor", ""),
-            "anexo": lambda p: setattr(p.textos[form.arquivo_nome], "quantidade", 2),
         }
         for nome, alterar in divergencias.items():
             pagina = pagina_preenchida(form)
