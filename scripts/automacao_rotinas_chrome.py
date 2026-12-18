@@ -380,6 +380,7 @@ class ExecucaoLog:
         self.lotes: list[str] = []
         self.capturas: list[str] = []
         self.falhas: list[str] = []
+        self.detalhes: dict[str, Any] = {}
         self.arquivo = self.caminho.open("w", encoding="utf-8", newline="\n")
         self.originais = (sys.stdout, sys.stderr)
         sys.stdout = _Espelho(sys.stdout, self)  # type: ignore[assignment]
@@ -392,7 +393,7 @@ class ExecucaoLog:
             self.arquivo.flush()
 
     def salvar_resumo(self, status: str, codigo: int | None, fim: str | None, mensagem: str = "") -> None:
-        resumo = {
+        resumo: dict[str, Any] = {
             "rotina": self.rotina,
             "inicio": self.inicio,
             "fim": fim,
@@ -403,6 +404,8 @@ class ExecucaoLog:
             "lotes": self.lotes,
             "capturas": self.capturas,
         }
+        if self.detalhes:
+            resumo["detalhes"] = self.detalhes
         temporario = self.resumo_caminho.with_suffix(".json.tmp")
         temporario.write_text(json.dumps(resumo, ensure_ascii=False, indent=2), encoding="utf-8")
         temporario.replace(self.resumo_caminho)
@@ -470,6 +473,12 @@ def registrar_lote(lote_id: str) -> None:
 def registrar_captura(caminho: Path) -> None:
     if _EXECUCAO is not None:
         _EXECUCAO.capturas.append(str(caminho))
+        _EXECUCAO.salvar_resumo("em_andamento", None, None)
+
+
+def registrar_detalhes(chave: str, valor: Any) -> None:
+    if _EXECUCAO is not None:
+        _EXECUCAO.detalhes[chave] = valor
         _EXECUCAO.salvar_resumo("em_andamento", None, None)
 
 
@@ -3433,6 +3442,88 @@ def _esperar_logins(pendentes: list, tentar: Callable) -> None:
         pendentes[0][1].wait_for_timeout(2000)
 
 
+def _aguardar_sessao_precheck(page: "Page", logado_fn: Callable[["Page"], bool], max_s: float = 5.0) -> bool:
+    """Espera curta cooperativa para SPAs hidratarem/redirecionarem antes de classificar a sessão."""
+    prazo = time.monotonic() + max_s
+    while True:
+        verificar_cancelamento()
+        if logado_fn(page):
+            return True
+        if time.monotonic() >= prazo:
+            return False
+        time.sleep(0.5)
+
+
+def rodar_rotina_precheck(context: "BrowserContext") -> int:
+    """Verifica no Chrome CDP se as sessões dos portais estão ativas ou precisam de login."""
+    from scripts import sebrae_softexpert as sx
+
+    portais: tuple[tuple[str, str, Callable[["Page"], bool]], ...] = (
+        ("UX Simpress", UX_LOGIN_URL, ux_logado),
+        ("Endpoint Central", ENDPOINT_LOGIN_URL, endpoint_logado),
+        ("Oracle Service Cloud", ORACLE_URL, oracle_logado),
+        ("SoftExpert", sx.SOFTEXPERT_URL, sx.softexpert_logado),
+    )
+    resultados: list[dict[str, Any]] = []
+    log("Pré-checagem", "Verificando sessões nos portais (UX Simpress, Endpoint Central, Oracle, SoftExpert)...")
+    for nome, url, logado_fn in portais:
+        verificar_cancelamento()
+        try:
+            page = nova_aba(context, url, nome)
+            ativo = _aguardar_sessao_precheck(page, logado_fn)
+            status = "ativa" if ativo else "expirada"
+            rotulo = "Sessão ativa" if ativo else "Sessão expirada / login necessário"
+            log("Pré-checagem", f"{nome}: {rotulo}.")
+            resultados.append({"portal": nome, "status": status, "rotulo": rotulo})
+        except (RotinaCancelada, RotinaEncerrada):
+            raise
+        except Exception as erro:
+            detalhe = descrever_erro(erro, so_tipo=True)
+            log("Pré-checagem", f"{nome}: erro ao verificar ({detalhe}).")
+            resultados.append({"portal": nome, "status": "erro", "rotulo": f"Erro ao verificar ({detalhe})"})
+
+    ativas = sum(1 for item in resultados if item["status"] == "ativa")
+    pendentes = sum(1 for item in resultados if item["status"] != "ativa")
+    resumo = {"portais": resultados, "ativas": ativas, "pendentes": pendentes}
+    registrar_detalhes("precheck", resumo)
+    log("Pré-checagem", f"Resumo: {ativas} sessão(ões) ativa(s), {pendentes} pendente(s).")
+    return 0
+
+
+def rodar_rotina_manha(context: "BrowserContext") -> int:
+    """Executa em fila única sob a trava: inventarios -> os -> sebrae."""
+    etapas: tuple[tuple[str, str, Callable[[], int]], ...] = (
+        ("inventarios", "Inventários", lambda: com_aviso("inventários", rodar_rotina_inventarios, context)),
+        ("os", "OS", lambda: com_aviso("OS", rodar_rotina_os, context)),
+        ("sebrae", "Sebrae", lambda: rodar_rotina_sebrae(context)),
+    )
+    relatorio: list[dict[str, Any]] = []
+    codigos: list[int] = []
+    log("Manhã", "Iniciando Sequência da Manhã: inventarios -> os -> sebrae.")
+    for chave, nome, fn in etapas:
+        verificar_cancelamento()
+        log("Manhã", f"Iniciando etapa '{nome}'...")
+        try:
+            codigo = fn()
+            status = "concluido" if codigo == 0 else "falha"
+            codigos.append(codigo)
+            relatorio.append({"etapa": chave, "nome": nome, "status": status, "codigo": codigo})
+            log("Manhã", f"Etapa '{nome}' finalizada com status '{status}' (código {codigo}).")
+        except (RotinaCancelada, RotinaEncerrada, KeyboardInterrupt):
+            raise
+        except Exception as erro:
+            detalhe = descrever_erro(erro, so_tipo=True)
+            print(f"\n[FALHA] Etapa '{nome}': {detalhe}", flush=True)
+            codigos.append(1)
+            relatorio.append({"etapa": chave, "nome": nome, "status": "falha", "codigo": 1, "erro": detalhe})
+
+    registrar_detalhes("manha", {"etapas": relatorio})
+    log("Manhã", "Relatório consolidado da Sequência da Manhã:")
+    for item in relatorio:
+        log("Manhã", f"- {item['nome']} ({item['etapa']}): {item['status']} (código {item['codigo']})")
+    return 0 if all(c == 0 for c in codigos) else 1
+
+
 def executar(rotina: str, sem_finalizar: bool = False, planilha_ux: Path | None = None, numero: str = "") -> int:
     # A trava vem antes do Playwright: uma execução bloqueada responde mesmo sem ele instalado.
     with trava_execucao(rotina):
@@ -3467,6 +3558,10 @@ def executar(rotina: str, sem_finalizar: bool = False, planilha_ux: Path | None 
                     return rodar_rotina_fechar(context, sem_finalizar)
                 if rotina == "antigos":
                     return rodar_rotina_antigos(context, numero)
+                if rotina == "precheck":
+                    return rodar_rotina_precheck(context)
+                if rotina == "manha":
+                    return rodar_rotina_manha(context)
                 codigos = []
                 for nome, etapa in (("OS", rodar_rotina_os), ("inventários", rodar_rotina_inventarios)):
                     verificar_cancelamento()
@@ -3519,7 +3614,7 @@ def playwright_instalado() -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--rotina", choices=["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos", "ux_apelidos"], default="os")
+    parser.add_argument("--rotina", choices=["os", "inventarios", "usuarios", "ambas", "login", "sebrae", "dashboard", "enviar", "fechar", "antigos", "ux_apelidos", "precheck", "manha"], default="os")
     parser.add_argument("--planilha-ux", type=Path, help="arquivo exato exportado pelo F7; somente com --rotina ux_apelidos")
     parser.add_argument("--numero", default="", help="chamado UTIC-AAAA-NNNN; somente com --rotina antigos (relê só esse chamado)")
     parser.add_argument(

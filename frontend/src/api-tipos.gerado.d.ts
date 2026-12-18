@@ -1112,7 +1112,7 @@ export type RevPayload = {
 };
 
 export type RotinaPayload = {
-  "rotina": "os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos";
+  "rotina": "os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos" | "precheck" | "manha";
   "confirmado"?: boolean;
 };
 
@@ -1451,12 +1451,12 @@ export interface Rotas {
     resposta: EstadoAutomacao;
   };
   "GET /api/automacao/historico": {
-    consulta: { "limite"?: number; "pagina"?: number; "data_inicio"?: string | null; "data_fim"?: string | null; "rotina"?: "os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos" | "ux_apelidos" | null; "status"?: "em_andamento" | "concluido" | "falha" | "cancelado" | "ocupada" | "interrompido" | null; };
+    consulta: { "limite"?: number; "pagina"?: number; "data_inicio"?: string | null; "data_fim"?: string | null; "rotina"?: "os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos" | "precheck" | "manha" | "ux_apelidos" | null; "status"?: "em_andamento" | "concluido" | "falha" | "cancelado" | "ocupada" | "interrompido" | null; };
     corpo: never;
     resposta: HistoricoAutomacao;
   };
   "GET /api/automacao/historico/ultimas": {
-    consulta: { "rotina": ("os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos" | "ux_apelidos")[]; };
+    consulta: { "rotina": ("os" | "inventarios" | "usuarios" | "ambas" | "login" | "sebrae" | "dashboard" | "enviar" | "fechar" | "antigos" | "precheck" | "manha" | "ux_apelidos")[]; };
     corpo: never;
     resposta: UltimasAutomacao;
   };

@@ -3533,5 +3533,86 @@ class VigiaCancelamentoTests(unittest.TestCase):
         self.assertLess(time.monotonic() - inicio, 15)
 
 
+class PrecheckEManhaTests(unittest.TestCase):
+    def test_registrar_detalhes_grava_no_resumo_json(self):
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        execucao = automacao.ExecucaoLog("precheck", pasta)
+        try:
+            with patch.object(automacao, "_EXECUCAO", execucao):
+                automacao.registrar_detalhes("precheck", {"ativas": 4, "pendentes": 0})
+        finally:
+            execucao.finalizar(0)
+        resumo = json.loads(execucao.resumo_caminho.read_text(encoding="utf-8"))
+        self.assertEqual(resumo["detalhes"]["precheck"], {"ativas": 4, "pendentes": 0})
+
+    def test_precheck_verifica_portais_com_espera_cooperativa(self):
+        from scripts import sebrae_softexpert as sx
+
+        context = MagicMock()
+        paginas = {
+            "UX Simpress": MagicMock(),
+            "Endpoint Central": MagicMock(),
+            "Oracle Service Cloud": MagicMock(),
+            "SoftExpert": MagicMock(),
+        }
+        tentativas_ux = {"n": 0}
+
+        def ux_hidrata(_page):
+            tentativas_ux["n"] += 1
+            return tentativas_ux["n"] >= 2
+
+        with patch.object(automacao, "nova_aba", side_effect=lambda _ctx, _url, nome: paginas[nome]), \
+                patch.object(automacao, "ux_logado", side_effect=ux_hidrata), \
+                patch.object(automacao, "endpoint_logado", return_value=True), \
+                patch.object(automacao, "oracle_logado", return_value=False), \
+                patch.object(sx, "softexpert_logado", return_value=True), \
+                patch.object(automacao, "verificar_cancelamento"), \
+                patch.object(automacao.time, "sleep"), \
+                patch.object(automacao, "registrar_detalhes") as reg, \
+                patch.object(automacao, "log"):
+            codigo = automacao.rodar_rotina_precheck(context)
+
+        self.assertEqual(codigo, 0)
+        self.assertEqual(tentativas_ux["n"], 2)
+        detalhes = reg.call_args.args[1]
+        self.assertEqual(detalhes["ativas"], 3)
+        self.assertEqual(detalhes["pendentes"], 1)
+        self.assertEqual(
+            [p["status"] for p in detalhes["portais"]],
+            ["ativa", "ativa", "expirada", "ativa"],
+        )
+
+    def test_manha_executa_em_ordem_e_continua_se_uma_etapa_falhar(self):
+        context = MagicMock()
+        ordem: list[str] = []
+
+        def inv(_ctx):
+            ordem.append("inventarios")
+            return 0
+
+        def os_falha(_ctx):
+            ordem.append("os")
+            raise RuntimeError("detalhe sensivel que nao deve vazar")
+
+        def sebrae(_ctx):
+            ordem.append("sebrae")
+            return 0
+
+        with patch.object(automacao, "rodar_rotina_inventarios", side_effect=inv), \
+                patch.object(automacao, "rodar_rotina_os", side_effect=os_falha), \
+                patch.object(automacao, "rodar_rotina_sebrae", side_effect=sebrae), \
+                patch.object(automacao, "com_aviso", side_effect=lambda _n, fn, ctx: fn(ctx)), \
+                patch.object(automacao, "verificar_cancelamento"), \
+                patch.object(automacao, "registrar_detalhes") as reg, \
+                patch.object(automacao, "log"):
+            codigo = automacao.rodar_rotina_manha(context)
+
+        self.assertEqual(codigo, 1)
+        self.assertEqual(ordem, ["inventarios", "os", "sebrae"])
+        etapas = reg.call_args.args[1]["etapas"]
+        self.assertEqual([e["status"] for e in etapas], ["concluido", "falha", "concluido"])
+        self.assertEqual(etapas[1]["erro"], "RuntimeError")
+
+
 if __name__ == "__main__":
     unittest.main()
