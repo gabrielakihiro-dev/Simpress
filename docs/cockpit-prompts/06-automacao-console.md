@@ -42,7 +42,7 @@ O `#tab-panel-automacao` vira um split-view:
 #### IDs preservados na barra
 
 - `#automacao-estado`, `#automacao-estado-titulo`, `#automacao-estado-detalhe`
-- `#btn-automacao-os`, `#btn-automacao-inventarios`, `#btn-automacao-ambas`, `#btn-automacao-usuarios`, `#btn-automacao-login`
+- `#btn-automacao-os`, `#btn-automacao-inventarios`, `#btn-automacao-usuarios`, `#btn-automacao-precheck`, `#btn-automacao-manha`, `#btn-automacao-login` (`#btn-automacao-ambas` e os 3 cards internos foram removidos da aba `Rotina Completa`, que agora mantém apenas `Pré-checagem de sessões` e `Sequência da Manhã`)
 - `#btn-automacao-cancelar`
 - Todos os `data-on-click` e `data-args`
 

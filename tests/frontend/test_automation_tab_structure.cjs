@@ -376,7 +376,7 @@ test("o HTML montado traz só os sete pontos de montagem do React; o conteúdo d
   assert.ok(aba);
   for (const id of [
     "automacao-estado", "automacao-ver-backups", "btn-automacao-login", "btn-automacao-os", "btn-automacao-inventarios", "btn-automacao-usuarios",
-    "btn-automacao-ambas", "btn-automacao-cancelar", "automacao-historico", "automacao-historico-filtros", "cockpit-automation-events", "automacao-log",
+    "btn-automacao-ambas", "btn-automacao-precheck", "btn-automacao-manha", "btn-automacao-cancelar", "automacao-historico", "automacao-historico-filtros", "cockpit-automation-events", "automacao-log",
     "btn-log-completo", "automacao-log-modo", "ck-rotina-os-titulo", "ck-verificacao-titulo",
   ]) assert.doesNotMatch(html, new RegExp(`id="${id}"`), `${id} é desenhado pelo React`);
   assert.doesNotMatch(html, /data-rotina-badge/, "os selos dentro da aba são estado do React");
