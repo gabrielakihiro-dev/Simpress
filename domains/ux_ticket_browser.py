@@ -374,9 +374,9 @@ class PortalTicketUXChrome:
         self._passo(page, nome, lambda: _preencher(_unico(page.locator(seletor)), valor, nome=modo, digitado=digitado))
 
     def _preencher_campos(self, page: Any, formulario: Formulario) -> None:
-        """CNPJs → Registro → anexo → solicitante → Nº interno; stops before Finalizar.
+        """CNPJs → Registro → (anexo only for Transporte) → solicitante → Nº interno; stops before Finalizar.
         Transferência Fisica (button "Transporte") has no CNPJ fields or Nº interno; since 09/12/2026 (user request)
-        it gets the same workbook attachment, so the Anexo step runs for both kinds."""
+        it gets the transfer workbook attachment, while Atualização Cadastral ("Alterar Endereço") never attaches."""
         atualizacao = formulario.tipo == TIPO_ATUALIZACAO
         self._passo(page, "Aviso de backup", lambda: _fechar_aviso_backup(page))
         self._passo(page, "Incidente, motivo e endereço",
@@ -386,7 +386,8 @@ class PortalTicketUXChrome:
             self._campo(page, "CNPJ de faturamento", "input#atualizarCnpjFaturamento", formulario.cnpj_faturamento,
                         modo=DIGITOS)
         self._campo(page, "Registro", DESCRICAO, formulario.descricao)
-        self._passo(page, "Anexo", lambda: self._anexar(page, formulario.arquivo_nome, formulario.arquivo))
+        if formulario.tipo == TIPO_ENDERECO:
+            self._passo(page, "Anexo", lambda: self._anexar(page, formulario.arquivo_nome, formulario.arquivo))
         self._campo(page, "Nome", "input#nome", formulario.nome)
         self._campo(page, "E-mail", "input#email", formulario.email)
         self._campo(page, "Telefone", "input#telefone", formulario.telefone, modo=DIGITOS,
@@ -417,9 +418,10 @@ class PortalTicketUXChrome:
             atual = str(_unico(page.locator(seletor)).input_value(timeout=CONTROLES_MS)).replace("\r\n", "\n")
             if not _valor_confere(modo, atual, esperado):
                 raise ErroUX(409, "A conferência final encontrou um campo diferente do esperado.")
-        # Both kinds carry the workbook: the attachment listed exactly once is the last lock before Finalizar.
-        if not formulario.arquivo_nome or page.get_by_text(formulario.arquivo_nome).count() != 1:
-            raise ErroUX(409, "A conferência final não encontrou o anexo uma única vez.")
+        # Only Transporte (TIPO_ENDERECO) carries the workbook: the attachment listed exactly once is the last lock before Finalizar.
+        if formulario.tipo == TIPO_ENDERECO:
+            if not formulario.arquivo_nome or page.get_by_text(formulario.arquivo_nome).count() != 1:
+                raise ErroUX(409, "A conferência final não encontrou o anexo uma única vez.")
         _na_rota(page, ROTA_ABRIR)
 
     def preencher(self, serial: str, modelo: str, aba: str, cep: str, formulario: Formulario) -> None:

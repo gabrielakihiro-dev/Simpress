@@ -186,6 +186,9 @@ test("the unedited default Registro is the descricao sent to the UX ticket", asy
   const chamadas = await prepararTela(page, (etapa, corpo) => [200, etapa === "preparar" ? PREPARADO : (corpo.enviar ? { status: "enviado", ticket: "1" } : { status: "preenchido" })]);
   const modal = await gerarPlanilha(page);
   await expect(modal.getByRole("status")).toContainText("Pronto para simular ou finalizar");
+  await expect(modal.getByRole("status")).not.toContainText("anexo");
+  await expect(modal.locator("#ux-ticket-anexo")).toBeHidden();
+  await expect(modal.locator("dt").filter({ hasText: "Anexo" })).toBeHidden();
   const registro = modal.getByLabel("Registro");
   await expect(registro).toHaveValue(ALTERAR_TEXTO);
   const textoTransporte = await registro.inputValue();
